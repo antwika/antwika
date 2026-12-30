@@ -7,6 +7,7 @@
 
 mod aging;
 mod arrive;
+mod brawl;
 mod burn;
 mod fray;
 mod injury;
@@ -97,6 +98,17 @@ pub const FRAY_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<fray::Fighting>,
+};
+
+/// The `brawl` system.
+pub const BRAWL_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("brawl"),
+    reads: FfiSlice::new(&colony_core::brawl::BrawlReads::NAMES),
+    writes: FfiSlice::new(&colony_core::brawl::BrawlWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::brawl::BrawlWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<brawl::Brawling>,
 };
 
 /// This crate's systems as a plugin, for its tests.

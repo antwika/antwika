@@ -6,6 +6,7 @@
 
 use crate::broadcast::{Eyes, ago};
 use crate::card::{Bag, Card, Look, Shelf, Step};
+use crate::deeper::closer;
 use crate::insight::{About, Almanac, Insight, Past, joined, said};
 use crate::sheet::{column, inventory, kind_name, making, named, parts, word};
 use antwika_domain::entity::Entity;
@@ -25,12 +26,12 @@ const STEPS: usize = 4;
 /// How long something new is news, in seconds of play.
 const NEWS: u64 = 240;
 
-type With<'a> = [(&'a str, String)];
+pub(crate) type With<'a> = [(&'a str, String)];
 
 /// How something is made: where, of what, and what comes of it.
 pub(crate) struct Recipe {
-    at: u32,
-    takes: Vec<(u32, u32)>,
+    pub(crate) at: u32,
+    pub(crate) takes: Vec<(u32, u32)>,
     makes: Vec<u32>,
 }
 
@@ -49,14 +50,14 @@ pub(crate) enum Novel {
 
 /// What is said page after page, with the picture of each.
 #[derive(Default)]
-struct Pages {
-    lines: Vec<String>,
+pub(crate) struct Pages {
+    pub(crate) lines: Vec<String>,
     cards: Vec<(usize, Card)>,
 }
 
 impl Pages {
     /// A page: `card`, and the `lines` there are of it; none, without any.
-    fn add(&mut self, card: Card, lines: Vec<Option<String>>) {
+    pub(crate) fn add(&mut self, card: Card, lines: Vec<Option<String>>) {
         let lines: Vec<String> = lines.into_iter().flatten().collect();
         if !lines.is_empty() {
             self.cards.push((self.lines.len(), card));
@@ -64,7 +65,13 @@ impl Pages {
         }
     }
 
-    fn told(self, about: About, who: Entity, title: &str, weight: i32) -> Option<Insight> {
+    pub(crate) fn told(
+        self,
+        about: About,
+        who: Entity,
+        title: &str,
+        weight: i32,
+    ) -> Option<Insight> {
         let mut cards = self.cards.into_iter();
         let (_, card) = cards.next()?;
         Some(Insight {
@@ -76,19 +83,21 @@ impl Pages {
             card,
             more: cards.collect(),
             studio: true,
+            heat: None,
+            gift: None,
             weight,
         })
     }
 }
 
 /// What the words of a report say of `key`.
-struct Says<'a> {
-    report: &'a Report,
-    lot: usize,
+pub(crate) struct Says<'a> {
+    pub(crate) report: &'a Report,
+    pub(crate) lot: usize,
 }
 
 impl Says<'_> {
-    fn of(&self, key: &str, with: &With<'_>) -> Option<String> {
+    pub(crate) fn of(&self, key: &str, with: &With<'_>) -> Option<String> {
         // Each its own draw, not the same way of putting all of them.
         let salt = key.bytes().fold(0_usize, |sum, byte| {
             sum.wrapping_mul(31).wrapping_add(usize::from(byte))
@@ -97,7 +106,7 @@ impl Says<'_> {
         said(lines, self.lot.wrapping_add(salt), with)
     }
 
-    fn title(&self, key: &str) -> String {
+    pub(crate) fn title(&self, key: &str) -> String {
         self.of(key, &[]).unwrap_or_default()
     }
 }
@@ -123,7 +132,7 @@ pub(crate) fn one(name: &str) -> String {
 }
 
 impl Eyes<'_> {
-    fn report(&self) -> Option<&Report> {
+    pub(crate) fn report(&self) -> Option<&Report> {
         self.cast.report.as_ref()
     }
 
@@ -137,7 +146,7 @@ impl Eyes<'_> {
     }
 
     /// Each thing, its kind, and how many it is.
-    fn things(&self) -> Vec<(u32, u32, i64)> {
+    pub(crate) fn things(&self) -> Vec<(u32, u32, i64)> {
         let read = self.inspect.kinds.as_ref().zip(self.inspect.count.as_ref());
         let read = read.into_iter().flat_map(|(kinds, count)| {
             let counts = column(self.world, &count.component, &count.field);
@@ -163,7 +172,7 @@ impl Eyes<'_> {
     }
 
     /// What the shop numbered `number` is called.
-    fn shop_name(&self, number: u32) -> String {
+    pub(crate) fn shop_name(&self, number: u32) -> String {
         let shop = self.report().map(|report| &report.shop);
         let names = shop.and_then(|(component, field)| {
             let names = self.inspect.names.iter();
@@ -199,7 +208,7 @@ impl Eyes<'_> {
     }
 
     /// What a thing of `kind` goes into, by the first recipe that takes it.
-    fn use_of(&self, recipes: &[Recipe], kind: u32) -> Option<u32> {
+    pub(crate) fn use_of(&self, recipes: &[Recipe], kind: u32) -> Option<u32> {
         let takes = |recipe: &&Recipe| recipe.takes.iter().any(|it| it.0 == kind);
         let made = recipes
             .iter()
@@ -208,12 +217,12 @@ impl Eyes<'_> {
         made.copied().find(|&it| it != kind)
     }
 
-    fn kind(&self, kind: u32) -> String {
+    pub(crate) fn kind(&self, kind: u32) -> String {
         kind_name(self.inspect, kind)
     }
 
     /// How worn the thing in `slot` is, in hundredths, if it wears.
-    fn worn(&self, slot: u32) -> Option<u32> {
+    pub(crate) fn worn(&self, slot: u32) -> Option<u32> {
         let ((wear, used), (wears, lasts)) = &self.report()?.wear;
         let kinds = self.inspect.kinds.as_ref()?;
         let kind = word(self.world, &kinds.component, slot, &kinds.field)?;
@@ -500,6 +509,11 @@ pub(crate) fn stores(eyes: &Eyes<'_>, almanac: &Almanac, lot: usize) -> Option<I
             says.of("stores_least", &with),
         ],
     );
+    // One of the things there are the most of, closer (D-563).
+    if eyes.deeper().is_some() {
+        let kinds = &most.kinds;
+        closer(eyes, &says, &mut pages, kinds[lot % kinds.len()].0);
+    }
     pages.lie(eyes, &says);
     moves.sort_by_key(|it| (std::cmp::Reverse(it.2.abs()), it.0));
     pages.moved(eyes, &says, &moves, was.map_or(0, |it| it.1));
@@ -664,6 +678,13 @@ pub(crate) fn kit(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight> {
         },
         lines,
     );
+    // And one of its things, closer (D-563).
+    let kinds = bags.iter().flat_map(|bag| &bag.inside).map(|it| it.0);
+    let kinds: BTreeSet<u32> = kinds.collect();
+    let picked = kinds.iter().nth(lot % kinds.len().max(1));
+    if let Some(&kind) = picked.filter(|_| eyes.deeper().is_some()) {
+        closer(eyes, &says, &mut pages, kind);
+    }
     let told = pages.told(About::Kit, who, &says.title("kit_title"), 25)?;
     (!bags.is_empty()).then_some(Insight {
         studio: false,
@@ -1080,10 +1101,14 @@ pub(crate) fn works(
                 ("takes", joined(&takes.collect::<Vec<_>>())),
                 ("use", list(&uses)),
             ]);
+            let purpose = eyes.purpose(kind);
+            let good = purpose.is_some();
+            with.extend(purpose.map(|purpose| ("purpose", purpose)));
             let goes = (!uses.is_empty()).then(|| says.of("new_kind_use", &with));
             let lines = vec![
                 says.of("new_kind", &with),
                 says.of("new_kind_of", &with),
+                good.then(|| says.of("new_kind_for", &with)).flatten(),
                 goes.flatten(),
             ];
             pages.add(trades.thing(title.clone(), kind), lines);

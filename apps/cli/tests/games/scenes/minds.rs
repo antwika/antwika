@@ -367,6 +367,59 @@ fn a_glum_dwarf_argues_with_one_it_dislikes_and_they_cool_to_each_other() {
 }
 
 #[test]
+fn a_quarrel_with_one_it_hates_comes_to_blows_that_end_and_leave_marks() {
+    // D-562: two side by side, the second glum, hating the first.
+    let hating = |warmth: i32| {
+        Scene::new("minds-pair")
+            .minds_regard("dwarf-1", "dwarf-0", warmth)
+            .minds_mood("dwarf-1", -300)
+    };
+    let (first, second) = {
+        let scene = hating(0);
+        (scene.slot("dwarf-0"), scene.slot("dwarf-1"))
+    };
+    let set = |scene: &Scene, ticks: u64, odds: &str| {
+        scene.play_composed(ticks, |text| {
+            let edited = text.replace("\"odds\": 45", odds);
+            assert_ne!(edited, text);
+            edited
+        })
+    };
+    let brawl = |world: &World| values(world, "Brawl").into_iter().next().map(|it| it.1);
+    // Of the fight: the two, over what, since and till when, the blows of each
+    // and the harm in them.
+    let words = brawl(&set(&hating(-700), 700, "\"odds\": 100")).unwrap();
+    assert_eq!((words[0], words[2], words[4]), (second, first, 17));
+    let (began, ended) = (words[5], words[6]);
+    assert!((60..=200).contains(&(ended - began)), "{began} to {ended}");
+    assert!(words[7] > 0 && words[8] > 0, "{words:?}");
+    assert!(words[9] >= words[7] * 3 && words[10] >= words[8] * 3);
+    // While it goes on, neither goes anywhere, and it is told of.
+    let world = set(&hating(-700), u64::from(began) + 40, "\"odds\": 100");
+    assert_eq!(brawl(&world).unwrap()[6], 0);
+    assert!(noted(&world, second, 35, first));
+    let at = |world: &World, slot| {
+        let walker = value(world, "Walker", slot).unwrap();
+        (walker[0], walker[1])
+    };
+    let later = set(&hating(-700), u64::from(began) + 55, "\"odds\": 100");
+    assert_eq!(
+        (at(&world, first), at(&world, second)),
+        (at(&later, first), at(&later, second))
+    );
+    // Nor does one that is only cool to the other, nor by ill luck.
+    assert_eq!(brawl(&set(&hating(-50), 300, "\"odds\": 100")), None);
+    assert_eq!(brawl(&set(&hating(-700), 300, "\"odds\": 0")), None);
+    // Rested from, it is forgotten.
+    let forgotten = hating(-700).play_composed(700, |text| {
+        text.replace("\"odds\": 45", "\"odds\": 100")
+            .replace("\"rests\": 9000", "\"rests\": 20")
+    });
+    let last = brawl(&forgotten).map_or(u32::MAX, |words| words[5]);
+    assert!(last > began);
+}
+
+#[test]
 fn a_miserable_dwarf_caring_little_strikes_whom_it_shoves_and_breaks_things() {
     // D-423: the second miserable; caring little (100), its shove is a
     // blow that harms the first; caring (700), only a shove.

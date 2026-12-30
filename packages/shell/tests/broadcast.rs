@@ -1006,9 +1006,119 @@ fn what_is_told_away_from_the_colony_is_drawn_with_the_things_as_they_look() {
     });
     let said = said.unwrap().join("\n");
     assert!(pictures >= 55);
-    assert!(said.contains("[WHAT THE COLONY HAS]"), "{said}");
+    assert!(
+        said.contains("[WHAT THE COLONY HAS]") || said.contains("[WHO RULES, AND HOW]"),
+        "{said}"
+    );
+    // One looked at closer, a thing just made, and a walk round it all (D-563).
+    for of in ["[WHAT IT OWNS]", "[FRESH FROM THE BENCH]", "more stops"] {
+        assert!(said.contains(of), "{of} in {said}");
+    }
     assert!(
         said.contains("[SOMETHING NEW]") || said.contains("[WHAT THEY CAN MAKE]"),
         "{said}"
     );
+}
+
+/// Two who hate each other, one of them glum, side by side.
+struct Foes;
+
+impl DataSource for Foes {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        if !path.ends_with("data/world.ron") {
+            let bytes = FsData.read(path)?;
+            let text = String::from_utf8(bytes).unwrap();
+            // Whatever the draw, they come to blows.
+            return Ok(text.replace("\"odds\": 45", "\"odds\": 100").into_bytes());
+        }
+        let path = path.replace("data/world.ron", "data/scenes/minds-pair.ron");
+        let text = String::from_utf8(FsData.read(&path)?).unwrap();
+        let glum = |line: &str| {
+            if line.contains("(id: \"dwarf-1\", ") {
+                line.replace("\"Mood\": {}", "\"Mood\": {\"level\": Int(-300)}")
+            } else {
+                line.to_string()
+            }
+        };
+        let text: Vec<String> = text.lines().map(glum).collect();
+        let hates = |who: u32| {
+            let whom = 1 - who;
+            format!(
+                "        (id: \"hates-{who}\", components: {{\"Regard\": {{\"who\": \
+                 Signal(Entity(\"dwarf-{who}\")), \"whom\": Signal(Entity(\"dwarf-{whom}\")), \
+                 \"warmth\": Int(-700)}}}}),\n"
+            )
+        };
+        let text = text.join("\n");
+        let end = text.find("\n    ],").unwrap() + 1;
+        let (before, after) = text.split_at(end);
+        Ok(format!("{before}{}{}{after}", hates(0), hates(1)).into_bytes())
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
+}
+
+#[test]
+fn two_that_come_to_blows_are_shown_in_blood_and_dust_and_what_came_of_it_counted() {
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session_of(dir.path(), &Foes);
+    let assets = assets(&session);
+    let mut bloody = 0;
+    let red = |image: &antwika_shell::Image| {
+        let pixels = image.rgba.chunks(4);
+        pixels
+            .filter(|it| it[0] > 120 && it[1] < 60 && it[2] < 70)
+            .count()
+    };
+    let said = televised(
+        &assets,
+        &mut session,
+        (320, 180),
+        (60.0, 0.5),
+        |_, image| {
+            bloody = bloody.max(red(image));
+            Ok(())
+        },
+    );
+    let said = said.unwrap().join("\n");
+    assert!(said.contains("[FISTS]"), "{said}");
+    assert!(said.contains("[AFTER THE FIGHT]"), "{said}");
+    assert!(bloody > 200, "{bloody} pixels of it");
+}
+
+#[test]
+fn a_map_of_the_level_is_laid_over_it_and_what_just_happened_is_on_a_still() {
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session_of(dir.path(), &Foes);
+    let mut assets = assets(&session);
+    // Two at blows, on a still, with its alert.
+    session.run(75).unwrap();
+    let framing = antwika_shell::Framing {
+        size: (320, 180),
+        ..Default::default()
+    };
+    let still = antwika_shell::screenshot(&assets, session.world(), &framing).unwrap();
+    let blood = still.rgba.chunks(4).filter(|it| it[0] > 120 && it[1] < 60);
+    assert!(blood.count() > 20);
+    // With nothing else to tell of them all, a map.
+    let inspect = assets.appearance.inspect.as_mut().unwrap();
+    let cast = inspect.broadcast.as_mut().unwrap();
+    (cast.measures, cast.shares, cast.sorrows) = (Vec::new(), Vec::new(), Vec::new());
+    cast.deeper
+        .as_mut()
+        .unwrap()
+        .maps
+        .retain(|map| map.0 == "t");
+    cast.people.as_mut().unwrap().ties.0 = "Nothing".into();
+    let said = televised(&assets, &mut session, (96, 54), (600.0, 3.0), |_, _| Ok(()));
+    let said = said.unwrap().join("\n");
+    assert!(said.contains("[HOW IT SEES THE WORLD]"), "{said}");
+    // And one with no deeper things to look into flies nothing of a brawl.
+    let inspect = assets.appearance.inspect.as_mut().unwrap();
+    inspect.broadcast.as_mut().unwrap().deeper = None;
+    assert!(antwika_shell::screenshot(&assets, session.world(), &framing).is_ok());
 }

@@ -293,6 +293,59 @@ fn pauses_and_steps() {
 }
 
 #[test]
+fn a_time_is_skipped_as_fast_as_can_be_and_stopped_at_will() {
+    // D-566: sixty ticks a second of play; a minute of it is 3,600.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    let frame = Duration::from_millis(16);
+    assert_eq!(session.skipping(), None);
+    // The engine ahead, as while the channel is on: from what is shown.
+    session.foresee(50);
+    session.run(3).unwrap();
+    session.act(Action::TogglePause).unwrap();
+    assert_eq!(session.act(Action::Skip(1)).unwrap(), "skipping 1 minutes");
+    assert!(!session.paused() && session.skipping() == Some((0.0, 60)));
+    session.foresee(50);
+    assert!(session.ahead().is_none());
+    // A frame does as much as it has time for, one tick at least.
+    assert_eq!(session.advance_within(frame, &mut || false).unwrap(), 1);
+    assert!(session.advance(frame).unwrap() >= 1);
+    // Stopped wherever it is, it goes on from there at its own pace.
+    assert_eq!(
+        session.act(Action::TogglePause).unwrap(),
+        "stopped skipping"
+    );
+    let at = session.world().tick();
+    assert!(session.skipping().is_none() && !session.paused());
+    session.advance(frame).unwrap();
+    assert!(session.world().tick() <= at + 1);
+    // Asked again while it skips, it skips as much more.
+    let from = session.world().tick();
+    session.act(Action::Skip(1)).unwrap();
+    assert_eq!(session.act(Action::Skip(1)).unwrap(), "skipping 2 minutes");
+    let mut frames = 0;
+    while session.skipping().is_some() {
+        session.advance_within(frame, &mut || true).unwrap();
+        frames += 1;
+        assert!(frames < 100);
+    }
+    assert_eq!(session.world().tick(), from + 7200);
+    assert!(!session.paused());
+    // Elsewhere, the same.
+    let _state = elsewhere(&mut session, "this");
+    session.advance_within(frame, &mut || true).unwrap();
+    session.act(Action::Skip(1)).unwrap();
+    let from = session.world().tick();
+    for _ in 0..6000 {
+        session.advance_within(frame, &mut || true).unwrap();
+        if session.skipping().is_none() {
+            break;
+        }
+    }
+    assert!(session.runs_away() && session.world().tick() >= from + 3600);
+}
+
+#[test]
 fn halts_once_at_the_tick_asked_then_plays_on() {
     // D-378: a recorded scene pauses where its test stopped, even within
     // one frame's ticks; toggled on, it plays past it.
@@ -586,7 +639,7 @@ fn controls_turn_input_into_actions_and_camera_moves() {
     let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let session = session(dir.path());
-    let (mut view, _device) = view(session.world());
+    let (mut view, device) = view(session.world());
     let mut controls = Controls::new(session);
     let screen = (64, 48);
     let fitted = view.camera;
@@ -599,6 +652,34 @@ fn controls_turn_input_into_actions_and_camera_moves() {
     assert_eq!(controls.message, "stepped to tick 1");
     press(&mut controls, &mut view, KeyName::Char("]".into()));
     press(&mut controls, &mut view, KeyName::Char("[".into()));
+    // Half an hour on, and an hour more, a bar over the world; and stopped
+    // (D-566).
+    press(&mut controls, &mut view, KeyName::Char("3".into()));
+    press(&mut controls, &mut view, KeyName::Char("6".into()));
+    assert_eq!(controls.message, "skipping 90 minutes");
+    let shown = |view: &mut View, controls: &Controls| {
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 64,
+                height: 48,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let seen = target.create_view(&Default::default());
+        view.draw(controls.session.world(), &seen, (64, 48), 1.0, "");
+    };
+    view.foresee(&mut controls.session);
+    shown(&mut view, &controls);
+    press(&mut controls, &mut view, KeyName::Space);
+    assert_eq!(controls.message, "stopped skipping");
+    press(&mut controls, &mut view, KeyName::Space);
     press(&mut controls, &mut view, KeyName::F5);
     controls.shift = true;
     press(&mut controls, &mut view, KeyName::F5);

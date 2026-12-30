@@ -1,0 +1,562 @@
+// Creatures of separate pieces (D-559): each piece a few solid forms, seen from
+// eight sides, shaded in a ramp and rimmed in ink; where a movement has it; and
+// joined with the others pixel by pixel, the nearest shown.
+//
+// All places and sizes are in art pixels, thirty-two to a tile, in the
+// creature's own directions: to its right, before it, and up from the ground.
+// A ramp that begins with `$` is one of its looks, `$hair`, and after `|` what
+// it is if that look is not told of. A look is by a field of the world, or by
+// what it wears; `when` says in which a piece is there.
+(
+    ramps: {
+        "skin": "6e3434 a85a4a d88a68 f2b78e ffdcb4",
+        "ginger": "3e1616 6e2a18 a54a22 d0702e eda050",
+        "straw": "4e3420 86602a b8902e dcbc4e f4e08a",
+        "coal": "0e0c14 1e1c2a 32323f 50536a 8a90a8",
+        "linen": "5a4c58 8e8088 bcb0a8 e0d8c4 fbf4e2",
+        "rust": "2e1418 5a2224 8a3a2c b45e3a d88a5a",
+        "helm": "25283a 444b5e 6f7a88 a3adb4 dce3e2",
+        "bronze": "33221e 664226 9a6a30 c8963e ead27a",
+        "copper": "3a1820 702e26 a94e2e d87e3e f4b46a",
+        "iron": "1e2130 393e50 5d6576 8c96a2 c4ccd0",
+        "silver": "2a2c48 545a80 8e98b8 c6d0e2 f4f8ff",
+        "steel": "16288a 2448c4 4c84ec a8d0ff f4f8ff",
+        "gold": "4a2618 8a5418 c88e22 eec23e fff09a",
+        "blue": "1a1d40 263a72 35589f 4d7ec4 7fadde",
+        "red": "2e0e1c 5e1426 922430 c43c3c e8705c",
+        "green": "102222 1c3e2e 2e6236 4e8c3c 88b852",
+        "plum": "1e0c34 40186a 6a2c9e 9c56cc d49aee",
+        "hide": "120c1c 2a1a3c 45295e 684384 9670b0",
+        "wood": "2c1a1e 512e25 7d4a2e a8703c cf9a56",
+        "leather": "2a1614 4c2a1c 74442a 9c6238 c48a50",
+        "boot": "1e1418 2a1c20 362426 4a3230 6a4a40",
+        "stone": "2a2630 4a4146 6e6259 958671 c2b398",
+        "grey": "2a2630 4a4448 6c665f 8f897c b8b2a0",
+        "blood": "4a0810 7a0e18 a81622 c4242c e0483e",
+        "fire": "5a1418 a8301a e8661e ffaa30 fff08a",
+        "dark": "1a1218 1a1218 1a1218 1a1218 1a1218",
+    },
+    ink: "1a1218",
+    // Things held, each about the hand that has it, what is up along its haft,
+    // and what is forward its edge; and loads, about the middle of both arms.
+    shapes: {
+        "pick": [
+            (form: Rod((0.0, 0.0, -4.0), (0.0, 0.0, 12.0), 0.85, 0.85), ramp: "$haft|wood"),
+            (form: Rod((0.0, 0.0, 11.4), (0.0, 7.4, 9.6), 1.25, 0.5), ramp: "$metal|iron", marks: [(form: Ball((0.0, 0.0, 8.0), (20.0, 20.0, 20.0)), step: 1)]),
+            (form: Rod((0.0, 0.0, 11.4), (0.0, -7.4, 9.6), 1.25, 0.5), ramp: "$metal|iron", marks: [(form: Ball((0.0, 0.0, 8.0), (20.0, 20.0, 20.0)), step: 1)]),
+        ],
+        "axe": [
+            (form: Rod((0.0, 0.0, -4.0), (0.0, 0.0, 11.0), 0.85, 0.85), ramp: "$haft|wood"),
+            (form: Rod((0.0, 1.0, 9.6), (0.0, 4.6, 8.4), 1.0, 1.1), ramp: "$metal|iron", marks: [(form: Ball((0.0, 0.0, 8.0), (20.0, 20.0, 20.0)), step: 1)]),
+            (form: Rod((0.0, 5.0, 7.0), (0.0, 5.0, 11.4), 0.9, 0.9), ramp: "$metal|iron", marks: [(form: Ball((0.0, 0.0, 8.0), (20.0, 20.0, 20.0)), step: 1)]),
+        ],
+        "hammer": [
+            (form: Rod((0.0, 0.0, -3.0), (0.0, 0.0, 8.0), 0.85, 0.85), ramp: "$haft|wood"),
+            (form: Rod((0.0, -3.0, 8.6), (0.0, 3.0, 8.6), 2.0, 2.0), ramp: "$metal|iron"),
+        ],
+        "saw": [
+            (form: Block((0.0, 0.0, 5.0), (0.5, 1.8, 6.0), 0.3), ramp: "$metal|iron", marks: [(form: Ball((0.0, 0.0, 8.0), (20.0, 20.0, 20.0)), step: 1)]),
+            (form: Rod((0.0, 0.0, -2.0), (0.0, 0.0, 1.0), 1.3, 1.3), ramp: "wood"),
+        ],
+        "stick": [
+            (form: Rod((0.0, 0.0, -3.0), (0.0, 0.0, 8.0), 0.7, 0.7), ramp: "$metal|iron"),
+        ],
+        "mop": [
+            (form: Rod((0.0, 0.0, -4.0), (0.0, 0.0, 13.0), 0.8, 0.8), ramp: "wood"),
+            (form: Ball((0.0, 0.0, 14.0), (2.8, 2.8, 2.6)), ramp: "linen"),
+        ],
+        "lamp": [
+            (form: Rod((0.0, 0.0, 0.0), (0.0, 0.0, -3.4), 0.6, 0.6), ramp: "iron"),
+            (form: Block((0.0, 0.0, -6.4), (1.9, 1.9, 2.6), 0.6), ramp: "fire", marks: [(form: Block((0.0, 0.0, -3.9), (4.0, 4.0, 0.6), 0.1), ramp: "iron"), (form: Block((0.0, 0.0, -8.9), (4.0, 4.0, 0.6), 0.1), ramp: "iron"), (form: Ball((0.0, 0.0, -6.4), (5.0, 5.0, 5.0)), flat: Some(4))]),
+        ],
+        "cup": [
+            (form: Rod((0.0, 1.6, -1.4), (0.0, 1.6, 1.0), 2.1, 2.1), ramp: "$cup|wood", marks: [(form: Block((0.0, 1.6, 2.4), (4.0, 4.0, 0.9), 0.1), ramp: "linen", flat: Some(4))]),
+        ],
+        "shield": [
+            (form: Cut(Ball((0.0, 0.8, 0.0), (5.4, 2.2, 6.0)), [((0.0, -1.0, 0.0), 0.6)]), ramp: "$metal|iron", marks: [(form: Ball((0.0, 2.6, 0.0), (1.6, 3.0, 1.6)), ramp: "gold", step: 1)]),
+        ],
+        "log": [
+            (form: Rod((-9.0, 0.0, 0.0), (9.0, 0.0, 0.0), 3.0, 3.0), ramp: "wood", marks: [(form: Block((-11.4, 0.0, 0.0), (1.3, 1.0, 1.0), 0.1), ramp: "straw", flat: Some(1)), (form: Block((11.4, 0.0, 0.0), (1.3, 1.0, 1.0), 0.1), ramp: "straw", flat: Some(1)), (form: Block((-11.4, 0.0, 0.0), (1.3, 4.0, 4.0), 0.1), ramp: "straw", flat: Some(3)), (form: Block((11.4, 0.0, 0.0), (1.3, 4.0, 4.0), 0.1), ramp: "straw", flat: Some(3)), (form: Block((-4.0, 0.0, 1.6), (1.8, 4.0, 0.4), 0.1), step: -1), (form: Block((3.4, 0.0, 0.2), (2.2, 4.0, 0.4), 0.1), step: -1)]),
+        ],
+        "planks": [
+            (form: Block((0.0, 0.0, 1.7), (9.4, 2.6, 0.9), 0.3), ramp: "straw"),
+            (form: Block((0.6, 0.0, -0.2), (9.0, 2.6, 0.9), 0.3), ramp: "wood"),
+            (form: Block((-0.5, 0.0, -2.1), (9.4, 2.6, 0.9), 0.3), ramp: "straw"),
+        ],
+        "block": [
+            (form: Block((0.0, 0.0, 0.0), (5.0, 3.6, 3.8), 0.7), ramp: "$stone|stone"),
+        ],
+        "cask": [
+            (form: Cut(Ball((0.0, 0.0, 0.0), (5.2, 5.2, 7.4)), [((0.0, 0.0, 1.0), 4.6), ((0.0, 0.0, -1.0), 4.6)]), ramp: "wood", marks: [(form: Block((0.0, 0.0, 2.8), (9.0, 9.0, 0.7), 0.1), ramp: "$hoop|iron", step: 1), (form: Block((0.0, 0.0, -2.8), (9.0, 9.0, 0.7), 0.1), ramp: "$hoop|iron", step: 1)]),
+        ],
+    },
+    figures: {
+        "dwarf": (
+            rest: {
+                "body": (0.0, 0.0, 0.0),
+                "head": (0.0, 0.0, 0.0),
+                "foot-right": (3.6, 0.0, 1.9),
+                "foot-left": (-3.6, 0.0, 1.9),
+                "hand-right": (8.6, 1.5, 6.6),
+                "hand-left": (-8.6, 1.5, 6.6),
+                "load": (0.0, 8.6, 11.6),
+            },
+            rides: {"head": "body", "hand-right": "body", "hand-left": "body", "load": "body"},
+            pieces: [
+            // Its boots.
+            (on: "foot-right", at: (0.0, 0.0, 0.0), half: 7, solids: [
+                (form: Ball((0.0, 0.8, 0.0), (2.7, 3.9, 2.3)), ramp: "$boots|boot"),
+            ]),
+            (on: "foot-left", at: (0.0, 0.0, 0.0), half: 7, solids: [
+                (form: Ball((0.0, 0.8, 0.0), (2.7, 3.9, 2.3)), ramp: "$boots|boot"),
+            ]),
+            // Its body, in a tunic, with a belt and what is worn below it.
+            (on: "body", at: (0.0, 0.0, 8.6), half: 12, solids: [
+                (form: Ball((0.0, 0.0, 0.4), (7.6, 6.2, 6.8)), ramp: "$tunic", marks: [(form: Block((0.0, 6.0, -3.3), (1.3, 2.4, 0.95), 0.1), ramp: "$buckle|gold", flat: Some(3)), (form: Block((0.0, 0.0, -3.3), (9.0, 9.0, 0.95), 0.1), ramp: "$belt|leather", step: -1), (form: Block((0.0, 0.0, -8.3), (9.0, 9.0, 4.1), 0.1), ramp: "$legs", step: -1), (form: Block((0.0, 0.0, 1.6), (9.0, 9.0, 0.55), 0.1), ramp: "$trim")]),
+                (form: Ball((0.0, 0.0, -3.4), (7.0, 5.8, 3.6)), ramp: "$tunic", marks: [(form: Block((0.0, 6.0, -3.3), (1.3, 2.4, 0.95), 0.1), ramp: "$buckle|gold", flat: Some(3)), (form: Block((0.0, 0.0, -3.3), (9.0, 9.0, 0.95), 0.1), ramp: "$belt|leather", step: -1), (form: Block((0.0, 0.0, -8.3), (9.0, 9.0, 4.1), 0.1), ramp: "$legs", step: -1)]),
+            ]),
+            // Its head: skin, a nose, and hair behind.
+            (on: "head", at: (0.0, 0.9, 17.6), half: 11, solids: [
+                (form: Ball((0.0, 0.4, 0.0), (5.9, 5.4, 5.2)), ramp: "skin"),
+                (form: Ball((0.0, -1.9, 0.6), (6.7, 5.2, 5.4)), ramp: "$hair"),
+                (form: Ball((0.0, 5.9, -0.3), (1.35, 1.4, 1.2)), ramp: "skin", marks: [(form: Ball((0.0, 6.0, 0.0), (3.0, 3.0, 3.0)), flat: Some(4))]),
+            ]),
+            // Hair over the brow of one that has no beard.
+            (on: "head", at: (0.0, 0.9, 17.6), when: [("sex", ["f"]), ("hat", ["none"])], half: 11, solids: [
+                (form: Ball((0.0, 0.4, 4.0), (6.4, 5.6, 3.0)), ramp: "$hair"),
+            ]),
+            // Its eyes, open or shut, and her mouth.
+            (on: "head", at: (0.0, 0.9, 17.6), when: [("eyes", [""])], half: 9, bare: true, solids: [
+                (form: Ball((-2.6, 5.1, 1.2), (0.8, 0.9, 1.05)), ramp: "dark"),
+                (form: Ball((2.6, 5.1, 1.2), (0.8, 0.9, 1.05)), ramp: "dark"),
+            ]),
+            (on: "head", at: (0.0, 0.9, 17.6), when: [("eyes", ["shut"])], half: 9, bare: true, solids: [
+                (form: Rod((-3.4, 4.9, 0.9), (-1.7, 5.4, 0.9), 0.45, 0.45), ramp: "dark"),
+                (form: Rod((3.4, 4.9, 0.9), (1.7, 5.4, 0.9), 0.45, 0.45), ramp: "dark"),
+            ]),
+            (on: "head", at: (0.0, 0.9, 17.6), when: [("sex", ["f"])], half: 9, bare: true, solids: [
+                (form: Rod((-1.0, 5.4, -2.6), (1.0, 5.4, -2.6), 0.55, 0.55), ramp: "red"),
+            ]),
+            // A beard, or braids.
+            (on: "head", at: (0.0, 4.3, 12.0), when: [("sex", ["m"])], solids: [
+                (form: Ball((0.0, 0.9, 0.4), (5.9, 3.2, 4.0)), ramp: "$hair", marks: [(form: Block((0.0, 3.6, 1.95), (1.7, 2.4, 0.6), 0.1), ramp: "dark", flat: Some(0)), (form: Block((0.0, 2.0, 5.0), (7.0, 2.4, 2.6), 0.1), step: 1)]),
+                (form: Ball((0.0, 1.5, -2.4), (4.3, 2.8, 4.0)), ramp: "$hair"),
+            ]),
+            (on: "head", at: (0.0, 0.9, 17.6), when: [("sex", ["f"])], solids: [
+                (form: Rod((-6.0, 2.6, 2.0), (-5.6, 4.4, -6.0), 1.9, 1.4), ramp: "$hair"),
+                (form: Rod((6.0, 2.6, 2.0), (5.6, 4.4, -6.0), 1.9, 1.4), ramp: "$hair"),
+            ]),
+            // What it has on its head.
+            (on: "head", at: (0.0, -0.7, 21.9), when: [("hat", ["helm"])], solids: [
+                (form: Cut(Ball((0.0, 0.0, 0.0), (7.3, 7.0, 6.4)), [((0.0, 0.0, -1.0), 0.0)]), ramp: "$helmet|helm", marks: [(form: Block((0.0, 0.0, 0.0), (0.7, 9.0, 9.0), 0.1), step: 1)]),
+                (form: Ball((0.0, -0.2, -0.2), (8.0, 6.9, 1.05)), ramp: "$helmet|helm"),
+            ]),
+            (on: "head", at: (0.0, -0.7, 21.9), when: [("hat", ["hood"])], solids: [
+                (form: Cut(Ball((0.0, 0.0, 0.0), (7.3, 7.0, 6.4)), [((0.0, 0.0, -1.0), 0.0)]), ramp: "coal"),
+                (form: Ball((0.0, -0.2, -0.2), (7.9, 6.8, 1.05)), ramp: "coal"),
+                (form: Ball((0.0, 6.6, 2.6), (1.9, 1.5, 1.9)), ramp: "fire", marks: [(form: Ball((0.0, 6.6, 2.6), (4.0, 4.0, 4.0)), flat: Some(4))]),
+            ]),
+            (on: "head", at: (0.0, -0.7, 21.4), when: [("hat", ["crown"])], solids: [
+                (form: Cut(Ball((0.0, 0.0, 0.0), (6.9, 6.4, 6.0)), [((0.0, 0.0, -1.0), 0.0), ((0.0, 0.0, 1.0), 2.2)]), ramp: "$metal|gold", marks: [(form: Ball((0.0, 6.4, 1.1), (1.2, 1.6, 1.2)), ramp: "$gem|red", flat: Some(3))]),
+                (form: Rod((0.0, 6.0, 1.6), (0.0, 6.0, 4.4), 1.1, 0.5), ramp: "$metal|gold"),
+                (form: Rod((5.2, 3.0, 1.6), (5.2, 3.0, 4.4), 1.1, 0.5), ramp: "$metal|gold"),
+                (form: Rod((-5.2, 3.0, 1.6), (-5.2, 3.0, 4.4), 1.1, 0.5), ramp: "$metal|gold"),
+                (form: Rod((4.6, -4.0, 1.6), (4.6, -4.0, 4.4), 1.1, 0.5), ramp: "$metal|gold"),
+                (form: Rod((-4.6, -4.0, 1.6), (-4.6, -4.0, 4.4), 1.1, 0.5), ramp: "$metal|gold"),
+            ]),
+            (on: "head", at: (0.0, -0.7, 21.6), when: [("hat", ["wide"])], half: 16, solids: [
+                (form: Ball((0.0, 0.0, -0.2), (13.0, 11.0, 1.3)), ramp: "straw", marks: [(form: Block((0.0, 0.0, 0.0), (14.0, 14.0, 3.0), 0.1))]),
+                (form: Cut(Ball((0.0, 0.0, 0.0), (6.6, 6.4, 6.6)), [((0.0, 0.0, -1.0), 0.0)]), ramp: "straw", marks: [(form: Block((0.0, 0.0, 1.2), (9.0, 9.0, 1.1), 0.1), ramp: "red")]),
+            ]),
+            // A cloak, a pack, an apron, over its body.
+            (on: "body", at: (0.0, -0.4, 9.8), when: [("!cloak", [""])], half: 16, solids: [
+                (form: Cut(Ball((0.0, 0.0, 0.0), (9.2, 7.8, 8.6)), [((0.0, 1.0, 0.0), -0.4)]), ramp: "$cloak", marks: [(form: Block((-6.4, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1), (form: Block((-3.0, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1), (form: Block((0.4, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1), (form: Block((3.6, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1), (form: Block((6.8, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1)]),
+                (form: Cut(Ball((0.0, -1.4, -5.4), (9.0, 7.4, 5.0)), [((0.0, 1.0, 0.0), -0.4)]), ramp: "$cloak", marks: [(form: Block((-6.4, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1), (form: Block((-3.0, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1), (form: Block((0.4, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1), (form: Block((3.6, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1), (form: Block((6.8, -4.0, -4.0), (0.5, 9.0, 7.0), 0.1), step: -1)]),
+                (form: Rod((-5.0, 3.6, 4.0), (5.0, 3.6, 4.0), 1.1, 1.1), ramp: "$cloak"),
+            ]),
+            (on: "body", at: (0.0, 0.2, 8.6), when: [("apron", ["on"])], half: 12, solids: [
+                (form: Cut(Ball((0.0, 0.5, -0.6), (7.2, 6.5, 8.0)), [((0.0, -1.0, 0.0), -2.6), ((0.0, 0.0, 1.0), 4.0)]), ramp: "leather"),
+            ]),
+            (on: "body", at: (0.0, -7.6, 11.0), when: [("back", ["bag"])], half: 15, solids: [
+                (form: Block((0.0, -1.4, 0.0), (4.6, 1.9, 3.7), 1.4), ramp: "$pack|leather", marks: [(form: Block((0.0, -1.4, 1.9), (9.0, 9.0, 0.5), 0.1), flat: Some(0)), (form: Block((0.0, -4.0, -0.4), (1.0, 3.0, 1.3), 0.1), ramp: "bronze", flat: Some(3))], grows: (0.0, 0.33, 0.28)),
+            ]),
+            (on: "body", at: (0.0, -7.6, 11.0), when: [("back", ["frame"])], half: 16, solids: [
+                (form: Block((0.0, -1.8, 0.6), (5.4, 1.8, 5.0), 1.0), ramp: "$pack|wood", marks: [(form: Block((0.0, -2.0, 2.6), (9.0, 9.0, 0.6), 0.1), ramp: "linen", flat: Some(3)), (form: Block((0.0, -2.0, -2.0), (9.0, 9.0, 0.6), 0.1), ramp: "linen", flat: Some(3))], grows: (0.0, 0.45, 0.4)),
+                (form: Rod((-5.6, 0.2, -5.4), (-5.6, 0.2, 8.4), 0.9, 0.9), ramp: "wood"),
+                (form: Rod((5.6, 0.2, -5.4), (5.6, 0.2, 8.4), 0.9, 0.9), ramp: "wood"),
+            ]),
+            (on: "body", at: (0.0, -7.6, 11.0), when: [("back", ["great"])], half: 17, solids: [
+                (form: Block((0.0, -2.0, 0.0), (5.8, 2.4, 5.2), 1.6), ramp: "$pack|green", marks: [(form: Block((0.0, -2.0, 2.4), (9.0, 9.0, 0.5), 0.1), ramp: "leather", flat: Some(2))], grows: (0.0, 0.45, 0.3)),
+                (form: Block((-6.4, -1.8, -1.8), (1.5, 1.8, 2.4), 0.8), ramp: "leather"),
+                (form: Block((6.4, -1.8, -1.8), (1.5, 1.8, 2.4), 0.8), ramp: "leather"),
+                (form: Rod((-5.6, -1.8, 8.2), (5.6, -1.8, 8.2), 2.1, 2.1), ramp: "red", marks: [(form: Block((-3.0, -1.8, 8.0), (0.6, 4.0, 4.0), 0.1), ramp: "leather", flat: Some(1)), (form: Block((3.0, -1.8, 8.0), (0.6, 4.0, 4.0), 0.1), ramp: "leather", flat: Some(1))]),
+            ]),
+            // Blood on it, when it is wounded.
+            (on: "head", at: (0.0, 0.9, 17.6), when: [("gore", ["on"])], half: 10, bare: true, solids: [
+                (form: Ball((2.6, 4.6, 3.0), (1.7, 1.4, 1.2)), ramp: "blood"),
+                (form: Rod((2.8, 5.2, 2.4), (3.2, 5.2, -2.4), 0.75, 0.45), ramp: "blood"),
+                (form: Ball((-3.6, 4.6, -1.4), (0.9, 0.9, 0.8)), ramp: "blood"),
+            ]),
+            (on: "body", at: (0.0, 0.0, 8.6), when: [("gore", ["on"])], half: 11, bare: true, solids: [
+                (form: Ball((3.2, 5.4, 1.8), (1.8, 1.3, 2.2)), ramp: "blood"),
+                (form: Rod((3.4, 5.8, 0.6), (3.0, 5.6, -4.0), 0.8, 0.4), ramp: "blood"),
+                (form: Ball((-4.4, 4.6, -1.6), (1.3, 1.1, 1.5)), ramp: "blood"),
+                (form: Ball((-2.0, -6.0, 2.4), (1.8, 1.0, 1.6)), ramp: "blood"),
+            ]),
+            // Its arms, from the shoulders to the hands.
+            (on: "body", at: (7.0, 0.0, 12.4), half: 13, limb: Some((to: "hand-right", thick: (2.35, 2.0), ramp: "$tunic", end: Some((2.1, "$gloves|skin"))))),
+            (on: "body", at: (-7.0, 0.0, 12.4), half: 13, limb: Some((to: "hand-left", thick: (2.35, 2.0), ramp: "$tunic", end: Some((2.1, "$gloves|skin"))))),
+            // What it holds in each hand, or carries in both arms.
+            (on: "hand-right", at: (0.0, 0.0, 0.0), tips: "right", half: 20, shape: "right"),
+            (on: "hand-left", at: (0.0, 0.0, 0.0), tips: "left", half: 20, shape: "left"),
+            (on: "load", at: (0.0, 0.0, 0.0), half: 16, shape: "load"),
+            ],
+            // A movement's places and tips at some moments of it, eased between.
+            clips: {
+            "stand": (lasts: 2.4, frames: 4, keys: [(0.0, (places: {"body": (0.0, 0.0, 0.0)}, tips: {"right": 0.5, "left": 0.5})), (0.5, (places: {"body": (0.0, 0.0, 0.9)}))]),
+            "stand-load": (lasts: 2.4, frames: 4, keys: [(0.0, (places: {"body": (0.0, 0.0, 0.0), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)})), (0.5, (places: {"body": (0.0, 0.0, 0.9)}))]),
+            "walk": (lasts: 17.0, walked: true, frames: 8, keys: [(0.0, (places: {"foot-right": (3.6, 0.0, 4.3), "foot-left": (-3.6, -0.0, 1.9), "body": (0.0, 0.0, 1.3), "hand-right": (8.6, 1.5, 6.8), "hand-left": (-8.6, 1.5, 6.8)}, tips: {"right": 0.55, "left": 0.5})), (0.125, (places: {"foot-right": (3.6, 2.97, 3.597), "foot-left": (-3.6, -2.97, 1.9), "body": (0.0, 0.0, 0.919), "hand-right": (8.6, -1.328, 7.366), "hand-left": (-8.6, 4.328, 7.366)}, tips: {"right": 0.4227207793864215, "left": 0.5})), (0.25, (places: {"foot-right": (3.6, 4.2, 1.9), "foot-left": (-3.6, -4.2, 1.9), "body": (0.0, 0.0, 0.0), "hand-right": (8.6, -2.5, 7.6), "hand-left": (-8.6, 5.5, 7.6)}, tips: {"right": 0.37000000000000005, "left": 0.5})), (0.375, (places: {"foot-right": (3.6, 2.97, 1.9), "foot-left": (-3.6, -2.97, 3.597), "body": (0.0, 0.0, 0.919), "hand-right": (8.6, -1.328, 7.366), "hand-left": (-8.6, 4.328, 7.366)}, tips: {"right": 0.4227207793864215, "left": 0.5})), (0.5, (places: {"foot-right": (3.6, 0.0, 1.9), "foot-left": (-3.6, -0.0, 4.3), "body": (0.0, 0.0, 1.3), "hand-right": (8.6, 1.5, 6.8), "hand-left": (-8.6, 1.5, 6.8)}, tips: {"right": 0.55, "left": 0.5})), (0.625, (places: {"foot-right": (3.6, -2.97, 1.9), "foot-left": (-3.6, 2.97, 3.597), "body": (0.0, 0.0, 0.919), "hand-right": (8.6, 4.328, 7.366), "hand-left": (-8.6, -1.328, 7.366)}, tips: {"right": 0.6772792206135786, "left": 0.5})), (0.75, (places: {"foot-right": (3.6, -4.2, 1.9), "foot-left": (-3.6, 4.2, 1.9), "body": (0.0, 0.0, 0.0), "hand-right": (8.6, 5.5, 7.6), "hand-left": (-8.6, -2.5, 7.6)}, tips: {"right": 0.73, "left": 0.5})), (0.875, (places: {"foot-right": (3.6, -2.97, 3.597), "foot-left": (-3.6, 2.97, 1.9), "body": (0.0, 0.0, 0.919), "hand-right": (8.6, 4.328, 7.366), "hand-left": (-8.6, -1.328, 7.366)}, tips: {"right": 0.6772792206135786, "left": 0.5}))]),
+            "walk-load": (lasts: 17.0, walked: true, frames: 8, keys: [(0.0, (places: {"foot-right": (3.6, 0.0, 4.3), "foot-left": (-3.6, -0.0, 1.9), "body": (0.0, 0.0, 1.3), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)})), (0.125, (places: {"foot-right": (3.6, 2.97, 3.597), "foot-left": (-3.6, -2.97, 1.9), "body": (0.0, 0.0, 0.919), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)})), (0.25, (places: {"foot-right": (3.6, 4.2, 1.9), "foot-left": (-3.6, -4.2, 1.9), "body": (0.0, 0.0, 0.0), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)})), (0.375, (places: {"foot-right": (3.6, 2.97, 1.9), "foot-left": (-3.6, -2.97, 3.597), "body": (0.0, 0.0, 0.919), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)})), (0.5, (places: {"foot-right": (3.6, 0.0, 1.9), "foot-left": (-3.6, -0.0, 4.3), "body": (0.0, 0.0, 1.3), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)})), (0.625, (places: {"foot-right": (3.6, -2.97, 1.9), "foot-left": (-3.6, 2.97, 3.597), "body": (0.0, 0.0, 0.919), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)})), (0.75, (places: {"foot-right": (3.6, -4.2, 1.9), "foot-left": (-3.6, 4.2, 1.9), "body": (0.0, 0.0, 0.0), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)})), (0.875, (places: {"foot-right": (3.6, -2.97, 3.597), "foot-left": (-3.6, 2.97, 1.9), "body": (0.0, 0.0, 0.919), "hand-right": (6.2, 8.2, 8.6), "hand-left": (-6.2, 8.2, 8.6)}))]),
+            "dig": (lasts: 1.05, frames: 8, keys: [(0.0, (places: {"hand-right": (4.0, 9.4, 7.0), "hand-left": (-1.4, 8.2, 6.0), "body": (0.0, 1.2, -1.0), "foot-right": (3.6, 2.4, 1.9), "foot-left": (-3.6, -2.0, 1.9)}, tips: {"right": 1.85})), (0.42, (places: {"hand-right": (6.4, 4.0, 18.5), "hand-left": (1.4, 5.6, 16.5), "body": (0.0, -0.6, 0.0)}, tips: {"right": -0.65})), (0.52, (places: {"hand-right": (6.4, 4.0, 18.5), "hand-left": (1.4, 5.6, 16.5), "body": (0.0, -0.6, 0.0)}, tips: {"right": -0.65})), (0.64, (places: {"hand-right": (4.0, 9.4, 7.0), "hand-left": (-1.4, 8.2, 6.0), "body": (0.0, 1.2, -1.0)}, tips: {"right": 1.85}))]),
+            "strike": (lasts: 0.7, frames: 7, keys: [(0.0, (places: {"hand-right": (7.0, 8.4, 8.0), "hand-left": (-7.0, 4.0, 9.0), "body": (0.0, 1.4, -0.6), "foot-right": (3.6, 3.0, 1.9), "foot-left": (-3.6, -2.6, 1.9)}, tips: {"right": 1.7})), (0.5, (places: {"hand-right": (8.0, -1.0, 19.0), "body": (0.0, -1.0, 0.0)}, tips: {"right": -0.5})), (0.72, (places: {"hand-right": (7.0, 8.4, 8.0), "body": (0.0, 1.4, -0.6)}, tips: {"right": 1.7}))]),
+            "work": (lasts: 0.9, frames: 6, keys: [(0.0, (places: {"hand-right": (4.6, 8.4, 8.6), "hand-left": (-4.4, 8.0, 8.4), "body": (0.0, 0.8, 0.0)}, tips: {"right": 1.4, "left": 1.2})), (0.5, (places: {"hand-right": (5.4, 7.4, 13.2)}, tips: {"right": 0.5})), (0.68, (places: {"hand-right": (4.6, 8.4, 8.6)}, tips: {"right": 1.4}))]),
+            "drink": (lasts: 2.6, frames: 8, keys: [(0.0, (places: {"hand-right": (8.0, 4.0, 8.4)}, tips: {"right": 0.2, "left": 0.5})), (0.3, (places: {"hand-right": (3.0, 8.4, 14.6)}, tips: {"right": -0.3})), (0.7, (places: {"hand-right": (3.0, 8.4, 14.6)}, tips: {"right": -0.3}))]),
+            "eat": (lasts: 1.2, frames: 6, keys: [(0.0, (places: {"hand-right": (4.6, 8.6, 9.0), "hand-left": (-4.4, 8.4, 8.6)}, tips: {"right": 0.4})), (0.4, (places: {"hand-right": (2.2, 8.6, 14.4)})), (0.6, (places: {"hand-right": (2.2, 8.6, 14.4)}))]),
+            "talk": (lasts: 2.2, frames: 8, keys: [(0.0, (places: {"hand-right": (8.0, 4.4, 9.0), "body": (0.0, 0.0, 0.0)}, tips: {"right": 0.4, "left": 0.5})), (0.25, (places: {"hand-right": (8.6, 6.0, 14.0)})), (0.4, (places: {"hand-right": (7.4, 6.6, 11.0)})), (0.6, (places: {"hand-right": (8.8, 6.0, 14.6), "hand-left": (-8.4, 3.4, 8.4), "body": (0.0, 0.0, 0.8)}))]),
+            "give": (lasts: 1.6, frames: 6, keys: [(0.0, (places: {"hand-right": (5.0, 6.0, 9.0), "hand-left": (-5.0, 6.0, 9.0), "body": (0.0, 0.4, 0.0)}, tips: {"right": 0.6})), (0.5, (places: {"hand-right": (4.0, 10.6, 10.4), "hand-left": (-4.0, 10.6, 10.4), "body": (0.0, 1.4, 0.0)}))]),
+            "forage": (lasts: 1.5, frames: 6, keys: [(0.0, (places: {"hand-right": (5.0, 8.6, 6.4), "hand-left": (-5.0, 7.4, 6.8), "body": (0.0, 1.6, -0.8)}, tips: {"right": 1.2})), (0.5, (places: {"hand-right": (3.0, 9.8, 2.6), "hand-left": (-6.0, 8.0, 5.0), "body": (0.0, 2.6, -2.0)}))]),
+            "sweep": (lasts: 1.4, frames: 8, keys: [(0.0, (places: {"hand-right": (6.4, 7.4, 8.4), "hand-left": (1.0, 7.6, 12.0), "body": (0.6, 0.8, 0.0)}, tips: {"right": 2.6})), (0.5, (places: {"hand-right": (0.0, 9.4, 8.0), "hand-left": (-5.4, 7.0, 12.0), "body": (-0.6, 0.8, 0.0)}, tips: {"right": 2.6}))]),
+            "sleep": (lasts: 3.2, frames: 4, lies: Some((-1.5708, (0.0, 14.0, 6.4))), keys: [(0.0, (places: {"hand-right": (7.6, 2.6, 7.0), "hand-left": (-7.6, 2.6, 7.0), "head": (0.0, 0.0, 0.0)})), (0.5, (places: {"body": (0.0, 0.8, 0.0)}))]),
+            "scuffle": (lasts: 0.62, frames: 8, lies: Some((0.0, (0.0, 0.0, 9.0))), spins: true, keys: [(0.0, (places: {"hand-right": (9.0, 7.0, 16.0), "hand-left": (-7.0, -2.0, 8.0), "foot-right": (5.0, 5.0, 3.0), "foot-left": (-4.0, -5.0, 3.0), "head": (0.0, 1.0, 0.0)})), (0.33, (places: {"hand-right": (6.0, 9.0, 7.0), "hand-left": (-9.0, 6.0, 17.0), "foot-right": (4.0, -4.0, 5.0), "foot-left": (-5.0, 5.0, 2.0)})), (0.66, (places: {"hand-right": (10.0, -1.0, 18.0), "hand-left": (-5.0, 9.0, 10.0), "foot-right": (6.0, 2.0, 1.0), "foot-left": (-3.0, -3.0, 6.0)}))]),
+            "dead": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 14.0, 5.6))), keys: [(0.0, (places: {"hand-right": (10.4, 0.6, 13.0), "hand-left": (-9.6, 1.0, 5.0), "foot-right": (4.6, 0.4, 1.9), "foot-left": (-3.4, -0.4, 2.4)}))]),
+            },
+            shadow: (8.0, 3.4),
+            portrait: (0.0, 3.0, 19.0),
+            looks: [
+                ("hair", "Name", "index", ["ginger", "straw", "coal", "linen", "rust"]),
+                ("tunic", "Name", "index", ["blue", "red", "green", "wood", "plum"]),
+                ("helmet", "Name", "index", ["helm", "helm", "bronze", "helm", "copper"]),
+                ("sex", "Sex", "number", ["m", "f"]),
+                ("hat", "Sex", "number", ["helm", "none"]),
+            ],
+            // By its task's number.
+            acts: Some(("Mind", "task", ["dig", "drink", "eat", "sleep", "give", "talk", "work", "stand", "work", "forage", "work", "work", "stand", "stand", "stand", "talk", "stand", "talk", "strike", "give", "give", "give", "forage", "talk", "give", "sweep", "work", "stand", "sleep", "give", "stand", "work", "work", "give", "give", "sleep", "sweep", "forage", "give", "work", "give", "give", "stand", "stand", "stand", "stand", "strike", "walk", "stand", "dead"])),
+            there: "working",
+            sleeps: Some(("Rest", "asleep")),
+            falls: "Dead",
+            minds: Some(("Mind", "aid")),
+            // It looks at whom or what it minds, or at the tile it works.
+            aims: Some(("Mind", "wx", "wy", ["dig"])),
+            geared: true,
+        ),
+        // The trader: a dwarf from elsewhere, in a wide hat.
+        "trader": (
+            like: "dwarf",
+            looks: [
+                ("hair", "", "", ["linen"]),
+                ("tunic", "", "", ["green"]),
+                ("sex", "", "", ["m"]),
+                ("hat", "", "", ["wide"]),
+                ("back", "", "", ["great"]),
+            ],
+        ),
+        // A goat: grey, horned, and bearded.
+        "goat": (
+            rest: {
+            "body": (0.0, 0.0, 0.0),
+            "head": (0.0, 0.0, 0.0),
+            "tail": (0.0, 0.0, 0.0),
+            "leg-0": (3.0, 5.0, 1.2),
+            "leg-1": (-3.0, 5.0, 1.2),
+            "leg-2": (3.0, -5.0, 1.2),
+            "leg-3": (-3.0, -5.0, 1.2),
+            },
+            rides: {"head": "body", "tail": "body"},
+            pieces: [
+            // Its legs.
+            (on: "body", at: (3.0, 5.0, 8.0), half: 11, limb: Some((to: "leg-0", thick: (1.5, 1.1), ramp: "grey", end: Some((1.3, "dark"))))),
+            (on: "body", at: (-3.0, 5.0, 8.0), half: 11, limb: Some((to: "leg-1", thick: (1.5, 1.1), ramp: "grey", end: Some((1.3, "dark"))))),
+            (on: "body", at: (3.0, -5.0, 8.0), half: 11, limb: Some((to: "leg-2", thick: (1.5, 1.1), ramp: "grey", end: Some((1.3, "dark"))))),
+            (on: "body", at: (-3.0, -5.0, 8.0), half: 11, limb: Some((to: "leg-3", thick: (1.5, 1.1), ramp: "grey", end: Some((1.3, "dark"))))),
+            // Its body, its head on a neck, and its tail.
+            (on: "body", at: (0.0, 0.0, 10.6), solids: [
+                (form: Ball((0.0, 0.0, 0.0), (4.6, 8.0, 4.8)), ramp: "grey", marks: [(form: Block((0.0, 0.0, -4.0), (9.0, 9.0, 1.4), 0.1), step: -1)]),
+                (form: Rod((0.0, 6.0, 1.0), (0.0, 8.6, 6.0), 2.8, 2.2), ramp: "grey"),
+            ]),
+            // 
+            (on: "head", at: (0.0, 10.4, 17.6), half: 11, solids: [
+                (form: Ball((0.0, 0.6, 0.0), (2.7, 4.1, 2.8)), ramp: "grey"),
+                (form: Ball((0.0, 3.6, -1.0), (1.9, 1.8, 1.7)), ramp: "linen", marks: [(form: Ball((0.0, 5.4, -0.8), (1.4, 0.9, 0.9)), ramp: "dark", flat: Some(1))]),
+                (form: Rod((-2.4, -1.0, 0.6), (-5.0, -1.6, -0.6), 1.1, 0.6), ramp: "grey"),
+                (form: Rod((2.4, -1.0, 0.6), (5.0, -1.6, -0.6), 1.1, 0.6), ramp: "grey"),
+                (form: Rod((0.0, 2.4, -2.4), (0.0, 2.0, -5.6), 1.3, 0.4), ramp: "linen"),
+            ]),
+            // 
+            (on: "head", at: (0.0, 10.4, 17.6), half: 8, bare: true, solids: [
+                (form: Ball((-2.4, 2.2, 0.9), (0.7, 0.7, 0.8)), ramp: "dark"),
+                (form: Ball((2.4, 2.2, 0.9), (0.7, 0.7, 0.8)), ramp: "dark"),
+            ]),
+            // 
+            (on: "head", at: (1.5, 9.4, 20.0), half: 9, solids: [
+                (form: Rod((0.0, 0.0, 0.0), (1.6, -2.0, 3.0), 1.3, 1.1), ramp: "straw"),
+                (form: Rod((1.6, -2.0, 3.0), (3.0, -5.0, 2.0), 1.1, 0.8), ramp: "straw"),
+                (form: Rod((3.0, -5.0, 2.0), (3.6, -5.6, -0.6), 0.8, 0.4), ramp: "straw"),
+            ]),
+            // 
+            (on: "head", at: (-1.5, 9.4, 20.0), half: 9, solids: [
+                (form: Rod((0.0, 0.0, 0.0), (-1.6, -2.0, 3.0), 1.3, 1.1), ramp: "straw"),
+                (form: Rod((-1.6, -2.0, 3.0), (-3.0, -5.0, 2.0), 1.1, 0.8), ramp: "straw"),
+                (form: Rod((-3.0, -5.0, 2.0), (-3.6, -5.6, -0.6), 0.8, 0.4), ramp: "straw"),
+            ]),
+            // 
+            (on: "tail", at: (0.0, -8.0, 13.0), half: 6, solids: [
+                (form: Rod((0.0, 0.0, 0.0), (0.0, -2.0, 2.0), 1.4, 0.8), ramp: "grey"),
+            ]),
+            ],
+            clips: {
+            "stand": (lasts: 2.6, frames: 4, keys: [(0.0, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0), "tail": (0.0, 0.0, 0.0)})), (0.5, (places: {"body": (0.0, 0.0, 0.7), "head": (0.0, 0.3, -0.4), "tail": (0.8, 0.0, 0.4)}))]),
+            "walk": (lasts: 15.0, walked: true, frames: 8, keys: [(0.0, (places: {"body": (0.0, 0.0, 0.7), "head": (0.0, 0.5, 0.0), "leg-0": (3.0, 5.0, 2.9), "leg-1": (-3.0, 5.0, 1.2), "leg-2": (3.0, -5.0, 1.2), "leg-3": (-3.0, -5.0, 2.9)})), (0.125, (places: {"body": (0.0, 0.0, 0.495), "head": (0.0, 0.354, 0.283), "leg-0": (3.0, 7.404, 2.402), "leg-1": (-3.0, 2.596, 1.2), "leg-2": (3.0, -7.404, 1.2), "leg-3": (-3.0, -2.596, 2.402)})), (0.25, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.4), "leg-0": (3.0, 8.4, 1.2), "leg-1": (-3.0, 1.6, 1.2), "leg-2": (3.0, -8.4, 1.2), "leg-3": (-3.0, -1.6, 1.2)})), (0.375, (places: {"body": (0.0, 0.0, 0.495), "head": (0.0, -0.354, 0.283), "leg-0": (3.0, 7.404, 1.2), "leg-1": (-3.0, 2.596, 2.402), "leg-2": (3.0, -7.404, 2.402), "leg-3": (-3.0, -2.596, 1.2)})), (0.5, (places: {"body": (0.0, 0.0, 0.7), "head": (0.0, -0.5, 0.0), "leg-0": (3.0, 5.0, 1.2), "leg-1": (-3.0, 5.0, 2.9), "leg-2": (3.0, -5.0, 2.9), "leg-3": (-3.0, -5.0, 1.2)})), (0.625, (places: {"body": (0.0, 0.0, 0.495), "head": (0.0, -0.354, -0.283), "leg-0": (3.0, 2.596, 1.2), "leg-1": (-3.0, 7.404, 2.402), "leg-2": (3.0, -2.596, 2.402), "leg-3": (-3.0, -7.404, 1.2)})), (0.75, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, -0.0, -0.4), "leg-0": (3.0, 1.6, 1.2), "leg-1": (-3.0, 8.4, 1.2), "leg-2": (3.0, -1.6, 1.2), "leg-3": (-3.0, -8.4, 1.2)})), (0.875, (places: {"body": (0.0, 0.0, 0.495), "head": (0.0, 0.354, -0.283), "leg-0": (3.0, 2.596, 2.402), "leg-1": (-3.0, 7.404, 1.2), "leg-2": (3.0, -2.596, 1.2), "leg-3": (-3.0, -7.404, 2.402)}))]),
+            "graze": (lasts: 2.4, frames: 6, keys: [(0.0, (places: {"head": (0.0, 1.6, -9.0)})), (0.5, (places: {"head": (0.0, 2.4, -10.4)}))]),
+            "dead": (lasts: 1.0, frames: 1, lies: Some((3.1416, (0.0, 0.0, 14.4))), keys: [(0.0, (places: {"head": (0.0, 0.0, -9.0)}))]),
+            },
+            shadow: (6.4, 3.6),
+            portrait: (0.0, 10.0, 17.0),
+            acts: Some(("Mind", "task", ["stand", "stand", "graze", "stand", "stand", "stand", "stand", "stand", "stand", "graze", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand"])),
+            there: "working",
+            falls: "Dead",
+            minds: Some(("Mind", "aid")),
+        ),
+        // A stalker of the caverns: long, dark, all ears and teeth.
+        "stalker": (
+            rest: {
+            "body": (0.0, 0.0, 0.0),
+            "head": (0.0, 0.0, 0.0),
+            "tail": (0.0, 0.0, 0.0),
+            "leg-0": (3.4, 6.0, 1.2),
+            "leg-1": (-3.4, 6.0, 1.2),
+            "leg-2": (3.4, -6.0, 1.2),
+            "leg-3": (-3.4, -6.0, 1.2),
+            },
+            rides: {"head": "body", "tail": "body"},
+            pieces: [
+            // Its legs.
+            (on: "body", at: (3.4, 6.0, 8.0), half: 11, limb: Some((to: "leg-0", thick: (1.6, 1.0), ramp: "hide", end: Some((1.5, "hide"))))),
+            (on: "body", at: (-3.4, 6.0, 8.0), half: 11, limb: Some((to: "leg-1", thick: (1.6, 1.0), ramp: "hide", end: Some((1.5, "hide"))))),
+            (on: "body", at: (3.4, -6.0, 8.0), half: 11, limb: Some((to: "leg-2", thick: (1.6, 1.0), ramp: "hide", end: Some((1.5, "hide"))))),
+            (on: "body", at: (-3.4, -6.0, 8.0), half: 11, limb: Some((to: "leg-3", thick: (1.6, 1.0), ramp: "hide", end: Some((1.5, "hide"))))),
+            // Its body, low between its shoulders.
+            (on: "body", at: (0.0, 0.0, 9.8), solids: [
+                (form: Ball((0.0, 2.0, 0.0), (4.4, 6.4, 4.2)), ramp: "hide"),
+                (form: Ball((0.0, -4.6, 0.4), (3.6, 5.0, 3.8)), ramp: "hide", marks: [(form: Block((0.0, -4.0, 3.6), (1.0, 9.0, 1.4), 0.1), step: 1)]),
+            ]),
+            // 
+            (on: "head", at: (0.0, 10.6, 14.4), half: 12, solids: [
+                (form: Ball((0.0, 0.0, 0.0), (3.8, 4.2, 3.6)), ramp: "hide"),
+                (form: Ball((0.0, 4.0, -1.2), (2.4, 2.4, 1.7)), ramp: "hide"),
+                (form: Rod((-2.4, -1.0, 2.4), (-3.4, -2.0, 7.6), 1.5, 0.4), ramp: "hide"),
+                (form: Rod((2.4, -1.0, 2.4), (3.4, -2.0, 7.6), 1.5, 0.4), ramp: "hide"),
+            ]),
+            // 
+            (on: "head", at: (0.0, 10.6, 14.4), half: 10, bare: true, solids: [
+                (form: Ball((-1.9, 3.4, 1.0), (1.1, 1.0, 1.0)), ramp: "fire", marks: [(form: Ball((0.0, 0.0, 0.0), (9.0, 9.0, 9.0)), flat: Some(4))]),
+                (form: Ball((1.9, 3.4, 1.0), (1.1, 1.0, 1.0)), ramp: "fire", marks: [(form: Ball((0.0, 0.0, 0.0), (9.0, 9.0, 9.0)), flat: Some(4))]),
+                (form: Rod((-1.2, 5.6, -2.2), (-1.2, 5.8, -4.4), 0.6, 0.3), ramp: "linen"),
+                (form: Rod((1.2, 5.6, -2.2), (1.2, 5.8, -4.4), 0.6, 0.3), ramp: "linen"),
+            ]),
+            // 
+            (on: "tail", at: (0.0, -9.0, 11.4), half: 13, solids: [
+                (form: Rod((0.0, 0.0, 0.0), (0.0, -3.6, 4.0), 1.4, 1.2), ramp: "hide"),
+                (form: Rod((0.0, -3.6, 4.0), (0.0, -3.0, 10.0), 1.2, 0.8), ramp: "hide"),
+            ]),
+            ],
+            clips: {
+            "stand": (lasts: 1.8, frames: 4, keys: [(0.0, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0), "tail": (0.0, 0.0, 0.0)})), (0.5, (places: {"body": (0.0, 0.0, 0.7), "head": (0.0, 0.3, -0.4), "tail": (0.8, 0.0, 0.4)}))]),
+            "walk": (lasts: 22.0, walked: true, frames: 8, keys: [(0.0, (places: {"body": (0.0, 0.0, 1.0), "head": (0.0, 0.5, 0.0), "leg-0": (3.4, 6.0, 3.5), "leg-1": (-3.4, 6.0, 1.2), "leg-2": (3.4, -6.0, 1.2), "leg-3": (-3.4, -6.0, 3.5)})), (0.125, (places: {"body": (0.0, 0.0, 0.707), "head": (0.0, 0.354, 0.283), "leg-0": (3.4, 9.253, 2.826), "leg-1": (-3.4, 2.747, 1.2), "leg-2": (3.4, -9.253, 1.2), "leg-3": (-3.4, -2.747, 2.826)})), (0.25, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.4), "leg-0": (3.4, 10.6, 1.2), "leg-1": (-3.4, 1.4, 1.2), "leg-2": (3.4, -10.6, 1.2), "leg-3": (-3.4, -1.4, 1.2)})), (0.375, (places: {"body": (0.0, 0.0, 0.707), "head": (0.0, -0.354, 0.283), "leg-0": (3.4, 9.253, 1.2), "leg-1": (-3.4, 2.747, 2.826), "leg-2": (3.4, -9.253, 2.826), "leg-3": (-3.4, -2.747, 1.2)})), (0.5, (places: {"body": (0.0, 0.0, 1.0), "head": (0.0, -0.5, 0.0), "leg-0": (3.4, 6.0, 1.2), "leg-1": (-3.4, 6.0, 3.5), "leg-2": (3.4, -6.0, 3.5), "leg-3": (-3.4, -6.0, 1.2)})), (0.625, (places: {"body": (0.0, 0.0, 0.707), "head": (0.0, -0.354, -0.283), "leg-0": (3.4, 2.747, 1.2), "leg-1": (-3.4, 9.253, 2.826), "leg-2": (3.4, -2.747, 2.826), "leg-3": (-3.4, -9.253, 1.2)})), (0.75, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, -0.0, -0.4), "leg-0": (3.4, 1.4, 1.2), "leg-1": (-3.4, 10.6, 1.2), "leg-2": (3.4, -1.4, 1.2), "leg-3": (-3.4, -10.6, 1.2)})), (0.875, (places: {"body": (0.0, 0.0, 0.707), "head": (0.0, 0.354, -0.283), "leg-0": (3.4, 2.747, 2.826), "leg-1": (-3.4, 9.253, 1.2), "leg-2": (3.4, -2.747, 1.2), "leg-3": (-3.4, -9.253, 2.826)}))]),
+            "lunge": (lasts: 0.6, frames: 6, keys: [(0.0, (places: {"body": (0.0, -1.6, -1.0), "head": (0.0, -1.4, -1.2)})), (0.45, (places: {"body": (0.0, 3.6, 1.2), "head": (0.0, 2.4, -1.6), "leg-0": (3.4, 10.0, 3.4), "leg-1": (-3.4, 10.0, 3.0)}))]),
+            "dead": (lasts: 1.0, frames: 1, lies: Some((3.1416, (0.0, 0.0, 13.0))), keys: [(0.0, (places: {"head": (0.0, 0.0, -6.0)}))]),
+            },
+            shadow: (6.6, 3.6),
+            portrait: (0.0, 10.0, 14.0),
+            acts: Some(("Mind", "task", ["stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "lunge", "lunge", "stand", "stand", "stand"])),
+            there: "working",
+            falls: "Dead",
+            minds: Some(("Mind", "aid")),
+        ),
+        // A moss tortoise: a hill that walks.
+        "tortoise": (
+            rest: {
+            "body": (0.0, 0.0, 0.0),
+            "head": (0.0, 0.0, 0.0),
+            "tail": (0.0, 0.0, 0.0),
+            "leg-0": (6.0, 6.0, 1.6),
+            "leg-1": (-6.0, 6.0, 1.6),
+            "leg-2": (6.0, -6.0, 1.6),
+            "leg-3": (-6.0, -6.0, 1.6),
+            },
+            rides: {"head": "body", "tail": "body"},
+            pieces: [
+            // Its legs.
+            (on: "body", at: (6.0, 6.0, 5.0), half: 11, limb: Some((to: "leg-0", thick: (2.4, 2.2), ramp: "leather", end: Some((2.3, "leather"))))),
+            (on: "body", at: (-6.0, 6.0, 5.0), half: 11, limb: Some((to: "leg-1", thick: (2.4, 2.2), ramp: "leather", end: Some((2.3, "leather"))))),
+            (on: "body", at: (6.0, -6.0, 5.0), half: 11, limb: Some((to: "leg-2", thick: (2.4, 2.2), ramp: "leather", end: Some((2.3, "leather"))))),
+            (on: "body", at: (-6.0, -6.0, 5.0), half: 11, limb: Some((to: "leg-3", thick: (2.4, 2.2), ramp: "leather", end: Some((2.3, "leather"))))),
+            // Its shell, green with moss, and what grows on it.
+            (on: "body", at: (0.0, 0.0, 5.6), half: 17, solids: [
+                (form: Cut(Ball((0.0, 0.0, 0.0), (9.4, 11.0, 10.0)), [((0.0, 0.0, -1.0), 0.0)]), ramp: "green", marks: [(form: Block((-5.0, -4.0, 8.0), (1.5, 1.5, 9.0), 0.1), step: 1), (form: Block((1.0, -6.0, 8.0), (1.5, 1.5, 9.0), 0.1), step: 1), (form: Block((5.0, 1.0, 8.0), (1.5, 1.5, 9.0), 0.1), step: 1), (form: Block((-2.0, 4.0, 8.0), (1.5, 1.5, 9.0), 0.1), step: 1)]),
+                (form: Ball((0.0, 0.0, 0.2), (10.0, 11.6, 1.8)), ramp: "leather"),
+            ]),
+            // 
+            (on: "body", at: (0.0, 0.0, 14.0), half: 10, solids: [
+                (form: Rod((-3.0, 2.0, -0.6), (-3.0, 2.0, 3.0), 0.8, 0.8), ramp: "linen"),
+                (form: Ball((-3.0, 2.0, 3.8), (2.2, 2.2, 1.4)), ramp: "red"),
+                (form: Rod((2.6, -2.0, -0.6), (2.6, -2.0, 2.4), 0.8, 0.8), ramp: "linen"),
+                (form: Ball((2.6, -2.0, 3.0), (1.9, 1.9, 1.2)), ramp: "skin"),
+            ]),
+            // 
+            (on: "head", at: (0.0, 13.0, 7.4), half: 9, solids: [
+                (form: Ball((0.0, 0.6, 0.0), (3.0, 3.8, 2.9)), ramp: "leather"),
+                (form: Rod((0.0, -4.0, -1.4), (0.0, 0.0, -0.4), 2.2, 2.2), ramp: "leather"),
+            ]),
+            // 
+            (on: "head", at: (0.0, 13.0, 7.4), half: 8, bare: true, solids: [
+                (form: Ball((-2.3, 2.4, 1.0), (0.8, 0.8, 0.8)), ramp: "dark"),
+                (form: Ball((2.3, 2.4, 1.0), (0.8, 0.8, 0.8)), ramp: "dark"),
+            ]),
+            ],
+            clips: {
+            "stand": (lasts: 4.0, frames: 4, keys: [(0.0, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0), "tail": (0.0, 0.0, 0.0)})), (0.5, (places: {"body": (0.0, 0.0, 0.7), "head": (0.0, 0.3, -0.4), "tail": (0.8, 0.0, 0.4)}))]),
+            "walk": (lasts: 9.0, walked: true, frames: 8, keys: [(0.0, (places: {"body": (0.0, 0.0, 0.4), "head": (0.0, 0.5, 0.0), "leg-0": (6.0, 6.0, 2.6), "leg-1": (-6.0, 6.0, 1.6), "leg-2": (6.0, -6.0, 1.6), "leg-3": (-6.0, -6.0, 2.6)})), (0.125, (places: {"body": (0.0, 0.0, 0.283), "head": (0.0, 0.354, 0.283), "leg-0": (6.0, 7.414, 2.307), "leg-1": (-6.0, 4.586, 1.6), "leg-2": (6.0, -7.414, 1.6), "leg-3": (-6.0, -4.586, 2.307)})), (0.25, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.4), "leg-0": (6.0, 8.0, 1.6), "leg-1": (-6.0, 4.0, 1.6), "leg-2": (6.0, -8.0, 1.6), "leg-3": (-6.0, -4.0, 1.6)})), (0.375, (places: {"body": (0.0, 0.0, 0.283), "head": (0.0, -0.354, 0.283), "leg-0": (6.0, 7.414, 1.6), "leg-1": (-6.0, 4.586, 2.307), "leg-2": (6.0, -7.414, 2.307), "leg-3": (-6.0, -4.586, 1.6)})), (0.5, (places: {"body": (0.0, 0.0, 0.4), "head": (0.0, -0.5, 0.0), "leg-0": (6.0, 6.0, 1.6), "leg-1": (-6.0, 6.0, 2.6), "leg-2": (6.0, -6.0, 2.6), "leg-3": (-6.0, -6.0, 1.6)})), (0.625, (places: {"body": (0.0, 0.0, 0.283), "head": (0.0, -0.354, -0.283), "leg-0": (6.0, 4.586, 1.6), "leg-1": (-6.0, 7.414, 2.307), "leg-2": (6.0, -4.586, 2.307), "leg-3": (-6.0, -7.414, 1.6)})), (0.75, (places: {"body": (0.0, 0.0, 0.0), "head": (0.0, -0.0, -0.4), "leg-0": (6.0, 4.0, 1.6), "leg-1": (-6.0, 8.0, 1.6), "leg-2": (6.0, -4.0, 1.6), "leg-3": (-6.0, -8.0, 1.6)})), (0.875, (places: {"body": (0.0, 0.0, 0.283), "head": (0.0, 0.354, -0.283), "leg-0": (6.0, 4.586, 2.307), "leg-1": (-6.0, 7.414, 1.6), "leg-2": (6.0, -4.586, 1.6), "leg-3": (-6.0, -7.414, 2.307)}))]),
+            "graze": (lasts: 3.0, frames: 6, keys: [(0.0, (places: {"head": (0.0, 0.6, -3.0)})), (0.5, (places: {"head": (0.0, 1.4, -3.8)}))]),
+            "dead": (lasts: 1.0, frames: 1, lies: Some((3.1416, (0.0, 0.0, 13.0))), keys: [(0.0, (places: {"head": (0.0, 0.0, 0.0)}))]),
+            },
+            shadow: (10.4, 5.4),
+            portrait: (0.0, 10.0, 9.0),
+            acts: Some(("Mind", "task", ["stand", "stand", "graze", "stand", "stand", "stand", "stand", "stand", "stand", "graze", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand"])),
+            there: "working",
+            falls: "Dead",
+            minds: Some(("Mind", "aid")),
+        ),
+        // A troll: a heap of stone with arms.
+        "troll": (
+            rest: {
+                "body": (0.0, 0.0, 0.0),
+                "head": (0.0, 0.0, 0.0),
+                "foot-right": (5.0, 0.0, 2.6),
+                "foot-left": (-5.0, 0.0, 2.6),
+                "hand-right": (14.0, 3.0, 7.0),
+                "hand-left": (-14.0, 3.0, 7.0),
+            },
+            rides: {"head": "body", "hand-right": "body", "hand-left": "body"},
+            pieces: [
+            // Its feet.
+            (on: "foot-right", at: (0.0, 0.0, 0.0), half: 9, solids: [
+                (form: Ball((0.0, 1.0, 0.0), (4.0, 5.0, 3.0)), ramp: "grey"),
+            ]),
+            (on: "foot-left", at: (0.0, 0.0, 0.0), half: 9, solids: [
+                (form: Ball((0.0, 1.0, 0.0), (4.0, 5.0, 3.0)), ramp: "grey"),
+            ]),
+            // Its body, a rag round it, and a small head sunk in it.
+            (on: "body", at: (0.0, 0.0, 14.0), half: 17, solids: [
+                (form: Ball((0.0, 0.0, 3.0), (11.0, 8.0, 9.0)), ramp: "grey", marks: [(form: Block((-5.0, 0.0, 6.0), (1.0, 9.0, 0.6), 0.1), step: -1), (form: Block((3.0, 0.0, 8.0), (1.0, 9.0, 0.6), 0.1), step: -1), (form: Block((6.0, 0.0, 2.0), (1.0, 9.0, 0.6), 0.1), step: -1), (form: Block((-2.0, 0.0, 1.0), (1.0, 9.0, 0.6), 0.1), step: -1)]),
+                (form: Ball((0.0, 0.0, -5.0), (8.6, 7.0, 6.0)), ramp: "grey", marks: [(form: Block((0.0, 0.0, -5.0), (12.0, 12.0, 2.0), 0.1), ramp: "leather")]),
+            ]),
+            (on: "head", at: (0.0, 5.0, 26.0), half: 12, solids: [
+                (form: Ball((0.0, 0.0, 0.0), (5.4, 5.0, 5.2)), ramp: "grey"),
+                (form: Rod((-4.0, 3.8, 1.8), (4.0, 3.8, 1.8), 1.4, 1.4), ramp: "grey", marks: [(form: Ball((0.0, 4.0, 2.0), (9.0, 9.0, 9.0)), step: -1)]),
+                (form: Ball((0.0, 5.0, -0.6), (1.7, 1.6, 1.6)), ramp: "grey"),
+            ]),
+            (on: "head", at: (0.0, 5.0, 26.0), half: 10, bare: true, solids: [
+                (form: Ball((-2.1, 4.4, 0.4), (1.0, 1.0, 0.9)), ramp: "fire", marks: [(form: Ball((0.0, 0.0, 0.0), (9.0, 9.0, 9.0)), flat: Some(4))]),
+                (form: Ball((2.1, 4.4, 0.4), (1.0, 1.0, 0.9)), ramp: "fire", marks: [(form: Ball((0.0, 0.0, 0.0), (9.0, 9.0, 9.0)), flat: Some(4))]),
+                (form: Rod((-2.2, 4.6, -3.4), (-2.4, 5.0, -0.9), 0.9, 0.4), ramp: "linen"),
+                (form: Rod((2.2, 4.6, -3.4), (2.4, 5.0, -0.9), 0.9, 0.4), ramp: "linen"),
+            ]),
+            // Its arms.
+            (on: "body", at: (9.6, 0.0, 20.0), half: 18, limb: Some((to: "hand-right", thick: (4.4, 3.6), ramp: "grey", end: Some((4.2, "grey"))))),
+            (on: "body", at: (-9.6, 0.0, 20.0), half: 18, limb: Some((to: "hand-left", thick: (4.4, 3.6), ramp: "grey", end: Some((4.2, "grey"))))),
+            ],
+            clips: {
+            "stand": (lasts: 3.0, frames: 4, keys: [(0.0, (places: {"body": (0.0, 0.0, 0.0)})), (0.5, (places: {"body": (0.0, 0.0, 1.0)}))]),
+            "walk": (lasts: 22.0, walked: true, frames: 8, keys: [(0.0, (places: {"foot-right": (5.0, 0.0, 5.2), "foot-left": (-5.0, -0.0, 2.6), "body": (0.0, 0.0, 1.4), "hand-right": (14.0, 3.0, 7.0), "hand-left": (-14.0, 3.0, 7.0)})), (0.125, (places: {"foot-right": (5.0, 3.253, 4.438), "foot-left": (-5.0, -3.253, 2.6), "body": (0.0, 0.0, 0.99), "hand-right": (14.0, -0.536, 7.0), "hand-left": (-14.0, 6.536, 7.0)})), (0.25, (places: {"foot-right": (5.0, 4.6, 2.6), "foot-left": (-5.0, -4.6, 2.6), "body": (0.0, 0.0, 0.0), "hand-right": (14.0, -2.0, 7.0), "hand-left": (-14.0, 8.0, 7.0)})), (0.375, (places: {"foot-right": (5.0, 3.253, 2.6), "foot-left": (-5.0, -3.253, 4.438), "body": (0.0, 0.0, 0.99), "hand-right": (14.0, -0.536, 7.0), "hand-left": (-14.0, 6.536, 7.0)})), (0.5, (places: {"foot-right": (5.0, 0.0, 2.6), "foot-left": (-5.0, -0.0, 5.2), "body": (0.0, 0.0, 1.4), "hand-right": (14.0, 3.0, 7.0), "hand-left": (-14.0, 3.0, 7.0)})), (0.625, (places: {"foot-right": (5.0, -3.253, 2.6), "foot-left": (-5.0, 3.253, 4.438), "body": (0.0, 0.0, 0.99), "hand-right": (14.0, 6.536, 7.0), "hand-left": (-14.0, -0.536, 7.0)})), (0.75, (places: {"foot-right": (5.0, -4.6, 2.6), "foot-left": (-5.0, 4.6, 2.6), "body": (0.0, 0.0, 0.0), "hand-right": (14.0, 8.0, 7.0), "hand-left": (-14.0, -2.0, 7.0)})), (0.875, (places: {"foot-right": (5.0, -3.253, 4.438), "foot-left": (-5.0, 3.253, 2.6), "body": (0.0, 0.0, 0.99), "hand-right": (14.0, 6.536, 7.0), "hand-left": (-14.0, -0.536, 7.0)}))]),
+            "smash": (lasts: 0.9, frames: 8, keys: [(0.0, (places: {"hand-right": (6.0, 14.0, 6.0), "hand-left": (-6.0, 14.0, 6.0), "body": (0.0, 2.0, -1.0)})), (0.5, (places: {"hand-right": (8.0, 2.0, 34.0), "hand-left": (-8.0, 2.0, 34.0), "body": (0.0, -1.6, 1.0)})), (0.7, (places: {"hand-right": (6.0, 14.0, 6.0), "hand-left": (-6.0, 14.0, 6.0), "body": (0.0, 2.0, -1.0)}))]),
+            "dead": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 14.0, 7.0))), keys: [(0.0, ())]),
+            },
+            shadow: (12.0, 5.0),
+            portrait: (0.0, 5.0, 25.0),
+            acts: Some(("Mind", "task", ["stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "stand", "smash", "smash", "stand", "stand", "stand"])),
+            there: "working",
+            falls: "Dead",
+            minds: Some(("Mind", "aid")),
+        ),
+    },
+    // Two that have come to blows (D-562).
+    tussles: Some(("Brawl", "one", "other", "ended")),
+    gear: Some((
+        links: ("Attached", "to", "how"),
+        part: 1,
+        held: 2,
+        inside: 3,
+        worn: 4,
+        hand: "Hand",
+        kind: ("Stack", "kind"),
+        room: ("Container", "capacity"),
+        // How a thing held is drawn, by its kind's tile; any other as it lies.
+        holds: [
+            (of: ["mining-pick", "iron-pick"], shape: "pick"),
+            (of: ["stone-pick"], shape: "pick", ramps: {"metal": "stone"}),
+            (of: ["steel-pick", "bright-steel-pick"], shape: "pick", ramps: {"metal": "steel"}),
+            (of: ["copper-pick"], shape: "pick", ramps: {"metal": "copper"}),
+            (of: ["bronze-pick"], shape: "pick", ramps: {"metal": "bronze"}),
+            (of: ["deepsilver-pick"], shape: "pick", ramps: {"metal": "silver"}),
+            (of: ["stone-axe"], shape: "axe", ramps: {"metal": "stone"}),
+            (of: ["ceremonial-axe"], shape: "axe", ramps: {"metal": "gold"}),
+            (of: ["iron-hammer"], shape: "hammer"),
+            (of: ["bronze-hammer"], shape: "hammer", ramps: {"metal": "bronze"}),
+            (of: ["steel-hammer"], shape: "hammer", ramps: {"metal": "steel"}),
+            (of: ["deepsilver-hammer"], shape: "hammer", ramps: {"metal": "silver"}),
+            (of: ["stalk-mallet", "joiners-mallet"], shape: "hammer", ramps: {"metal": "wood"}),
+            (of: ["bronze-saw"], shape: "saw", ramps: {"metal": "bronze"}),
+            (of: ["steel-saw"], shape: "saw", ramps: {"metal": "steel"}),
+            (of: ["wooden-haft", "tool-handle"], shape: "stick", ramps: {"metal": "wood"}),
+            (of: ["mop"], shape: "mop"),
+            (of: ["lantern", "lit-lamp", "glow-lamp"], shape: "lamp"),
+            (of: ["ale", "wooden-cup", "tin-cup", "pewter-mug", "earthen-cup"], shape: "cup"),
+            (of: ["steel-shield"], shape: "shield"),
+            (of: ["log"], shape: "log", both: true),
+            (of: ["timber-plank", "stalk-plank"], shape: "planks", both: true),
+            (of: ["stone-block", "granite-block", "gneiss-block"], shape: "block", both: true),
+            (of: ["limestone-block", "sandstone-block", "marble-block", "soapstone-block"], shape: "block", ramps: {"stone": "linen"}, both: true),
+            (of: ["basalt-block", "obsidian-block"], shape: "block", ramps: {"stone": "coal"}, both: true),
+            (of: ["barrel"], shape: "cask", both: true),
+            (of: ["water-cask"], shape: "cask", ramps: {"hoop": "blue"}, both: true),
+        ],
+        // What wearing a thing makes of its looks.
+        wears: [
+            (of: ["backpack", "bark-pack", "leather-satchel"], looks: {"back": "bag", "pack": "leather"}),
+            (of: ["cloth-pack"], looks: {"back": "bag", "pack": "linen"}),
+            (of: ["wicker-pack"], looks: {"back": "frame", "pack": "straw"}),
+            (of: ["frame-pack"], looks: {"back": "frame", "pack": "wood"}),
+            (of: ["buckled-pack"], looks: {"back": "great", "pack": "leather"}),
+            (of: ["expedition-pack"], looks: {"back": "great", "pack": "green"}),
+            (of: ["miners-hood"], looks: {"hat": "hood"}),
+            (of: ["ruby-crown"], looks: {"hat": "crown", "metal": "gold", "gem": "red"}),
+            (of: ["emerald-diadem"], looks: {"hat": "crown", "metal": "gold", "gem": "green"}),
+            (of: ["opal-circlet"], looks: {"hat": "crown", "metal": "silver", "gem": "linen"}),
+            (of: ["deepsilver-circlet"], looks: {"hat": "crown", "metal": "silver", "gem": "blue"}),
+            (of: ["blue-cloak"], looks: {"cloak": "blue"}),
+            (of: ["green-cloak"], looks: {"cloak": "green"}),
+            (of: ["work-tunic"], looks: {"tunic": "linen"}),
+            (of: ["nobles-tunic"], looks: {"tunic": "plum", "trim": "gold"}),
+            (of: ["festival-robe"], looks: {"tunic": "linen", "trim": "blue"}),
+            (of: ["work-trousers"], looks: {"legs": "leather"}),
+            (of: ["patched-trousers"], looks: {"legs": "straw"}),
+            (of: ["miners-boots"], looks: {"boots": "coal"}),
+            (of: ["work-gloves"], looks: {"gloves": "leather"}),
+            (of: ["leather-apron"], looks: {"apron": "on"}),
+            (of: ["red-sash"], looks: {"belt": "red"}),
+            (of: ["bark-belt"], looks: {"belt": "wood"}),
+            (of: ["rope-belt"], looks: {"belt": "straw", "buckle": "straw"}),
+            (of: ["tool-belt"], looks: {"belt": "boot", "buckle": "silver"}),
+        ],
+    )),
+)

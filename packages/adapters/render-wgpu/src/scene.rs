@@ -8,11 +8,15 @@
 //! between where it was and where it is (D-74).
 
 use crate::appearance::Appearance;
+use crate::figure::Book;
+use crate::figure::cast::{Cast, Stage};
+use crate::figure::cells::FIGURE;
 use crate::tileset::Tileset;
 use crate::{Key, key};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// The tiles a scene covers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -126,6 +130,10 @@ struct Rule {
     /// is one of; and its tiles turned north, east, south and west, by the
     /// tile.
     toward: Option<Toward>,
+    /// The figures its entities are drawn as, by its value (D-559).
+    figures: Vec<String>,
+    /// Whether a creature on one of its tiles is behind it (D-561).
+    behind: bool,
 }
 
 /// What a rule's entities turn towards, resolved (D-505).
@@ -319,7 +327,8 @@ impl Sprite {
             return HOP * 4.0 * along * (1.0 - along);
         }
         let (dx, dy) = (self.to.0 - self.from.0, self.to.1 - self.from.1);
-        if dx == 0.0 && dy == 0.0 {
+        // A creature of pieces steps in its own way (D-559).
+        if (dx == 0.0 && dy == 0.0) || self.tile & FIGURE != 0 {
             return 0.0;
         }
         let (x, y) = self.at(blend);
@@ -348,6 +357,10 @@ struct Frame {
     top: Vec<Key>,
     sprites: Vec<Vec<Sprite>>,
     points: BTreeMap<Entity, (f32, f32)>,
+    /// Its creatures of pieces (D-559).
+    stages: Vec<Stage>,
+    /// The tiles such a creature is behind, each where it is (D-561).
+    fronts: Vec<((f32, f32), u16)>,
 }
 
 /// Fog, resolved (D-293): its tiles by mask and variant, the bits of
@@ -403,6 +416,10 @@ pub struct Scene {
     carried: Option<(u32, usize)>,
     /// In a dynamic scene, the sprites of each layer.
     sprites: Vec<Vec<Sprite>>,
+    /// Its creatures of pieces, if it has any (D-559), and how many of the
+    /// sprites on their layer are not theirs.
+    cast: Option<Cast>,
+    others: usize,
     rules: Vec<Rule>,
     /// In a dynamic scene, the ground drawn from bits, under the rules,
     /// and the floor under that, if any (D-147).
@@ -443,7 +460,11 @@ pub enum SceneError {
     UnknownGroup(String),
 }
 
-fn field_index(world: &World, component: &str, field: &str) -> Result<(u32, usize), SceneError> {
+pub(crate) fn field_index(
+    world: &World,
+    component: &str,
+    field: &str,
+) -> Result<(u32, usize), SceneError> {
     let id = world
         .component_id(component)
         .ok_or_else(|| SceneError::UnknownComponent(component.to_string()))?;
@@ -735,6 +756,8 @@ impl Scene {
                     variety,
                     while_set,
                     gone,
+                    figures: rule.figures.clone(),
+                    behind: rule.behind,
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
@@ -764,6 +787,7 @@ impl Scene {
                     gone: None,
                     ground: None,
                     toward: None,
+                    figures: Vec::new(),
                     ..own.clone()
                 })
             })
@@ -992,6 +1016,8 @@ impl Scene {
             hops: BTreeMap::new(),
             carried,
             sprites: vec![Vec::new(); layers],
+            cast: None,
+            others: 0,
             rules,
             ground,
             floor,
@@ -1013,6 +1039,93 @@ impl Scene {
             drawn,
             fresh: true,
         })
+    }
+
+    /// This scene, its creatures drawn of the pieces in `book` (D-559), as
+    /// the rules of `appearance` with `figures` say.
+    ///
+    /// # Errors
+    ///
+    /// A component, a field or a figure there is not.
+    pub fn figured(
+        mut self,
+        world: &World,
+        appearance: &Appearance,
+        tileset: &Tileset,
+        book: Rc<Book>,
+    ) -> Result<Self, SceneError> {
+        let mut named = self.rules.iter().flat_map(|rule| &rule.figures);
+        if let Some(none) = named.find(|name| !book.file.figures.contains_key(*name)) {
+            return Err(SceneError::UnknownTile(none.clone()));
+        }
+        // What each kind of thing is drawn as, by the rule with the most.
+        let kinds = |component: &str| {
+            let rules = appearance.tiles.iter();
+            let rules = rules.filter(|rule| rule.component == component);
+            let names = rules.map(|rule| &rule.values).max_by_key(|it| it.len());
+            let names = names.map_or(&[][..], Vec::as_slice).iter();
+            names
+                .map(|name| (name.clone(), tileset.index(name).unwrap_or(0)))
+                .collect()
+        };
+        self.cast = Some(Cast::new(world, book, self.position, kinds)?);
+        Ok(self)
+    }
+
+    /// The figure the rule `rule` draws the entity in `slot` as, if any.
+    fn figure(&self, world: &World, rule: usize, slot: u32) -> Option<&String> {
+        let own = &self.rules[rule];
+        self.cast.as_ref()?;
+        let last = own.figures.len().checked_sub(1)?;
+        let value = own.field.and_then(|field| {
+            let words = world.set(own.component)?.get(slot)?;
+            words.get(field).copied()
+        });
+        let value = usize::try_from(value.unwrap_or(0)).unwrap_or(last);
+        own.figures.get(value.min(last))
+    }
+
+    /// The layer all creatures of pieces are on: that of the first rule with
+    /// any.
+    fn stage(&self) -> Option<usize> {
+        let first = self
+            .rules
+            .iter()
+            .position(|rule| !rule.figures.is_empty())?;
+        Some(self.layer(first))
+    }
+
+    /// The layer of the rule `rule`.
+    fn layer(&self, rule: usize) -> usize {
+        (self.layers.len().saturating_sub(1))
+            .saturating_sub(usize::from(self.fog.is_some()))
+            .saturating_sub(rule)
+    }
+
+    /// Draws the creatures of pieces as they are `blend` of the way from the
+    /// tick before to now (D-559), before [`Self::sprites`] are asked for.
+    pub fn pose(&mut self, blend: f32) {
+        let stage = self.stage();
+        let Some((cast, stage)) = self.cast.as_mut().zip(stage) else {
+            return;
+        };
+        let layer = &mut self.sprites[stage];
+        layer.truncate(self.others);
+        layer.extend(cast.sprites(blend.clamp(0.0, 1.0)));
+    }
+
+    /// The pictures of creatures made since this was last asked, each with its
+    /// cell of their texture (D-559).
+    #[must_use]
+    pub fn fresh(&self) -> Vec<(u16, Vec<u8>)> {
+        self.cast.as_ref().map_or_else(Vec::new, Cast::fresh)
+    }
+
+    /// All the pictures of creatures drawn since [`Self::pose`], each with its
+    /// cell.
+    #[must_use]
+    pub fn pictured(&self) -> Vec<(u16, Vec<u8>)> {
+        self.cast.as_ref().map_or_else(Vec::new, Cast::used)
     }
 
     /// The level shown (D-84).
@@ -1195,6 +1308,14 @@ impl Scene {
                 self.before = std::mem::take(&mut self.points);
                 self.tick = Some(world.tick());
                 self.hop(world);
+                if let Some(mut cast) = self.cast.take() {
+                    let drawn = |slot| {
+                        let rule = self.own_rule(world, slot);
+                        rule.is_some_and(|rule| !self.rules[rule].figures.is_empty())
+                    };
+                    cast.read(world, drawn);
+                    self.cast = Some(cast);
+                }
             }
             let frame = self.draw_all(world);
             let changed = (0..frame.top.len())
@@ -1208,6 +1329,10 @@ impl Scene {
                 .collect();
             (self.layers, self.top) = (frame.layers, frame.top);
             (self.sprites, self.points) = (frame.sprites, frame.points);
+            self.others = self.stage().map_or(0, |stage| self.sprites[stage].len());
+            if let Some(cast) = &mut self.cast {
+                cast.enter(world, frame.stages, frame.fronts);
+            }
             return changed;
         }
         let mut touched: Vec<usize> = Vec::new();
@@ -1354,6 +1479,8 @@ impl Scene {
             top: vec![key(0); tiles],
             sprites: vec![Vec::new(); self.layers.len()],
             points: BTreeMap::new(),
+            stages: Vec::new(),
+            fronts: Vec::new(),
         };
         self.draw_ground(world, &mut frame);
         let (id, x_offset, y_offset) = self.position;
@@ -1531,9 +1658,7 @@ impl Scene {
         for (rule, slot, at, up) in drawn {
             let tile = self.tile_of(world, slot, rule);
             let tile = self.turned(rule, tile, at, beside[rule].as_ref());
-            let layer = (self.layers.len().saturating_sub(1))
-                .saturating_sub(usize::from(self.fog.is_some()))
-                .saturating_sub(rule);
+            let layer = self.layer(rule);
             let (left, top) = (
                 i64::from(at[x_offset].cast_signed()),
                 i64::from(at[y_offset].cast_signed()) - Self::rows(up),
@@ -1595,6 +1720,35 @@ impl Scene {
             let tile = set.or(gone).unwrap_or_else(|| {
                 self.facing(world, (rule, slot), tile, (from, to), dx != 0 || dy != 0)
             });
+            // In a hand or worn, it is drawn with who has it (D-559).
+            if self.cast.as_ref().is_some_and(|cast| cast.hides(slot)) {
+                continue;
+            }
+            // A creature of pieces, but where it lies in another's tile.
+            if let Some(figure) = self.figure(world, rule, slot) {
+                let cell = cell_of(left, top);
+                let within = |other: usize, cell: usize| {
+                    covered[other].as_ref().is_some_and(|set| set[cell])
+                };
+                let over = cell.is_some_and(|(_, _, cell)| {
+                    let mut over = self.rules[rule].over.iter();
+                    over.any(|&(own, other, _)| own == tile && within(other, cell))
+                });
+                if let Some((_, _, cell)) = cell.filter(|_| !over) {
+                    frame.top[cell] = key(self.look(world, rule, slot, tile));
+                    let figure = figure.clone();
+                    frame.stages.push(Stage {
+                        entity,
+                        figure,
+                        from,
+                        to,
+                        hop,
+                    });
+                }
+                if !over {
+                    continue;
+                }
+            }
             let (w, h) = self.rules[rule].size;
             // A picture in pieces from its corner, up and left of its tile
             // (D-292).
@@ -1626,6 +1780,9 @@ impl Scene {
                         // In its own look (D-419).
                         let tile = self.look(world, rule, slot, tile);
                         frame.top[cell] = key(tile);
+                        if self.rules[rule].behind {
+                            frame.fronts.push(((x as f32, y as f32), tile));
+                        }
                         if let Some((size, middle_x, middle_y)) = self.rules[rule].fit {
                             // Fitted into a box, its middle where the box's is
                             // (D-375).
@@ -1864,6 +2021,9 @@ impl Scene {
     #[must_use]
     pub fn face(&self, world: &World, slot: u32) -> Option<u16> {
         let rule = self.own_rule(world, slot)?;
+        if let Some((cast, figure)) = self.cast.as_ref().zip(self.figure(world, rule, slot)) {
+            return Some(cast.portrait(world, figure, slot));
+        }
         let [.., south] = self.rules[rule].facing;
         let tile = south.unwrap_or_else(|| self.tile_of(world, slot, rule));
         Some(self.look(world, rule, slot, tile))
@@ -2196,6 +2356,8 @@ mod tests {
             gone: None,
             ground: String::new(),
             toward: None,
+            figures: Vec::new(),
+            behind: false,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2210,6 +2372,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2320,6 +2483,8 @@ mod tests {
             gone: None,
             ground: String::new(),
             toward: None,
+            figures: Vec::new(),
+            behind: false,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2331,6 +2496,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2427,6 +2593,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2434,6 +2602,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2560,6 +2729,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2567,6 +2738,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2706,6 +2878,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2713,6 +2887,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2801,6 +2976,8 @@ mod tests {
             gone: None,
             ground: String::new(),
             toward: None,
+            figures: Vec::new(),
+            behind: false,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2812,6 +2989,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2919,6 +3097,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2926,6 +3106,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3075,6 +3256,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3153,6 +3335,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3160,6 +3344,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3272,6 +3457,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3279,6 +3466,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3390,6 +3578,8 @@ mod tests {
             gone: None,
             ground: String::new(),
             toward: None,
+            figures: Vec::new(),
+            behind: false,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -3420,6 +3610,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3569,6 +3760,8 @@ mod tests {
         let rule = TileRule {
             ground: String::new(),
             toward: None,
+            figures: Vec::new(),
+            behind: false,
             while_set: None,
             gone: None,
             component: "Mind".into(),
@@ -3607,6 +3800,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3715,6 +3909,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3722,6 +3918,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3810,6 +4007,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3817,6 +4016,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3864,6 +4064,8 @@ mod tests {
             tiles: vec![TileRule {
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
                 while_set: None,
                 gone: None,
                 component: "Name".into(),
@@ -3900,6 +4102,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3981,6 +4184,8 @@ mod tests {
             tiles: vec![TileRule {
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
                 while_set: None,
                 gone: None,
                 component: "Stair".into(),
@@ -4011,6 +4216,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -4113,6 +4319,8 @@ mod tests {
                 gone: None,
                 ground: String::new(),
                 toward: None,
+                figures: Vec::new(),
+                behind: false,
             }],
             terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],
             floor: None,
@@ -4120,6 +4328,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             brighten: 0,
+            figures: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,

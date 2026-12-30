@@ -27,7 +27,9 @@ pub fn turns(note: &Note) -> impl Iterator<Item = Turn> {
     };
     let (who, other) = (note.who, note.other);
     let two = match note.what {
-        chronicle::ARGUED => [Some(turn(who, other, true)), Some(turn(other, who, true))],
+        chronicle::ARGUED | chronicle::BRAWLED => {
+            [Some(turn(who, other, true)), Some(turn(other, who, true))]
+        }
         chronicle::SHOVED | chronicle::HATED => [Some(turn(who, other, true)), None],
         // One is stolen from by whom the note is of.
         chronicle::STOLE => [Some(turn(other, who, true)), None],

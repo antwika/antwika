@@ -28,6 +28,7 @@ pub const HELP: &[&str] = &[
     "drag or arrows: pan; wheel or +/-: zoom; Home: fit",
     "< and >: the level above or below",
     "Space: pause; .: a tick; [ and ]: slower, faster",
+    "3 and 6: skip 30 minutes, or an hour; Space: stop there",
     "h or ?: this help; Esc: close, then quit",
     "F5 save, F9 load, F10 replay",
     "F3: ticks and frames a second, and what the systems take",
@@ -44,7 +45,7 @@ pub const TOUCH_HELP: &[&str] = &[
     "pinch: zoom in or out",
     "the buttons at the foot: pause, slower and faster, a level up or down",
     "looking at something: back to what you looked at before, follow it, or close it",
-    "menu: the boards, the maps, the graphs, and saving and loading",
+    "menu: the boards, the maps, the graphs, skipping ahead, and saving and loading",
 ];
 
 /// A panel on screen: where it was laid, how far it is scrolled, and
@@ -149,6 +150,48 @@ const SAMPLE_EVERY: u64 = 900;
 
 /// How many samples a graph shows, the newest: two hours of play.
 const SAMPLES: usize = 120;
+
+/// The map `heat` over the ground of a level, as a camera shows it on a
+/// screen of so many pixels, `share` of it to be seen: each tile tinted by its
+/// share of the most there is (D-420).
+pub(crate) fn heated(
+    overlay: &mut Overlay,
+    world: &World,
+    inspect: &Inspect,
+    heat: &antwika_render_wgpu::appearance::Heat,
+    (camera, size, level): (&Camera, (f32, f32), i32),
+    share: f32,
+) {
+    let tiles = crate::sheet::heat_tiles(world, inspect, heat, level);
+    // With a tint for what is less than nothing (D-499), both by their share
+    // of what is farthest from it either way, so that a little bad does not
+    // look as much as the best is good; the least of either still seen.
+    let farthest = tiles.values().map(|value| value.abs()).max();
+    let most = farthest.unwrap_or(1).max(1);
+    let least = if heat.below.is_some() { 60 } else { 30 };
+    for (&(x, y), &value) in &tiles {
+        let below = heat.below.filter(|_| value < 0);
+        // Of a map of kinds, each its own (D-501).
+        let kind = usize::try_from(value.saturating_sub(1)).ok();
+        let kind = kind.and_then(|at| heat.kinds.get(at));
+        let tint = kind.map(|&(_, tint)| tint).or(below);
+        let (r, g, b) = tint.unwrap_or(heat.color);
+        let much = if kind.is_some() {
+            KIND_TINT
+        } else {
+            value.abs().saturating_mul(200) / most
+        };
+        let alpha = much.saturating_add(least).min(230) as f32 * share;
+        overlay.fill(
+            (
+                (x as f32 - camera.center.0) * camera.zoom + size.0 / 2.0,
+                (y as f32 - camera.center.1) * camera.zoom + size.1 / 2.0,
+            ),
+            (camera.zoom, camera.zoom),
+            [r, g, b, alpha as u8],
+        );
+    }
+}
 
 impl Ui {
     /// What is picked.
@@ -471,39 +514,17 @@ impl Ui {
         }
         // The map over the ground shown, each tile tinted by its share of
         // the most on the level (D-420).
-        if let Some(shown) = self
-            .heat
-            .zip(inspect)
-            .and_then(|(at, inspect)| Some((inspect.heats.get(at)?, inspect)))
-        {
-            let (heat, inspect) = shown;
-            let tiles = crate::sheet::heat_tiles(world, inspect, heat, level);
-            // With a tint for what is less than nothing (D-499), both by
-            // their share of what is farthest from it either way, so that a
-            // little bad does not look as much as the best is good; the
-            // least of either still seen.
-            let farthest = tiles.values().map(|value| value.abs()).max();
-            let most = farthest.unwrap_or(1).max(1);
-            let least = if heat.below.is_some() { 60 } else { 30 };
-            for (&(x, y), &value) in &tiles {
-                let below = heat.below.filter(|_| value < 0);
-                // Of a map of kinds, each its own (D-501).
-                let kind = usize::try_from(value.saturating_sub(1)).ok();
-                let kind = kind.and_then(|at| heat.kinds.get(at));
-                let tint = kind.map(|&(_, tint)| tint).or(below);
-                let (r, g, b) = tint.unwrap_or(heat.color);
-                let share = if kind.is_some() {
-                    KIND_TINT
-                } else {
-                    value.abs().saturating_mul(200) / most
-                };
-                let alpha = u8::try_from(share.saturating_add(least).min(230)).unwrap_or(230);
-                overlay.fill(
-                    corner((x as f32, y as f32)),
-                    (camera.zoom, camera.zoom),
-                    [r, g, b, alpha],
-                );
-            }
+        let shown = self.heat.zip(inspect);
+        let shown = shown.and_then(|(at, inspect)| Some((inspect.heats.get(at)?, inspect)));
+        if let Some((heat, inspect)) = shown {
+            heated(
+                &mut overlay,
+                world,
+                inspect,
+                heat,
+                (camera, size, level),
+                1.0,
+            );
         }
         // The key of a map of kinds, down the left side (D-501).
         let kinds = self

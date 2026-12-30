@@ -8,7 +8,7 @@
 
 mod plan;
 
-use crate::card::Card;
+use crate::card::{Card, Since};
 use crate::insight::{About, Almanac, Insight};
 use crate::sheet::{column, locate, name, named, told};
 use antwika_domain::entity::Entity;
@@ -70,7 +70,7 @@ pub struct Eyes<'a> {
 
 impl Eyes<'_> {
     /// Where `entity` is, and what holds it.
-    fn find(&self, entity: Entity) -> Option<(Entity, crate::sheet::Place)> {
+    pub(crate) fn find(&self, entity: Entity) -> Option<(Entity, crate::sheet::Place)> {
         locate(self.world, self.inspect, self.position, entity)
     }
 
@@ -276,7 +276,8 @@ impl Eyes<'_> {
             let (key, after) = rest.split_once('}')?;
             filled = format!("{before}{}{after}", self.fact(key, event.who)?);
         }
-        Some(sentence(&filled))
+        // One of a thing as one.
+        Some(sentence(&filled).replace(" 1 votes", " 1 vote"))
     }
 }
 
@@ -457,6 +458,16 @@ impl Alerts {
     }
 }
 
+/// What one is making, as it was last looked at (D-563).
+#[derive(Clone, Debug, PartialEq)]
+struct Making {
+    who: Entity,
+    kind: u32,
+    takes: Vec<(u32, u32)>,
+    done: u16,
+    had: i64,
+}
+
 /// Something shown before.
 #[derive(Clone, Debug, PartialEq)]
 struct Shown {
@@ -495,6 +506,12 @@ pub struct Shot {
     /// How long till the view is there, in seconds, from another level: what
     /// pops up and its picture wait for it.
     pub lands: f32,
+    /// The map laid over the level it shows, by its place among them, and the
+    /// kind of thing held up over whom it is of (D-563).
+    pub heat: Option<usize>,
+    pub gift: Option<u32>,
+    /// What has changed in each of its pictures since it was last shown.
+    pub since: Vec<Since>,
     /// How many tiles high the view is.
     tiles: f32,
     weight: i32,
@@ -639,6 +656,16 @@ pub struct Director {
     seed: u32,
     /// The report that is to come next, a story having asked for it (D-554).
     owes: String,
+    /// The place found that is to be walked through, and what is left of a walk
+    /// (D-564); and what the one it is with is making, how far along, and how
+    /// many of it there were before.
+    /// The figures of each picture shown, and when that was (D-565).
+    figures: BTreeMap<String, (u64, Vec<(String, i64)>)>,
+    found: Option<Entity>,
+    walk: VecDeque<crate::deeper::Stopover>,
+    making: Option<Making>,
+    /// When it last told of something made, not to do little else.
+    cheered: Option<u64>,
     /// What it is on, and stays with; what is to come; those it stayed with,
     /// the newest last; the last of them, and with whom; and how many.
     part: Option<plan::Part>,
@@ -846,6 +873,9 @@ impl Director {
             card: None,
             more: Vec::new(),
             studio: false,
+            heat: None,
+            gift: None,
+            since: Vec::new(),
             stamp: None,
             breaking: false,
             lands: 0.0,
@@ -897,8 +927,14 @@ impl Director {
                 lines.extend(self.turn(&eyes.cast.details, |line| eyes.fill(line, &event)));
             }
         }
-        if let Some(story) = eyes.story(&event).filter(|it| !it.report.is_empty()) {
+        // Not in place of what a fight came to.
+        let asks = |it: &&Story| !it.report.is_empty() && self.owes != plan::FIGHT;
+        if let Some(story) = eyes.story(&event).filter(asks) {
             self.owes.clone_from(&story.report);
+            if story.report == "found" {
+                self.owes.clear();
+                self.found = Some(event.other);
+            }
         }
         let told = !deeper.is_empty();
         lines.extend(deeper.into_iter().map(|(line, _)| line));
@@ -962,6 +998,9 @@ impl Director {
             card,
             more: Vec::new(),
             studio: false,
+            heat: None,
+            gift: None,
+            since: Vec::new(),
             stamp,
             breaking: cut,
             lands: 0.0,
@@ -1119,6 +1158,7 @@ impl Director {
         let owes = match self.owes.as_str() {
             "works" => Some(About::Works),
             "polity" => Some(About::Polity),
+            plan::FIGHT => Some(About::Fight),
             _ => None,
         };
         let new = self.urgent(eyes);
@@ -1172,6 +1212,8 @@ impl Director {
         self.insights.push_back((it.about, of));
         let over = self.insights.len().saturating_sub(INSIGHTS);
         self.insights.drain(..over);
+        let mut it = it;
+        let since = self.compared(eyes, &mut it);
         // Another draw the next time.
         let next = self.used.values().max().copied().unwrap_or(0) + 1;
         self.used.insert(format!("{:?}", it.about), next);
@@ -1192,6 +1234,10 @@ impl Director {
             level,
         };
         self.shown(&event);
+        // Something made is held up, and cheered at.
+        let stamps = eyes.cast.stamps.iter().find(|stamps| stamps.0 == it.tone);
+        let stamps = stamps.filter(|_| it.gift.is_some());
+        let stamp = stamps.and_then(|stamps| self.turn(&stamps.1, as_it_is));
         self.air(Shot {
             event,
             title: it.title.to_uppercase(),
@@ -1202,15 +1248,77 @@ impl Director {
             card: Some(it.card),
             more: it.more,
             studio: it.studio,
-            stamp: None,
+            heat: it.heat,
+            gift: it.gift,
+            since,
+            stamp,
             breaking: false,
             lands: 0.0,
-            tiles: 13.0,
+            tiles: if it.heat.is_some() { 26.0 } else { 13.0 },
             weight: 48,
             shake: 0.0,
             age: 0.0,
             lasts,
         });
+    }
+
+    /// What has changed in each picture of `it` since it was last shown (D-565),
+    /// and, of the one it is told of, a line more: of the first with any change,
+    /// what changed the most; keeps the figures for the next time.
+    fn compared(&mut self, eyes: &Eyes<'_>, it: &mut Insight) -> Vec<Since> {
+        let now = eyes.world.tick();
+        // A minute at the least, for there to be anything to tell.
+        let least = u64::from(eyes.cast.clock) * 60;
+        let mut all = Vec::new();
+        let mut told: Option<(usize, String)> = None;
+        let pages = 1 + it.more.len();
+        for page in 0..pages {
+            let card = page.checked_sub(1).map_or(&it.card, |at| &it.more[at].1);
+            let (key, figures) = (card.same(), card.figures());
+            let mut since = Since::default();
+            let before = self.figures.get(&key).filter(|_| !figures.is_empty());
+            if let Some((when, was)) = before.filter(|(when, _)| now >= when + least) {
+                since.ago = ago(now, *when, eyes.cast.clock);
+                let was = |name: &str| was.iter().find(|it| it.0 == name).map(|it| it.1);
+                let turned = figures.iter().filter_map(|(name, value)| {
+                    let was = was(name)?;
+                    (*value != was).then(|| (name.clone(), was, *value))
+                });
+                let mut turned: Vec<(String, i64, i64)> = turned.collect();
+                turned.sort_by_key(|(_, was, now)| std::cmp::Reverse((now - was).abs()));
+                let key = if turned.is_empty() {
+                    "since_none"
+                } else {
+                    "since"
+                };
+                let (name, from, to) = turned.first().cloned().unwrap_or_default();
+                since.by = turned
+                    .into_iter()
+                    .map(|(name, was, now)| (name, now - was))
+                    .collect();
+                let with = [
+                    ("ago", since.ago.clone()),
+                    ("name", name),
+                    ("from", from.to_string()),
+                    ("to", to.to_string()),
+                ];
+                let words = eyes.report().and_then(|report| report.words.get(key));
+                let lot = self.lot() as usize;
+                let line = words.and_then(|words| crate::insight::said(words, lot, &with));
+                told = told.or_else(|| Some((page, line?)));
+            }
+            if before.is_none_or(|(when, _)| now >= when + least) {
+                self.figures.insert(key, (now, figures));
+            }
+            all.push(since);
+        }
+        // Last of what is said of that picture, before the next comes.
+        if let Some((page, line)) = told {
+            let end = it.more.get(page).map_or(it.lines.len(), |next| next.0);
+            it.lines.insert(end, line);
+            it.more.iter_mut().skip(page).for_each(|next| next.0 += 1);
+        }
+        all
     }
 
     /// The way to another level it is on, or was till just now.
@@ -1545,6 +1653,9 @@ mod tests {
                 card: None,
                 more: Vec::new(),
                 studio: false,
+                heat: None,
+                gift: None,
+                since: Vec::new(),
                 stamp: None,
                 breaking: false,
                 lands: 0.0,

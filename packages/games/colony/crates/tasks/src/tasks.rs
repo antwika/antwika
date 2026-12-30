@@ -3718,6 +3718,7 @@ fn mind<'a>(
         // What each is at, for those who would talk with it (D-513): whom it
         // talks to or calls, and whether it has the time: awake, at its
         // leisure or with nothing to do, or missing company itself.
+        let brawling = colony_core::brawl::fighting(reading.brawl);
         let talkers: BTreeMap<u32, Talker> = dwarves
             .entries()
             .filter(|&(slot, _)| alive_now.lives(slot))
@@ -8196,9 +8197,14 @@ fn mind<'a>(
             if breath {
                 target.hold = now.saturating_add(done_pause);
             }
+            // Come to blows, neither does anything else (D-562).
+            let brawls = brawling.contains(&slot);
+            if brawls {
+                target.hold = target.hold.max(now.saturating_add(2));
+            }
             let held_till = target.hold;
             // At nothing meanwhile: at what it was, it did it once more.
-            let resting = breath || (can_wait && idle && now < held_till);
+            let resting = breath || brawls || (can_wait && idle && now < held_till);
             let chosen = if resting {
                 Choice {
                     score: chosen.score,
@@ -10137,7 +10143,8 @@ fn mind<'a>(
             // Nor does one stop to think with a creature after it, or another
             // in need (D-544).
             let urgent = words::tasks::URGENT.contains(&dwarf.task);
-            let at_once = reading.species.get(slot).is_some() || pressed || urgent;
+            let brawls = brawling.contains(&slot);
+            let at_once = reading.species.get(slot).is_some() || ((pressed || urgent) && !brawls);
             target.hold = if at_once || now < held_till {
                 held_till
             } else if off && now >= held_till.saturating_add(muse_rest) {

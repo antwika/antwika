@@ -8,8 +8,10 @@
 
 mod ahead;
 mod broadcast;
+mod burst;
 mod card;
 mod controls;
+mod deeper;
 mod insight;
 mod report;
 mod screen;

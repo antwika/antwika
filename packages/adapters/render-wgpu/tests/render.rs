@@ -34,6 +34,7 @@ fn draw(camera: Camera, size: (u32, u32), second: [u8; 4]) -> Image {
         Layers {
             keys: &[keys.to_vec()],
             sprites: &[],
+            pictures: &[],
             overlay: &Overlay::default(),
         },
         &camera,
@@ -220,6 +221,7 @@ fn the_overlay_draws_boxes_and_text_over_the_world_in_screen_pixels() {
         Layers {
             keys: &[vec![key(0)]],
             sprites: &[],
+            pictures: &[],
             overlay: &overlay,
         },
         &Camera {
@@ -296,6 +298,7 @@ fn upper_layers_are_drawn_over_lower_ones() {
         Layers {
             keys: &layers,
             sprites: &[],
+            pictures: &[],
             overlay: &Overlay::default(),
         },
         &camera,
@@ -341,6 +344,7 @@ fn field(layers: &[Vec<[u8; 4]>], sprites: &[Vec<Sprite>], zoom: f32) -> Image {
         Layers {
             keys: layers,
             sprites,
+            pictures: &[],
             overlay: &Overlay::default(),
         },
         &camera,
@@ -404,4 +408,68 @@ fn sprites_draw_like_the_grid_and_between_its_tiles() {
         .find(|&(x, y)| at(gate, x, y)[3] == 255 && at(segment, x, y)[3] == 255)
         .unwrap();
     assert_eq!(under.pixel(x, y), at(gate, x, y));
+}
+
+#[test]
+fn a_creature_is_drawn_from_its_own_picture_and_far_off_in_its_colour() {
+    let _gpu = gpu();
+    let tile = antwika_render_wgpu::figure::cells::FIGURE | 17;
+    // Its picture red, but for its left half, which is clear, blue at its
+    // middle.
+    let pixel = |at: usize| match (at % 64, at / 64) {
+        (32, 40) => [0, 0, 255, 255],
+        (0..32, _) => [0; 4],
+        _ => [255, 0, 0, 255],
+    };
+    let picture: Vec<u8> = (0..64 * 64).flat_map(pixel).collect();
+    let sprite = Sprite {
+        tile,
+        from: (0.0, 0.0),
+        to: (0.0, 0.0),
+        scale: 2.0,
+        offset: (0.0, 0.0),
+        hop: (0.0, 0.0),
+    };
+    let draw = |zoom: f32, sprites: &[Vec<Sprite>], overlay: &Overlay| {
+        let bounds = Bounds {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+        };
+        let camera = Camera {
+            center: (1.0, 1.0),
+            zoom,
+        };
+        let layers = Layers {
+            keys: &[vec![key(0); 4]],
+            sprites,
+            pictures: &[(tile, picture.clone())],
+            overlay,
+        };
+        let (atlas, size) = (atlas(), (2 * zoom as u32, 2 * zoom as u32));
+        render_offscreen(
+            &tileset(),
+            &atlas,
+            BACKGROUND,
+            bounds,
+            layers,
+            &camera,
+            size,
+        )
+        .expect("a GPU or a software Vulkan driver")
+    };
+    let none = Overlay::default();
+    let (ground, red) = ([12, 14, 20, 255], [255, 0, 0, 255]);
+    let near = draw(32.0, &[vec![sprite]], &none);
+    assert_eq!([near.pixel(8, 8), near.pixel(40, 8)], [ground, red]);
+    assert_eq!(near.pixel(32, 40), [0, 0, 255, 255]);
+    let far = draw(1.0, &[vec![sprite]], &none);
+    assert!((0..4).any(|at| far.pixel(at % 2, at / 2) == [0, 0, 255, 255]));
+    assert!((0..4).all(|at| far.pixel(at % 2, at / 2) != red));
+    // And in a box over the world, as a tile is.
+    let mut overlay = Overlay::default();
+    overlay.icon((0.0, 0.0), (64.0, 64.0), tile);
+    let boxed = draw(32.0, &[], &overlay);
+    assert_eq!([boxed.pixel(8, 8), boxed.pixel(40, 8)], [ground, red]);
 }

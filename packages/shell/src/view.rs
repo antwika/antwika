@@ -12,10 +12,12 @@ use antwika_gui::Laid;
 use antwika_ports::data_source::DataSource;
 use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance};
 use antwika_render_wgpu::camera::Camera;
+use antwika_render_wgpu::figure::{Book, parse_figures};
 use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::Scene;
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
 use antwika_render_wgpu::{Image, Layers, Renderer, render_offscreen};
+use std::rc::Rc;
 
 /// The appearance, the tileset and its atlas.
 #[derive(Clone, Debug)]
@@ -26,6 +28,26 @@ pub struct Assets {
     pub tileset: Tileset,
     /// The tiles' pixels.
     pub atlas: Image,
+    /// The creatures of pieces, if the appearance has any (D-559).
+    pub figures: Option<Rc<Book>>,
+}
+
+impl Assets {
+    /// The scene of `world` with these.
+    ///
+    /// # Errors
+    ///
+    /// An appearance that does not fit the world.
+    pub fn scene(&self, world: &World) -> Result<Scene, String> {
+        let wrong = |error| format!("{error:?}");
+        let scene = Scene::new(world, &self.appearance, &self.tileset).map_err(wrong)?;
+        let Some(book) = &self.figures else {
+            return Ok(scene);
+        };
+        scene
+            .figured(world, &self.appearance, &self.tileset, Rc::clone(book))
+            .map_err(wrong)
+    }
 }
 
 fn text(data: &dyn DataSource, path: &str) -> Result<String, String> {
@@ -53,18 +75,32 @@ pub fn load_assets(appearance: Option<&str>, data: &dyn DataSource) -> Result<As
         .map_err(|error| format!("{atlas_path}: {}", error.reason))?;
     let mut atlas = Image::from_png(&bytes).map_err(|e| format!("{atlas_path}: {e}"))?;
     brightened(&mut atlas, appearance.brighten);
+    let mut figures = None;
+    if !appearance.figures.is_empty() {
+        let path = resolve(appearance_path, &appearance.figures);
+        let tones = tones(appearance.brighten);
+        let book = parse_figures(&text(data, &path)?)
+            .and_then(|file| Book::new(file, &tileset, &atlas, |tone| tones[usize::from(tone)]));
+        figures = Some(Rc::new(book.map_err(|e| format!("{path}: {e}"))?));
+    }
     Ok(Assets {
+        figures,
         appearance,
         tileset,
         atlas,
     })
 }
 
-/// `image` brighter by `by` hundredths, its middle tones the most (D-544).
-fn brightened(image: &mut Image, by: u32) {
+/// Each tone brighter by `by` hundredths, the middle ones the most (D-544).
+fn tones(by: u32) -> Vec<u8> {
     let power = 1.0 / (1.0 + by as f32 / 100.0);
     let of = |value: u8| ((f32::from(value) / 255.0).powf(power) * 255.0).round() as u8;
-    let tones: Vec<u8> = (0..=255).map(of).collect();
+    (0..=255).map(of).collect()
+}
+
+/// `image` brighter by `by` hundredths (D-544).
+fn brightened(image: &mut Image, by: u32) {
+    let tones = tones(by);
     for pixel in image
         .rgba
         .as_chunks_mut::<4>()
@@ -76,6 +112,24 @@ fn brightened(image: &mut Image, by: u32) {
             *value = tones[usize::from(*value)];
         }
     }
+}
+
+/// `overlay`, under it what flies where something just happened (D-562).
+fn flying(
+    overlay: Overlay,
+    eyes: Option<crate::Eyes<'_>>,
+    (camera, size, level): (&Camera, (u32, u32), i32),
+    blend: f32,
+    drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
+) -> Overlay {
+    let Some(eyes) = eyes else {
+        return overlay;
+    };
+    let size = (size.0 as f32, size.1 as f32);
+    let mut under = Overlay::default();
+    crate::burst::bursts(&mut under, &eyes, (camera, size, level), blend, drawn);
+    under.append(overlay);
+    under
 }
 
 /// Joins `relative` to the folder of `file`, removing `.` and `..`.
@@ -262,10 +316,10 @@ fn inventory_at(frame: antwika_gui::Rect, size: (f32, f32), panels: f32) -> (f32
 ///
 /// An appearance that does not fit the world, or no GPU.
 pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<Image, String> {
-    let mut scene = Scene::new(world, &assets.appearance, &assets.tileset)
-        .map_err(|error| format!("{error:?}"))?;
+    let mut scene = assets.scene(world)?;
     scene.show_level(options.level);
     scene.update(world);
+    scene.pose(1.0);
     let size = (options.size.0 as f32, options.size.1 as f32);
     let mut camera = Camera::fit(scene.start(), size);
     if let Some(zoom) = options.zoom {
@@ -325,6 +379,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
             view,
             (ui.sides(size.0), ui.bar_height()),
             &|entity| scene.drawn_at(entity, 0.0),
+            &|look| looked(&scene, world, inspect, look),
         );
     }
     let overlay = darkened(
@@ -337,6 +392,13 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         options.level,
         |entity| scene.drawn_at(entity, 0.0),
     );
+    let overlay = flying(
+        overlay,
+        crate::eyes(world, inspect, position),
+        (&camera, options.size, options.level),
+        0.0,
+        &|entity| scene.drawn_at(entity, 0.0),
+    );
     let background = assets.appearance.background;
     render_offscreen(
         &assets.tileset,
@@ -346,6 +408,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         Layers {
             keys: scene.layers(),
             sprites: scene.sprites(),
+            pictures: &scene.pictured(),
             overlay: &overlay,
         },
         &camera,
@@ -371,8 +434,7 @@ pub fn televised(
 ) -> Result<Vec<String>, String> {
     let inspect = assets.appearance.inspect.as_ref();
     let position = &assets.appearance.position;
-    let mut scene = Scene::new(session.world(), &assets.appearance, &assets.tileset)
-        .map_err(|error| format!("{error:?}"))?;
+    let mut scene = assets.scene(session.world())?;
     let screen = (size.0 as f32, size.1 as f32);
     let none = "the appearance has no channel";
     let mut director = {
@@ -417,6 +479,7 @@ pub fn televised(
         }
         scene.show_level(level);
         scene.update(world);
+        scene.pose(1.0);
         let mut overlay = Overlay::default();
         let faces = |look: crate::Look| looked(&scene, world, inspect, look);
         aired(&mut overlay, &eyes, &director, screen, &faces);
@@ -430,6 +493,13 @@ pub fn televised(
             level,
             |entity| scene.drawn_at(entity, 1.0),
         );
+        let overlay = flying(
+            overlay,
+            crate::eyes(world, inspect, position),
+            (&camera, size, level),
+            1.0,
+            &|entity| scene.drawn_at(entity, 1.0),
+        );
         let image = render_offscreen(
             &assets.tileset,
             &assets.atlas,
@@ -438,6 +508,7 @@ pub fn televised(
             Layers {
                 keys: scene.layers(),
                 sprites: scene.sprites(),
+                pictures: &scene.pictured(),
                 overlay: &overlay,
             },
             &camera,
@@ -513,6 +584,8 @@ pub struct View {
     almanac: Almanac,
     /// The seconds since the last frame, as [`Self::passed`] was told.
     since: f32,
+    /// How far a skip has got, and the seconds of play left of it (D-566).
+    skipping: Option<(f32, u64)>,
 }
 
 impl View {
@@ -529,8 +602,7 @@ impl View {
         world: &World,
         screen: (u32, u32),
     ) -> Result<Self, String> {
-        let mut scene = Scene::new(world, &assets.appearance, &assets.tileset)
-            .map_err(|error| format!("{error:?}"))?;
+        let mut scene = assets.scene(world)?;
         scene.update(world);
         let mut renderer = Renderer::new(
             device,
@@ -565,6 +637,7 @@ impl View {
             director: None,
             almanac: Almanac::default(),
             since: 0.0,
+            skipping: None,
         })
     }
 
@@ -826,6 +899,7 @@ impl View {
     /// the channel take note of what comes (D-550): as a broadcast is some way
     /// behind what it films, and knows where to be. To be called each frame.
     pub fn foresee(&mut self, session: &mut crate::Session) {
+        self.skipping = session.skipping();
         let clock = self.inspect.as_ref().and_then(|it| it.broadcast.as_ref());
         let clock = clock.map_or(0, |cast| cast.clock.max(1));
         let Some(director) = self.director.as_mut() else {
@@ -1021,6 +1095,7 @@ impl View {
             self.scene.show_level(level);
         }
         changed.extend(self.redrawn(world));
+        self.scene.pose(blend);
         // Where it is drawn between the ticks, not where it was at the
         // last: a camera at the tick's place stepped once a tick while
         // what it followed slid, and shook (D-289).
@@ -1114,6 +1189,18 @@ impl View {
             level,
             |entity| scene.drawn_at(entity, blend),
         );
+        let overlay = flying(
+            overlay,
+            crate::eyes(world, self.inspect.as_ref(), &self.position),
+            (&self.shown, screen, level),
+            blend,
+            &|entity| scene.drawn_at(entity, blend),
+        );
+        let mut overlay = overlay;
+        self.skipping
+            .into_iter()
+            .for_each(|skipping| crate::screen::skipping(&mut overlay, skipping, size));
+        self.renderer.picture(&self.scene.fresh());
         self.renderer.draw(
             target,
             &self.shown,
@@ -1162,6 +1249,7 @@ impl View {
             (&self.shown, size, scene.shown_level()),
             (self.ui.sides(size.0), self.ui.bar_height()),
             &|entity| scene.drawn_at(entity, blend),
+            &|look| looked(scene, world, eyes.inspect.into(), look),
         );
         overlay
     }
@@ -1177,6 +1265,7 @@ fn alerted(
     (camera, size, shown_level): (&Camera, (f32, f32), i32),
     (sides, top): (Option<(f32, f32)>, f32),
     drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
+    faces: crate::card::Faces<'_>,
 ) -> Vec<(antwika_gui::Rect, crate::Event)> {
     let shown: Vec<&crate::broadcast::Alert> = alerts.shown().collect();
     for alert in &shown {
@@ -1186,12 +1275,14 @@ fn alerted(
             (drawn(holder).unwrap_or(at), level)
         });
         if level == shown_level {
-            crate::screen::mark(overlay, alert, at, camera, size);
+            let name = eyes.called(event.who.slot);
+            crate::screen::mark(overlay, (alert, &name), at, camera, size);
         }
     }
     // Their boxes, if there is room for them between the panels.
     let told = &eyes.cast.alerts;
-    let boxes = sides.map(|it| crate::screen::alerts(overlay, &shown, size, (it, top), told));
+    let boxes =
+        sides.map(|it| crate::screen::alerts(overlay, &shown, size, (it, top), told, faces));
     let boxes = boxes.unwrap_or_default();
     let whom = shown.iter().map(|alert| alert.event);
     boxes.into_iter().zip(whom).collect()
@@ -1227,6 +1318,26 @@ fn aired(
     let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
     let place = director.where_(eyes);
     let name = &eyes.cast.channel;
+    let shot = director.shot();
+    if let Some((shot, (camera, level))) = shot.zip(director.camera()) {
+        // A map over the level, coming up as it is told of (D-563).
+        let since = shot.age - shot.lands - 0.8;
+        let share = (since / 1.2).clamp(0.0, 1.0) * 0.8;
+        let heat = shot.heat.filter(|_| share > 0.0);
+        let heat = heat.and_then(|at| eyes.inspect.heats.get(at));
+        heat.into_iter().for_each(|heat| {
+            let sight = (&camera, size, level);
+            crate::ui::heated(overlay, eyes.world, eyes.inspect, heat, sight, share);
+        });
+        // Where one goes, while it is told why.
+        let why = shot.event.of == crate::Of::Insight(crate::About::Choice);
+        let aim = crate::sheet::aim(eyes.world, eyes.inspect, shot.event.who);
+        let aim = aim.filter(|&(_, on)| why && on == level && since > 0.0);
+        aim.into_iter().for_each(|((x, y), _)| {
+            let to = (x as f32, y as f32);
+            crate::screen::way(overlay, shot.event.at, to, &camera, size, since);
+        });
+    }
     crate::screen::channel(overlay, director, size, name, &clock, &place, faces);
 }
 

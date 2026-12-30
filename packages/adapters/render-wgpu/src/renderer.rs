@@ -3,6 +3,8 @@
 
 use crate::Key;
 use crate::camera::Camera;
+use crate::figure::SIDE;
+use crate::figure::cells::{ACROSS, DOWN, corner};
 use crate::mips::{Chunk, Level, chain, chunks, cut};
 use crate::overlay::{CELL, Overlay};
 use crate::scene::{Bounds, Sprite};
@@ -253,6 +255,8 @@ pub struct Renderer {
     overlay_group: wgpu::BindGroup,
     /// The overlay's instances, grown as needed (D-93).
     overlay_instances: Option<wgpu::Buffer>,
+    /// The pictures of creatures, a cell each (D-559).
+    figures: wgpu::Texture,
 }
 
 /// The overlay's pipeline, uniform and bind group, over the font (D-93).
@@ -261,6 +265,7 @@ fn overlay_parts(
     queue: &wgpu::Queue,
     format: wgpu::TextureFormat,
     atlas: &wgpu::TextureView,
+    figures: &wgpu::TextureView,
 ) -> (wgpu::RenderPipeline, wgpu::Buffer, wgpu::BindGroup) {
     let font = texture(
         device,
@@ -303,6 +308,17 @@ fn overlay_parts(
                 },
                 count: None,
             },
+            // The pictures of creatures (D-559).
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
         ],
     });
     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -326,6 +342,10 @@ fn overlay_parts(
             wgpu::BindGroupEntry {
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(atlas),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(figures),
             },
         ],
     });
@@ -385,6 +405,7 @@ fn sprite_parts(
     format: wgpu::TextureFormat,
     atlas: &wgpu::TextureView,
     colors: &wgpu::TextureView,
+    figures: &wgpu::TextureView,
 ) -> (wgpu::RenderPipeline, wgpu::Buffer, wgpu::BindGroup) {
     let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
         binding,
@@ -411,6 +432,7 @@ fn sprite_parts(
             ),
             entry(1, wgpu::ShaderStages::FRAGMENT, image),
             entry(2, wgpu::ShaderStages::FRAGMENT, image),
+            entry(3, wgpu::ShaderStages::FRAGMENT, image),
         ],
     });
     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -434,6 +456,10 @@ fn sprite_parts(
             wgpu::BindGroupEntry {
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(colors),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(figures),
             },
         ],
     });
@@ -554,6 +580,25 @@ fn texture(
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
+/// The texture the pictures of creatures are in (D-559), all clear.
+fn figure_cells(device: &wgpu::Device) -> wgpu::Texture {
+    let side = SIDE.unsigned_abs();
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("figures"),
+        size: wgpu::Extent3d {
+            width: ACROSS * side,
+            height: DOWN * side,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+
 fn linear(channel: u8) -> f64 {
     let c = f64::from(channel) / 255.0;
     if c <= 0.04045 {
@@ -593,10 +638,12 @@ impl Renderer {
             &colors,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         );
+        let figures = figure_cells(&device);
+        let pictures = figures.create_view(&wgpu::TextureViewDescriptor::default());
         let (sprite_pipeline, sprite_uniform, sprite_group) =
-            sprite_parts(&device, format, &atlas, &colors);
+            sprite_parts(&device, format, &atlas, &colors, &pictures);
         let (overlay_pipeline, overlay_uniform, overlay_group) =
-            overlay_parts(&device, &queue, format, &atlas);
+            overlay_parts(&device, &queue, format, &atlas, &pictures);
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -690,6 +737,33 @@ impl Renderer {
             overlay_uniform,
             overlay_group,
             overlay_instances: None,
+            figures,
+        }
+    }
+
+    /// Takes the pictures of creatures `pictures` (D-559), each for its cell,
+    /// in place of what was there.
+    pub fn picture(&self, pictures: &[(u16, Vec<u8>)]) {
+        let side = SIDE.unsigned_abs();
+        for (cell, rgba) in pictures {
+            let (x, y) = corner(*cell);
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    ..self.figures.as_image_copy()
+                },
+                rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * side),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: 1,
+                },
+            );
         }
     }
 
@@ -1005,6 +1079,8 @@ pub struct Layers<'a> {
     pub keys: &'a [Vec<Key>],
     /// Each layer's sprites.
     pub sprites: &'a [Vec<Sprite>],
+    /// The pictures of creatures among them, each with its cell (D-559).
+    pub pictures: &'a [(u16, Vec<u8>)],
     /// What is drawn over it all (D-93).
     pub overlay: &'a Overlay,
 }
@@ -1035,6 +1111,7 @@ pub fn render_offscreen(
         background,
     );
     renderer.upload(bounds, layers.keys);
+    renderer.picture(layers.pictures);
     let target = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("screenshot"),
         size: wgpu::Extent3d {

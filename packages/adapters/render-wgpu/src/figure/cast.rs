@@ -1,0 +1,1072 @@
+//! The creatures on the level shown as figures (D-559): what each looks like,
+//! wears, holds and is at, read from the world each tick; which way it looks,
+//! turning a step at a time; and, each frame, the picture of it as it is then,
+//! those nearer the viewer over those behind.
+
+use super::cells::{Cells, Of};
+use super::{Book, Figure, Gear, Stance, Thing, toward, way};
+use crate::scene::{SceneError, Sprite, field_index};
+use antwika_domain::entity::Entity;
+use antwika_domain::world::World;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+/// The ticks a second the movements are timed by.
+const TICKS: f32 = 15.0;
+/// The pixels of a tile.
+const TILE: f32 = 32.0;
+/// How far up and left of its tile a figure's picture is, in tiles: its feet a
+/// little above the tile's foot, in the middle.
+const CORNER: (f32, f32) = (-0.5, -0.6875);
+/// The ticks one not moving is still in its stride: it waits a tick or two
+/// between tiles.
+const STRIDE: u32 = 3;
+/// The ticks one stands idle before it turns to the viewer.
+const IDLE: u32 = 20;
+/// The most new pictures a frame, those of creatures not seen before aside: a
+/// few milliseconds.
+const NEW: usize = 5;
+/// The steps a pack swells in.
+const FULL: u32 = 3;
+
+/// A component and the word of a field in it.
+type Word = (u32, usize);
+
+fn word(world: &World, (component, at): Word, slot: u32) -> Option<u32> {
+    world.set(component)?.get(slot)?.get(at).copied()
+}
+
+/// The entity a field names, if it lives.
+fn named(world: &World, (component, at): Word, slot: u32) -> Option<Entity> {
+    let of = Entity::new(
+        word(world, (component, at), slot)?,
+        word(world, (component, at + 1), slot)?,
+    );
+    world.entities().is_alive(of).then_some(of)
+}
+
+/// The fields a figure is read by.
+#[derive(Clone, Debug)]
+struct Reads {
+    /// Each look, by its name: a field, or nothing for one it always has.
+    looks: Vec<(String, Option<Word>, Vec<String>)>,
+    acts: Option<(Word, Vec<String>)>,
+    there: Option<Word>,
+    sleeps: Option<Word>,
+    falls: Option<u32>,
+    aims: Option<(Word, Word, Vec<String>)>,
+    minds: Option<Word>,
+    geared: bool,
+}
+
+impl Reads {
+    fn new(world: &World, figure: &Figure) -> Result<Self, SceneError> {
+        let field = |component: &str, field: &str| field_index(world, component, field);
+        let mut looks = Vec::new();
+        for (name, component, of, values) in &figure.looks {
+            let by = (!component.is_empty()).then(|| field(component, of));
+            looks.push((name.clone(), by.transpose()?, values.clone()));
+        }
+        let of = |it: &(String, String)| field(&it.0, &it.1);
+        let acts = figure.acts.as_ref();
+        let there = acts.filter(|_| !figure.there.is_empty());
+        let falls = (!figure.falls.is_empty()).then(|| {
+            let id = world.component_id(&figure.falls);
+            id.ok_or_else(|| SceneError::UnknownComponent(figure.falls.clone()))
+        });
+        let aims = figure.aims.as_ref().map(|(component, x, y, clips)| {
+            Ok::<_, SceneError>((field(component, x)?, field(component, y)?, clips.clone()))
+        });
+        let mut at_it = None;
+        if let Some((component, of, clips)) = acts {
+            at_it = Some((field(component, of)?, clips.clone()));
+        }
+        let mut arrived = None;
+        if let Some((component, ..)) = there {
+            arrived = Some(field(component, &figure.there)?);
+        }
+        Ok(Self {
+            looks,
+            acts: at_it,
+            there: arrived,
+            sleeps: figure.sleeps.as_ref().map(of).transpose()?,
+            falls: falls.transpose()?,
+            aims: aims.transpose()?,
+            minds: figure.minds.as_ref().map(of).transpose()?,
+            geared: figure.geared,
+        })
+    }
+}
+
+/// The fields what one has on it is read by, and how each kind is drawn.
+#[derive(Clone, Debug)]
+struct Links {
+    gear: Gear,
+    to: Word,
+    how: Word,
+    hand: u32,
+    kind: Word,
+    room: Word,
+    /// Each kind's tile, and its name.
+    kinds: Vec<(String, u16)>,
+}
+
+/// What one has on it.
+#[derive(Clone, Debug, Default)]
+struct Has {
+    holds: BTreeMap<String, Thing>,
+    looks: BTreeMap<String, String>,
+    full: u8,
+}
+
+/// A creature on the level shown, as the scene has found it.
+#[derive(Clone, Debug)]
+pub struct Stage {
+    pub entity: Entity,
+    /// Its figure.
+    pub figure: String,
+    /// Where its tile is at the tick before, and now.
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+    pub hop: (f32, f32),
+}
+
+/// One as it was last seen.
+#[derive(Clone, Debug)]
+struct Actor {
+    stage: Stage,
+    stance: Rc<Stance>,
+    way: u8,
+    /// The tick it was read at, and the one it took up what it is at.
+    read: u64,
+    since: u64,
+    /// The pixels it had walked at the tick before, and walks in this.
+    walked: (f32, f32),
+    still: u32,
+    /// What it was last drawn as.
+    shown: Option<Of>,
+}
+
+/// All of them, and the pictures they are drawn with.
+#[derive(Clone, Debug)]
+pub struct Cast {
+    book: Rc<Book>,
+    reads: BTreeMap<String, Reads>,
+    links: Option<Links>,
+    /// Each thing's words of place, across and down.
+    position: (u32, usize, usize),
+    /// Those who roll about together, and with whom, as they are read.
+    tussles: Option<(Word, Word, Word)>,
+    with: BTreeMap<u32, Entity>,
+    /// Who bleeds, by a wound how bad, and the look that makes.
+    wounds: Option<(Word, u32, String)>,
+    has: BTreeMap<u32, Has>,
+    /// Things in a hand or worn, drawn with who has them.
+    hidden: BTreeSet<u32>,
+    actors: BTreeMap<Entity, Actor>,
+    /// The tiles of furniture walked through, and where each is.
+    fronts: Vec<((f32, f32), u16)>,
+    tick: u64,
+    cells: RefCell<Cells>,
+}
+
+impl Cast {
+    /// Reads `book`'s figures from `world`, whose places are in `position`;
+    /// `kinds` the tiles things are drawn as, each its name, by their kind.
+    ///
+    /// # Errors
+    ///
+    /// A component or a field the world has not.
+    pub fn new(
+        world: &World,
+        book: Rc<Book>,
+        position: (u32, usize, usize),
+        kinds: impl Fn(&str) -> Vec<(String, u16)>,
+    ) -> Result<Self, SceneError> {
+        let mut reads = BTreeMap::new();
+        for (name, figure) in &book.file.figures {
+            reads.insert(name.clone(), Reads::new(world, figure)?);
+        }
+        let links = book.file.gear.as_ref().map(|gear| {
+            let (component, to, how) = &gear.links;
+            let hand = world.component_id(&gear.hand);
+            Ok::<_, SceneError>(Links {
+                to: field_index(world, component, to)?,
+                how: field_index(world, component, how)?,
+                hand: hand.ok_or_else(|| SceneError::UnknownComponent(gear.hand.clone()))?,
+                kind: field_index(world, &gear.kind.0, &gear.kind.1)?,
+                room: field_index(world, &gear.room.0, &gear.room.1)?,
+                kinds: kinds(&gear.kind.0),
+                gear: gear.clone(),
+            })
+        });
+        let wounds = book.file.wounds.as_ref();
+        let wounds = wounds.map(|(component, field, least, look)| {
+            let by = field_index(world, component, field)?;
+            Ok::<_, SceneError>((by, *least, look.clone()))
+        });
+        let tussles = book.file.tussles.as_ref();
+        let tussles = tussles.map(|(component, one, other, over)| {
+            let field = |field: &str| field_index(world, component, field);
+            Ok::<_, SceneError>((field(one)?, field(other)?, field(over)?))
+        });
+        Ok(Self {
+            tussles: tussles.transpose()?,
+            wounds: wounds.transpose()?,
+            with: BTreeMap::new(),
+            links: links.transpose()?,
+            reads,
+            book,
+            position,
+            has: BTreeMap::new(),
+            hidden: BTreeSet::new(),
+            actors: BTreeMap::new(),
+            fronts: Vec::new(),
+            tick: 0,
+            cells: RefCell::default(),
+        })
+    }
+
+    /// Whether the thing in `slot` is drawn with who has it.
+    #[must_use]
+    pub fn hides(&self, slot: u32) -> bool {
+        self.hidden.contains(&slot)
+    }
+
+    /// Reads what each creature holds and wears; `drawn` whether the one in a
+    /// slot is drawn as a figure.
+    pub fn read(&mut self, world: &World, drawn: impl Fn(u32) -> bool) {
+        self.tick = world.tick();
+        self.with = self.tussling(world);
+        (self.has, self.hidden) = (BTreeMap::new(), BTreeSet::new());
+        let Some(links) = &self.links else { return };
+        let slots = world.set(links.to.0).map_or(&[][..], |set| set.slots());
+        let gear = &links.gear;
+        let how = |slot: u32| word(world, links.how, slot).unwrap_or(0);
+        // The body a part is of.
+        let body = |slot: u32| {
+            let up = |&at: &u32| {
+                let of = named(world, links.to, at).filter(|_| how(at) == gear.part);
+                of.map(|of| of.slot)
+            };
+            // An arm of a chest of a body: few.
+            std::iter::successors(Some(slot), up)
+                .take(16)
+                .last()
+                .unwrap_or(slot)
+        };
+        let mut packed: BTreeMap<u32, u32> = BTreeMap::new();
+        let mut on = Vec::new();
+        for &slot in slots {
+            let Some(to) = named(world, links.to, slot) else {
+                continue;
+            };
+            let how = how(slot);
+            if how == gear.inside {
+                *packed.entry(to.slot).or_default() += 1;
+            } else if how == gear.held || how == gear.worn {
+                on.push((slot, to.slot, how == gear.held));
+            }
+        }
+        // Which hand is which, the first of each body its right.
+        let mut hands: BTreeMap<u32, u32> = BTreeMap::new();
+        for &slot in world.set(links.hand).map_or(&[][..], |set| set.slots()) {
+            let first = hands.entry(body(slot)).or_insert(slot);
+            *first = slot.min(*first);
+        }
+        if let Some((by, least, look)) = &self.wounds {
+            for &part in world.set(by.0).map_or(&[][..], |set| set.slots()) {
+                let bad = word(world, *by, part).unwrap_or(0) >= *least;
+                let whose = body(part);
+                if bad && drawn(whose) {
+                    let looks = &mut self.has.entry(whose).or_default().looks;
+                    looks.insert(look.clone(), "on".into());
+                }
+            }
+        }
+        for (slot, to, held) in on {
+            let whose = body(to);
+            if !drawn(whose) {
+                continue;
+            }
+            self.hidden.insert(slot);
+            let kind = word(world, links.kind, slot).unwrap_or(0) as usize;
+            let Some((name, tile)) = links.kinds.get(kind) else {
+                continue;
+            };
+            let has = self.has.entry(whose).or_default();
+            if held {
+                let shape = gear.holds.iter().find(|held| held.of.contains(name));
+                let right = hands.get(&whose).is_none_or(|&first| first == to);
+                let hand = match shape {
+                    Some(held) if held.both => "load",
+                    _ if right => "right",
+                    _ => "left",
+                };
+                let thing = shape.map_or(Thing::Tile(*tile), |held| {
+                    let ramps = held
+                        .ramps
+                        .iter()
+                        .map(|(of, ramp)| (of.clone(), ramp.clone()));
+                    Thing::Shape(held.shape.clone(), ramps.collect())
+                });
+                has.holds.insert(hand.into(), thing);
+            } else if let Some(worn) = gear.wears.iter().find(|worn| worn.of.contains(name)) {
+                has.looks.extend(worn.looks.clone());
+                let room = word(world, links.room, slot).unwrap_or(0);
+                let share = packed.get(&slot).unwrap_or(&0) * FULL;
+                let full = share.checked_div(room).unwrap_or(0).min(FULL);
+                has.full = has.full.max(u8::try_from(full).unwrap_or(0));
+            }
+        }
+    }
+
+    /// Whoever rolls about with another, and whom with.
+    fn tussling(&self, world: &World) -> BTreeMap<u32, Entity> {
+        let read = self.tussles.iter().flat_map(|&(one, other, over)| {
+            let rows = world.set(one.0).map_or(&[][..], |set| set.slots()).iter();
+            let on = rows.filter(move |&&row| word(world, over, row) == Some(0));
+            on.filter_map(move |&row| Some((named(world, one, row)?, named(world, other, row)?)))
+        });
+        read.flat_map(|(one, other)| [(one.slot, other), (other.slot, one)])
+            .collect()
+    }
+
+    /// How the one in `slot` looks as `figure`, and what it is at, `walks` if
+    /// it does.
+    fn stance(&self, world: &World, figure: &str, slot: u32, walks: bool) -> Stance {
+        let mut stance = Stance {
+            figure: figure.into(),
+            clip: "stand".into(),
+            ..Stance::default()
+        };
+        let Some(reads) = self.reads.get(figure) else {
+            return stance;
+        };
+        for (name, by, values) in &reads.looks {
+            let value = by.and_then(|by| word(world, by, slot)).unwrap_or(0) as usize;
+            let value = values.get(value.checked_rem(values.len()).unwrap_or(0));
+            stance
+                .looks
+                .extend(value.map(|value| (name.clone(), value.clone())));
+        }
+        if let Some(has) = self.has.get(&slot).filter(|_| reads.geared) {
+            stance.looks.extend(has.looks.clone());
+            stance.holds.clone_from(&has.holds);
+            stance.full = has.full;
+        }
+        let set = |by: Option<Word>| by.and_then(|by| word(world, by, slot)).unwrap_or(0) != 0;
+        let fell = |&of: &u32| world.set(of).is_some_and(|set| set.contains(slot));
+        let clip = if reads.falls.as_ref().is_some_and(fell) {
+            stance.looks.insert("eyes".into(), "shut".into());
+            stance.holds.clear();
+            "dead"
+        } else if set(reads.sleeps) {
+            stance.looks.insert("eyes".into(), "shut".into());
+            stance.holds.clear();
+            "sleep"
+        } else if self.with.contains_key(&slot) {
+            stance.holds.clear();
+            "scuffle"
+        } else if walks {
+            "walk"
+        } else if let Some((by, clips)) = reads.acts.as_ref().filter(|_| set(reads.there)) {
+            let task = word(world, *by, slot).unwrap_or(0) as usize;
+            let clip = clips.get(task).or(clips.last());
+            clip.map_or("stand", String::as_str)
+        } else {
+            "stand"
+        };
+        stance.clip = clip.into();
+        // One with no way to roll about fights as it stands.
+        if clip == "scuffle" && self.book.clip(&stance).is_none() {
+            stance.clip = "stand".into();
+        }
+        // Something in both arms, if it has a way to bear it.
+        if stance.holds.contains_key("load") {
+            let own = std::mem::replace(&mut stance.clip, format!("{clip}-load"));
+            if self.book.clip(&stance).is_none() {
+                stance.clip = own;
+            }
+        }
+        stance
+    }
+
+    /// Which way one at something looks: at whom or what it minds, or at the
+    /// tile it works; none, if at nothing.
+    fn looks_at(&self, world: &World, stage: &Stage, clip: &str) -> Option<u8> {
+        let reads = self.reads.get(&stage.figure)?;
+        let slot = stage.entity.slot;
+        let to = |x: u32, y: u32| {
+            let (id, across, down) = self.position;
+            let own = |at| Some(word(world, (id, at), slot)?.cast_signed());
+            let east = x.cast_signed().saturating_sub(own(across)?);
+            let south = y.cast_signed().saturating_sub(own(down)?);
+            way(east as f32, south as f32)
+        };
+        // Whom it fights before all.
+        let fights = self.with.get(&slot).copied();
+        let whom = fights.or_else(|| reads.minds.and_then(|by| named(world, by, slot)));
+        let whom = whom.and_then(|whom| {
+            let (id, across, down) = self.position;
+            let at = world.set(id)?.get(whom.slot)?;
+            to(at[across], at[down])
+        });
+        whom.or_else(|| {
+            let aims = reads.aims.as_ref();
+            let (x, y, _) = aims.filter(|(_, _, clips)| clips.iter().any(|it| it == clip))?;
+            to(word(world, *x, slot)?, word(world, *y, slot)?)
+        })
+    }
+
+    /// Notes those on the level shown, as they are at this tick, and the
+    /// furniture they may walk behind, each tile where it is.
+    pub fn enter(&mut self, world: &World, stages: Vec<Stage>, fronts: Vec<((f32, f32), u16)>) {
+        self.fronts = fronts;
+        let mut before = std::mem::take(&mut self.actors);
+        for stage in stages {
+            let (east, south) = (stage.to.0 - stage.from.0, stage.to.1 - stage.from.1);
+            let went = way(east, south);
+            let was = before.remove(&stage.entity);
+            if let Some(mut was) = was.clone().filter(|was| was.read == self.tick) {
+                was.stage = stage;
+                self.actors.insert(was.stage.entity, was);
+                continue;
+            }
+            let still = match (went, &was) {
+                (Some(_), _) => 0,
+                (None, Some(was)) => was.still.saturating_add(1),
+                (None, None) => IDLE,
+            };
+            let walks = still < STRIDE;
+            let mut stance = self.stance(world, &stage.figure, stage.entity.slot, walks);
+            // In its stride, but where it is to do something: it does that.
+            if walks && went.is_none() {
+                let there = self.stance(world, &stage.figure, stage.entity.slot, false);
+                if !there.clip.starts_with("stand") {
+                    stance = there;
+                }
+            }
+            let own = was.as_ref().map_or(0, |was| was.way);
+            let clip = self.book.clip(&stance);
+            let to = if clip.is_some_and(|clip| clip.lies.is_some() && !clip.spins) {
+                // Across, its head to one side: along, it is all soles.
+                if (1..=4).contains(&own) { 2 } else { 6 }
+            } else if let Some(went) = went {
+                went
+            } else if stance.clip.starts_with("stand") {
+                if still < IDLE { own } else { 0 }
+            } else {
+                let at = self.looks_at(world, &stage, &stance.clip);
+                at.unwrap_or(if still < IDLE { own } else { 0 })
+            };
+            // One not seen before looks where it is to at once.
+            let way = if was.is_some() { toward(own, to) } else { to };
+            let step = (east * east + south * south).sqrt() * TILE;
+            let walked = was.as_ref().map_or(0.0, |was| was.walked.0 + was.walked.1);
+            let since = match &was {
+                Some(was) if was.stance.clip == stance.clip => was.since,
+                Some(_) => self.tick,
+                // Not all in step.
+                None => self
+                    .tick
+                    .saturating_sub(u64::from(stage.entity.slot * 7 % 60)),
+            };
+            let stance = match &was {
+                Some(was) if *was.stance == stance => Rc::clone(&was.stance),
+                _ => Rc::new(stance),
+            };
+            let entity = stage.entity;
+            let actor = Actor {
+                stage,
+                way,
+                read: self.tick,
+                since,
+                walked: (walked % 4096.0, step),
+                still,
+                shown: was.and_then(|was| was.shown),
+                stance,
+            };
+            self.actors.insert(entity, actor);
+        }
+    }
+
+    /// Each as it is drawn `blend` of the way from the tick before to now:
+    /// those that lie first, then those farther from the viewer before those
+    /// nearer, who so stand before them.
+    pub fn sprites(&mut self, blend: f32) -> Vec<Sprite> {
+        let mut cells = self.cells.borrow_mut();
+        cells.turn();
+        // Where each that rolls about with another is: the two about the
+        // middle between them, round and round, now the one on top, now the
+        // other.
+        let mut rolls: BTreeMap<Entity, (f32, f32)> = BTreeMap::new();
+        for (entity, actor) in &self.actors {
+            let with = self.with.get(&entity.slot);
+            if let Some(other) = with.and_then(|with| self.actors.get(with)) {
+                let (own, its) = (actor.stage.to, other.stage.to);
+                let half = ((its.0 - own.0) / 2.0, (its.1 - own.1) / 2.0);
+                let first = entity.slot < other.stage.entity.slot;
+                let turn = (self.tick % 600) as f32 + blend;
+                let turn = turn * 0.37 + if first { 0.0 } else { std::f32::consts::PI };
+                let round = (turn.cos() * 0.3, turn.sin() * 0.2);
+                rolls.insert(*entity, (half.0 + round.0, half.1 + round.1));
+            }
+        }
+        let mut sprites: Vec<((bool, f32), Sprite)> = Vec::new();
+        for actor in self.actors.values_mut() {
+            let clip = self.book.clip(&actor.stance);
+            let gone = if clip.is_some_and(|clip| clip.walked) {
+                actor.walked.0 + actor.walked.1 * blend
+            } else {
+                ((self.tick - actor.since.min(self.tick)) as f32 + blend) / TICKS
+            };
+            let frame = clip.map_or(0, |clip| clip.frame(gone));
+            let of = Of::Pose(Rc::clone(&actor.stance), frame, actor.way);
+            // Too many new ones this frame: as it was, a frame longer.
+            let late = cells.found(&of).is_none() && cells.drawn() >= NEW;
+            let last = actor.shown.take().filter(|_| late);
+            let last = last.and_then(|last| Some((cells.found(&last)?, last)));
+            let (cell, is) = last.unwrap_or_else(|| (cells.cell(&self.book, &of), of));
+            actor.shown = Some(is);
+            let rolls = rolls.get(&actor.stage.entity).copied();
+            let hop = rolls.map_or(actor.stage.hop, |_| (0.0, 0.0));
+            let by = rolls.unwrap_or_default();
+            let at = |at: (f32, f32)| (at.0 + CORNER.0 + by.0, at.1 + CORNER.1 + by.1);
+            let sprite = Sprite {
+                tile: cell,
+                from: at(actor.stage.from),
+                to: at(actor.stage.to),
+                scale: 2.0,
+                offset: CORNER,
+                hop,
+            };
+            let stands = clip.is_none_or(|clip| clip.lies.is_none() || clip.spins);
+            sprites.push(((stands, sprite.at(blend).1), sprite));
+        }
+        // Before one on its tile, or coming to it from behind; and behind one
+        // that has stepped out before it.
+        let stand: Vec<(f32, f32)> = sprites.iter().map(|it| it.1.at(blend)).collect();
+        for &((x, y), tile) in &self.fronts {
+            let (left, top) = (x + CORNER.0, y + CORNER.1);
+            let by = |at: &(f32, f32)| (at.0 - left).abs() < 1.5 && (at.1 - top).abs() < 1.0;
+            if stand.iter().any(by) {
+                let sprite = Sprite {
+                    tile: cells.cell(&self.book, &Of::Front(tile)),
+                    from: (left, top),
+                    to: (left, top),
+                    scale: 2.0,
+                    offset: CORNER,
+                    hop: (0.0, 0.0),
+                };
+                sprites.push(((true, top + 0.02), sprite));
+            }
+        }
+        sprites.sort_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
+        sprites.into_iter().map(|(_, sprite)| sprite).collect()
+    }
+
+    /// The cell with the portrait of the one in `slot`, drawn as `figure`.
+    #[must_use]
+    pub fn portrait(&self, world: &World, figure: &str, slot: u32) -> u16 {
+        let mut stance = self.stance(world, figure, slot, false);
+        stance.clip = "stand".into();
+        stance.holds.clear();
+        stance.full = 0;
+        let of = Of::Portrait(Rc::new(stance));
+        self.cells.borrow_mut().cell(&self.book, &of)
+    }
+
+    /// The pictures made since this was last asked, each with its cell.
+    #[must_use]
+    pub fn fresh(&self) -> Vec<(u16, Vec<u8>)> {
+        self.cells.borrow_mut().fresh()
+    }
+
+    /// All the pictures used since the last frame began, each with its cell.
+    #[must_use]
+    pub fn used(&self) -> Vec<(u16, Vec<u8>)> {
+        self.cells.borrow().used(&self.book)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::cells::FIGURE;
+    use super::super::parse_figures;
+    use super::super::tests::{FILE, book, tileset};
+    use super::*;
+    use crate::appearance::{Appearance, parse_appearance};
+    use crate::scene::Scene;
+    use antwika_domain::schema::{ComponentSchema, FieldKind, FieldSchema};
+
+    const RULES: &str = r#"(
+        position: "Position", tileset: "", dynamic: true, background: (0, 0, 0),
+        bounds: Some((0, 0, 20, 20)),
+        tiles: [
+            (component: "Mind", field: "task", values: ["nand-off"], figures: ["man", "guest"],
+             over: [(tile: "nand-off", rule: "Bed", draws: "nand-on")]),
+            (component: "Stack", field: "kind", values: ["wire-on", "wire-off", "nand-on", "segment-on"]),
+            (component: "Bed", field: "", on: "wire-off"),
+            (component: "Hand", field: "", on: "segment-on", behind: true),
+        ],
+    )"#;
+
+    fn schema(name: &str, fields: &[&str]) -> ComponentSchema {
+        let kind = |name: &str| match name {
+            "aid" | "to" | "one" | "other" => FieldKind::Entity,
+            _ => FieldKind::I32,
+        };
+        let field = |name: &&str| FieldSchema {
+            name: (*name).into(),
+            kind: kind(name),
+            merge: None,
+            conserved: false,
+        };
+        ComponentSchema {
+            name: name.into(),
+            version: 1,
+            fields: fields.iter().map(field).collect(),
+        }
+    }
+
+    fn world() -> World {
+        let schemas = vec![
+            schema("Position", &["x", "y", "z"]),
+            schema("Mind", &["task", "working", "wx", "wy", "aid"]),
+            schema("Name", &["index"]),
+            schema("Rest", &["asleep"]),
+            schema("Dead", &[]),
+            schema("Attached", &["to", "how"]),
+            schema("Hand", &[]),
+            schema("Stack", &["kind"]),
+            schema("Container", &["capacity"]),
+            schema("Bed", &[]),
+            schema("Brawl", &["one", "other", "ended"]),
+            schema("Wound", &["kind"]),
+        ];
+        World::new(schemas, 0).unwrap()
+    }
+
+    fn id(world: &World, name: &str) -> u32 {
+        world.component_id(name).unwrap()
+    }
+
+    /// One at a place, at a task or not.
+    fn man(world: &mut World, (x, y): (u32, u32), task: u32) -> Entity {
+        let words = vec![task, 0, 0, 0, u32::MAX, 0];
+        let parts = [
+            ("Position", vec![x, y, 0]),
+            ("Mind", words),
+            ("Rest", vec![0]),
+            ("Name", vec![0]),
+        ];
+        let parts = parts.map(|(name, words)| (id(world, name), words));
+        world.spawn(parts.into()).unwrap()
+    }
+
+    /// A thing of a kind that hangs so from another.
+    fn thing(world: &mut World, kind: u32, to: Entity, how: u32) -> Entity {
+        let [slot, generation] = to.to_words();
+        let parts = [
+            ("Position", vec![5, 5, 0]),
+            ("Stack", vec![kind]),
+            ("Container", vec![2]),
+            ("Attached", vec![slot, generation, how]),
+        ];
+        let parts = parts.map(|(name, words)| (id(world, name), words));
+        world.spawn(parts.into()).unwrap()
+    }
+
+    fn part(world: &mut World, name: Option<&str>, to: Entity) -> Entity {
+        let [slot, generation] = to.to_words();
+        let mut parts = vec![(id(world, "Attached"), vec![slot, generation, 1])];
+        parts.extend(name.map(|name| (id(world, name), Vec::new())));
+        world.spawn(parts).unwrap()
+    }
+
+    fn put(world: &mut World, name: &str, of: Entity, at: usize, value: u32) {
+        let id = id(world, name) as usize;
+        let set = &mut world.sets_mut()[id];
+        let words = set.words() as usize;
+        let row = set.view().dense_index(of.slot).unwrap() as usize;
+        set.values_mut()[row * words + at] = value;
+    }
+
+    fn appearance() -> Appearance {
+        parse_appearance(RULES).unwrap()
+    }
+
+    fn scene(world: &World) -> Scene {
+        let scene = Scene::new(world, &appearance(), &tileset()).unwrap();
+        let book = Rc::new(book());
+        scene
+            .figured(world, &appearance(), &tileset(), book)
+            .unwrap()
+    }
+
+    fn cast(world: &World) -> Cast {
+        let kinds = |_: &str| {
+            let names = ["wire-on", "wire-off", "nand-on", "segment-on"];
+            names.iter().map(|name| ((*name).to_string(), 7)).collect()
+        };
+        let position = (id(world, "Position"), 0, 1);
+        Cast::new(world, Rc::new(book()), position, kinds).unwrap()
+    }
+
+    fn stage(of: Entity, from: (f32, f32), to: (f32, f32)) -> Stage {
+        Stage {
+            entity: of,
+            figure: "man".into(),
+            from,
+            to,
+            hop: (0.0, 0.0),
+        }
+    }
+
+    /// The next tick, `of` having gone so.
+    fn tick(cast: &mut Cast, world: &mut World, of: Entity, from: (f32, f32), to: (f32, f32)) {
+        world.set_tick(world.tick() + 1);
+        cast.read(world, |_| true);
+        cast.enter(world, vec![stage(of, from, to)], Vec::new());
+    }
+
+    #[test]
+    fn what_hangs_on_its_hands_and_back_is_read_as_it_is_drawn() {
+        let mut world = world();
+        let of = man(&mut world, (3, 3), 1);
+        let arm = part(&mut world, None, of);
+        let right = part(&mut world, Some("Hand"), arm);
+        let left = part(&mut world, Some("Hand"), of);
+        let stick = thing(&mut world, 0, right, 2);
+        let odd = thing(&mut world, 3, left, 2);
+        let pack = thing(&mut world, 2, of, 4);
+        let inside = thing(&mut world, 0, pack, 3);
+        // One worn that is not drawn, and one of a kind of no picture.
+        thing(&mut world, 3, of, 4);
+        thing(&mut world, 9, of, 4);
+        let mut cast = cast(&world);
+        cast.read(&world, |slot| slot == of.slot);
+        assert!([stick, odd, pack].iter().all(|it| cast.hides(it.slot)));
+        assert!(!cast.hides(inside.slot));
+        let stance = cast.stance(&world, "man", of.slot, false);
+        let red = vec![("metal".to_string(), "red".to_string())];
+        assert_eq!(stance.holds["right"], Thing::Shape("stick".into(), red));
+        assert_eq!(stance.holds["left"], Thing::Tile(7));
+        assert_eq!((stance.looks["pack"].as_str(), stance.full), ("on", 1));
+        assert_eq!(stance.looks["hat"], "red");
+        // A guest shows none of it.
+        assert!(
+            cast.stance(&world, "guest", of.slot, false)
+                .holds
+                .is_empty()
+        );
+        assert_eq!(cast.stance(&world, "none", of.slot, false).clip, "stand");
+        // Carried in both arms, it stands otherwise, and walks as it does.
+        put(&mut world, "Stack", stick, 0, 1);
+        cast.read(&world, |_| true);
+        let borne = |walks| cast.stance(&world, "man", of.slot, walks);
+        assert!(borne(false).holds.contains_key("load"));
+        assert_eq!(
+            (borne(false).clip, borne(true).clip),
+            ("stand-load".into(), "walk".into())
+        );
+        // Not drawn itself, what it has is drawn as it lies.
+        cast.read(&world, |_| false);
+        assert!(!cast.hides(stick.slot));
+    }
+
+    #[test]
+    fn it_does_what_it_is_at_where_it_is_to_and_looks_at_it() {
+        let mut world = world();
+        let of = man(&mut world, (3, 3), 0);
+        let other = man(&mut world, (3, 1), 1);
+        let mut cast = cast(&world);
+        let (here, east) = ((3.0, 3.0), (3.5, 3.0));
+        let seen = |cast: &Cast| {
+            let actor = &cast.actors[&of];
+            (actor.stance.clip.clone(), actor.way)
+        };
+        // Not there yet, it stands, to the viewer.
+        tick(&mut cast, &mut world, of, here, here);
+        assert_eq!(seen(&cast), ("stand".into(), 0));
+        // It walks east, turning a step a tick, and is in its stride a while.
+        tick(&mut cast, &mut world, of, here, east);
+        assert_eq!(seen(&cast), ("walk".into(), 1));
+        tick(&mut cast, &mut world, of, here, east);
+        assert_eq!(seen(&cast), ("walk".into(), 2));
+        assert!((cast.actors[&of].walked.0 - 16.0).abs() < 1e-3);
+        tick(&mut cast, &mut world, of, east, east);
+        assert_eq!(seen(&cast), ("walk".into(), 2));
+        // There, it digs at once, turned to the tile it works, to its south.
+        put(&mut world, "Mind", of, 1, 1);
+        put(&mut world, "Mind", of, 2, 3);
+        put(&mut world, "Mind", of, 3, 4);
+        tick(&mut cast, &mut world, of, east, east);
+        assert_eq!(seen(&cast), ("dig".into(), 1));
+        // Seen again in the same tick, it is as it was.
+        cast.enter(&world, vec![stage(of, east, east)], Vec::new());
+        assert_eq!(seen(&cast), ("dig".into(), 1));
+        // Whom it minds before that: the other, to its north.
+        put(&mut world, "Mind", of, 4, other.to_words()[0]);
+        put(&mut world, "Mind", of, 5, other.to_words()[1]);
+        for _ in 0..4 {
+            tick(&mut cast, &mut world, of, east, east);
+        }
+        assert_eq!(seen(&cast).1, 4);
+        // Working its own tile, it looks as it did, and then to the viewer.
+        put(&mut world, "Mind", of, 4, u32::MAX);
+        put(&mut world, "Mind", of, 3, 3);
+        tick(&mut cast, &mut world, of, east, east);
+        assert_eq!(seen(&cast).1, 4);
+        for _ in 0..20 {
+            tick(&mut cast, &mut world, of, east, east);
+        }
+        assert_eq!(seen(&cast), ("dig".into(), 0));
+        // Standing idle, the same.
+        put(&mut world, "Mind", of, 1, 0);
+        tick(&mut cast, &mut world, of, here, east);
+        for _ in 0..5 {
+            tick(&mut cast, &mut world, of, east, east);
+        }
+        assert_eq!(seen(&cast), ("stand".into(), 1));
+        // Asleep it lies across, its eyes shut.
+        put(&mut world, "Rest", of, 0, 1);
+        tick(&mut cast, &mut world, of, east, east);
+        assert_eq!(seen(&cast), ("sleep".into(), 2));
+        assert_eq!(cast.actors[&of].stance.looks["eyes"], "shut");
+        // Facing the other way, its head is to the other side.
+        cast.actors.clear();
+        tick(&mut cast, &mut world, of, east, east);
+        assert_eq!(seen(&cast).1, 6);
+        let parts = [
+            ("Dead", Vec::new()),
+            ("Mind", vec![0, 1, 0, 0, u32::MAX, 0]),
+        ];
+        let parts = parts.map(|(name, words)| (id(&world, name), words));
+        let dead = world.spawn(parts.into()).unwrap();
+        assert_eq!(cast.stance(&world, "man", dead.slot, true).clip, "dead");
+    }
+
+    #[test]
+    fn those_nearer_stand_before_those_behind_and_over_those_that_lie() {
+        let mut world = world();
+        let near = man(&mut world, (3, 5), 1);
+        let far = man(&mut world, (3, 4), 1);
+        let asleep = man(&mut world, (3, 6), 1);
+        put(&mut world, "Rest", asleep, 0, 1);
+        let mut scene = scene(&world);
+        scene.update(&world);
+        scene.pose(1.0);
+        let rows = |scene: &Scene| -> Vec<f32> {
+            let sprites = scene.sprites().iter().flatten();
+            sprites.map(|it| it.to.1 - CORNER.1).collect()
+        };
+        assert_eq!(rows(&scene), [6.0, 4.0, 5.0]);
+        // Two alike share a picture; asked again, there are no more.
+        assert_eq!((scene.fresh().len(), scene.pictured().len()), (2, 2));
+        scene.pose(0.5);
+        assert_eq!((rows(&scene).len(), scene.fresh().len()), (3, 0));
+        let sprite = scene.sprites().iter().flatten().next().unwrap();
+        assert!(sprite.tile & FIGURE != 0 && sprite.bob(0.3) == 0.0);
+        // Passing each other, who is before whom changes.
+        put(&mut world, "Position", far, 1, 6);
+        put(&mut world, "Position", near, 1, 4);
+        world.set_tick(1);
+        scene.update(&world);
+        scene.pose(0.0);
+        assert_eq!(
+            scene
+                .sprites()
+                .iter()
+                .flatten()
+                .map(|it| it.from.1 - CORNER.1)
+                .collect::<Vec<_>>(),
+            [6.0, 4.0, 5.0]
+        );
+        scene.pose(1.0);
+        assert_eq!(rows(&scene), [6.0, 4.0, 6.0]);
+    }
+
+    #[test]
+    fn two_that_fight_roll_about_each_other_and_a_wound_shows() {
+        // D-562.
+        let mut world = world();
+        let one = man(&mut world, (3, 5), 0);
+        let other = man(&mut world, (4, 5), 0);
+        let hand = part(&mut world, Some("Hand"), one);
+        let stick = thing(&mut world, 0, hand, 2);
+        let [a, b] = [one, other].map(Entity::to_words);
+        let brawl = vec![(id(&world, "Brawl"), vec![a[0], a[1], b[0], b[1], 0])];
+        let brawl = world.spawn(brawl).unwrap();
+        let mut cast = cast(&world);
+        let stages = || {
+            let at = |of, x| stage(of, (x, 5.0), (x, 5.0));
+            vec![at(one, 3.0), at(other, 4.0)]
+        };
+        cast.read(&world, |_| true);
+        cast.enter(&world, stages(), Vec::new());
+        assert_eq!(cast.actors[&one].stance.clip, "scuffle");
+        assert!(cast.actors[&one].stance.holds.is_empty() && cast.hides(stick.slot));
+        // Each to the other, and about the middle between them.
+        assert_eq!((cast.actors[&one].way, cast.actors[&other].way), (2, 6));
+        let at = |cast: &mut Cast| -> Vec<(f32, f32)> {
+            let sprites = cast.sprites(0.5).into_iter();
+            sprites
+                .map(|it| (it.to.0 - CORNER.0, it.to.1 - CORNER.1))
+                .collect()
+        };
+        let first = at(&mut cast);
+        assert!(
+            first.iter().all(|at| (at.0 - 3.5).abs() < 0.35),
+            "{first:?}"
+        );
+        assert!((first[0].0 + first[1].0 - 7.0).abs() < 1e-3);
+        // One who has no way to roll about stands.
+        assert_eq!(cast.stance(&world, "stone", one.slot, false).clip, "stand");
+        assert_eq!(cast.stance(&world, "none", one.slot, false).clip, "stand");
+        // A graze shows nothing.
+        let [slot, generation] = other.to_words();
+        let graze = [("Attached", vec![slot, generation, 1]), ("Wound", vec![1])];
+        let graze = graze.map(|(name, words)| (id(&world, name), words));
+        world.spawn(graze.into()).unwrap();
+        // Over, they stand, and the hand that is cut shows it.
+        put(&mut world, "Brawl", brawl, 4, 9);
+        let [slot, generation] = one.to_words();
+        let cut = [("Attached", vec![slot, generation, 1]), ("Wound", vec![3])];
+        let cut = cut.map(|(name, words)| (id(&world, name), words));
+        world.spawn(cut.into()).unwrap();
+        world.set_tick(1);
+        cast.read(&world, |_| true);
+        cast.enter(&world, stages(), Vec::new());
+        assert_eq!(cast.actors[&one].stance.clip, "stand");
+        assert_eq!(cast.actors[&one].stance.looks["gore"], "on");
+        assert!(!cast.actors[&other].stance.looks.contains_key("gore"));
+        let last = at(&mut cast);
+        assert!(last.contains(&(3.0, 5.0)) && last.contains(&(4.0, 5.0)));
+    }
+
+    #[test]
+    fn furniture_is_before_one_on_its_tile_and_behind_one_that_stepped_out() {
+        let mut world = world();
+        let of = man(&mut world, (3, 5), 1);
+        for x in [3, 9] {
+            let bench = [("Position", vec![x, 5, 0]), ("Hand", Vec::new())];
+            let bench = bench.map(|(name, words)| (id(&world, name), words));
+            world.spawn(bench.into()).unwrap();
+        }
+        let mut scene = scene(&world);
+        let order = |scene: &mut Scene, world: &World| -> Vec<f32> {
+            scene.update(world);
+            scene.pose(1.0);
+            let sprites = scene.sprites().iter().flatten();
+            sprites.map(|it| it.to.1 - CORNER.1).collect()
+        };
+        // The bench by it is drawn over it, and the one far off not anew.
+        assert_eq!(order(&mut scene, &world), [5.0, 5.0]);
+        let face = scene.face(&world, of.slot).unwrap();
+        let tiles: Vec<u16> = scene.sprites().iter().flatten().map(|it| it.tile).collect();
+        assert_eq!((tiles[0], tiles[1], face), (FIGURE, FIGURE | 1, FIGURE | 2));
+        // A tile off to the south, it is before it, and the bench not drawn.
+        put(&mut world, "Position", of, 1, 6);
+        world.set_tick(1);
+        assert_eq!(order(&mut scene, &world), [6.0]);
+        scene.pose(0.5);
+        let rows: Vec<f32> = scene
+            .sprites()
+            .iter()
+            .flatten()
+            .map(|it| it.to.1 - CORNER.1)
+            .collect();
+        assert_eq!(rows, [5.0, 6.0]);
+    }
+
+    #[test]
+    fn one_in_a_bed_is_drawn_as_the_bed_has_it_and_a_thing_in_hand_with_who_has_it() {
+        let mut world = world();
+        let of = man(&mut world, (3, 5), 1);
+        let hand = part(&mut world, Some("Hand"), of);
+        let stick = thing(&mut world, 0, hand, 2);
+        let mut scene = scene(&world);
+        let tiles = tileset();
+        let there = |scene: &Scene, name: &str| {
+            let key = crate::key(tiles.index(name).unwrap());
+            scene.layers().iter().flatten().any(|it| *it == key)
+        };
+        scene.update(&world);
+        // Not lying on the floor, though its place is still known.
+        assert!(!there(&scene, "wire-on"));
+        assert_eq!(scene.drawn_at(stick, 1.0), Some((5.0, 5.0)));
+        assert!(scene.face(&world, of.slot).unwrap() & FIGURE != 0);
+        let bed = [("Position", vec![3, 5, 0]), ("Bed", Vec::new())];
+        let bed = bed.map(|(name, words)| (id(&world, name), words));
+        world.spawn(bed.into()).unwrap();
+        world.set_tick(1);
+        scene.update(&world);
+        scene.pose(1.0);
+        assert!(there(&scene, "nand-on"));
+        assert_eq!(scene.sprites().iter().flatten().count(), 0);
+    }
+
+    #[test]
+    fn many_new_pictures_wait_a_frame() {
+        let mut world = world();
+        let all: Vec<Entity> = (0..8).map(|at| man(&mut world, (at, 5), 1)).collect();
+        let mut cast = cast(&world);
+        // Each off its own way.
+        let enter = |cast: &mut Cast, world: &mut World| {
+            world.set_tick(world.tick() + 1);
+            cast.read(world, |_| true);
+            let own = |(way, of): (u8, &Entity)| {
+                let (east, south) = super::super::shade::faces(way);
+                stage(*of, (5.0, 5.0), (5.0 + east / 32.0, 5.0 + south / 32.0))
+            };
+            cast.enter(world, (0..).zip(&all).map(own).collect(), Vec::new());
+        };
+        let drawn = |cast: &mut Cast| (cast.sprites(1.0).len(), cast.fresh().len());
+        // All that were not seen before at once.
+        enter(&mut cast, &mut world);
+        assert_eq!(drawn(&mut cast), (8, 8));
+        // In another coat, each is new: some as they were, a frame longer.
+        for of in &all {
+            put(&mut world, "Name", *of, 0, 1);
+        }
+        enter(&mut cast, &mut world);
+        assert_eq!(
+            [(); 3].map(|()| drawn(&mut cast)),
+            [(8, NEW), (8, 8 - NEW), (8, 0)]
+        );
+    }
+
+    #[test]
+    fn a_scene_without_figures_poses_none_and_one_with_a_wrong_name_is_refused() {
+        let mut world = world();
+        let of = man(&mut world, (3, 5), 1);
+        let mut plain = Scene::new(&world, &appearance(), &tileset()).unwrap();
+        plain.update(&world);
+        plain.pose(1.0);
+        assert!(plain.fresh().is_empty() && plain.pictured().is_empty());
+        assert!(plain.face(&world, of.slot).unwrap() & FIGURE == 0);
+        let figured = |rules: &str, file: &str| {
+            let appearance = parse_appearance(rules).unwrap();
+            let blank = crate::Image {
+                width: 0,
+                height: 0,
+                rgba: Vec::new(),
+            };
+            let file = parse_figures(file).unwrap();
+            let book = Book::new(file, &tileset(), &blank, |tone| tone).unwrap();
+            let scene = Scene::new(&world, &appearance, &tileset()).unwrap();
+            let scene = scene.figured(&world, &appearance, &tileset(), Rc::new(book));
+            scene.map(|_| ()).unwrap_err()
+        };
+        let none = SceneError::UnknownTile("woman".into());
+        assert_eq!(figured(&RULES.replace("guest", "woman"), FILE), none);
+        let lacks = |from: &str, to: &str| figured(RULES, &FILE.replacen(from, to, 1));
+        let component = |name: &str| SceneError::UnknownComponent(name.into());
+        assert_eq!(lacks("\"Hand\"", "\"Paw\""), component("Paw"));
+        assert_eq!(lacks("\"Dead\"", "\"Gone\""), component("Gone"));
+        assert_eq!(lacks("\"Rest\"", "\"Bunk\""), component("Bunk"));
+    }
+}

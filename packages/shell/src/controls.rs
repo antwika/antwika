@@ -221,7 +221,8 @@ impl Controls {
                     view.off_air();
                     return true;
                 }
-                Input::Key(KeyName::Char(c)) if matches!(c.as_str(), "." | "[" | "]") => {}
+                Input::Key(KeyName::Char(c))
+                    if matches!(c.as_str(), "." | "[" | "]" | "3" | "6") => {}
                 Input::Key(KeyName::Char(c)) => {
                     if view.broadcast_key(self.session.world(), c) {
                         return true;
@@ -288,6 +289,9 @@ impl Controls {
                     "." => self.act(Action::Step),
                     "[" => self.act(Action::Slower),
                     "]" => self.act(Action::Faster),
+                    // Half an hour on, or an hour (D-566).
+                    "3" => self.act(Action::Skip(30)),
+                    "6" => self.act(Action::Skip(60)),
                     "+" | "=" => view.camera.zoom_at(1.25, center, size),
                     "-" => view.camera.zoom_at(0.8, center, size),
                     // A level deeper, or a level up (D-84).

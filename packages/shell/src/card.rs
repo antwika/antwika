@@ -3,6 +3,7 @@
 //! person's own. Each draws itself as it is looked at, a part after another.
 
 mod goods;
+mod lens;
 
 pub use goods::{Bag, Shelf, Step};
 
@@ -118,6 +119,53 @@ pub enum Card {
         runs: Vec<(u32, String, Vec<u32>)>,
         holder: Option<u32>,
     },
+    /// One thing, or one of them, out of many, in large, and what there is to
+    /// say of it (D-563).
+    Focus {
+        title: String,
+        look: Look,
+        name: String,
+        facts: Vec<(String, String)>,
+    },
+    /// What one owns, each what it is worth; how much that is, in words and
+    /// among all the others, and in all.
+    Estate {
+        who: u32,
+        title: String,
+        standing: String,
+        rank: (usize, usize),
+        total: i64,
+        rows: Vec<(Option<Look>, String, i64)>,
+    },
+    /// A fight that is over: the two, how often each struck and how hard, and
+    /// the wounds each has.
+    Fight {
+        title: String,
+        pair: [(u32, String); 2],
+        struck: [i64; 2],
+        harm: [i64; 2],
+        wounds: [Vec<String>; 2],
+    },
+    /// What one has weighed doing, the first what it does, and how much it
+    /// wanted each.
+    Choice {
+        who: u32,
+        title: String,
+        wants: Vec<(String, i64)>,
+    },
+    /// Figures, each with what it counts.
+    Figures {
+        title: String,
+        rows: Vec<(String, i64)>,
+    },
+    /// A word for the game itself: in large, and under that, over some of
+    /// those in it.
+    Advert {
+        title: String,
+        big: String,
+        small: String,
+        looks: Vec<Look>,
+    },
     /// One step of all there is to learn to make (D-557): what it takes, it
     /// itself, what comes of it, and how many of all things have been made.
     Path {
@@ -136,6 +184,89 @@ pub enum Look {
     One(u32),
     Kind(u32),
     Shop(u32),
+}
+
+impl Card {
+    /// The figures in it, each with what it is of: what can be told apart from
+    /// the same picture another time (D-565).
+    pub(crate) fn figures(&self) -> Vec<(String, i64)> {
+        match self {
+            Self::Graph { title, values, .. } => {
+                let last = values.last().map(|&value| (title.to_lowercase(), value));
+                last.into_iter().collect()
+            }
+            Self::Bars { bars, .. } => bars.iter().map(|it| (it.0.clone(), it.1)).collect(),
+            Self::Shelves { shelves, .. } => {
+                let shelves = shelves.iter();
+                shelves.map(|it| (it.name.clone(), it.count)).collect()
+            }
+            Self::Whole { parts, .. } => parts.clone(),
+            Self::Body { needs, .. } => {
+                let needs = needs.iter();
+                needs.map(|it| (it.0.clone(), i64::from(it.1))).collect()
+            }
+            Self::Estate { total, .. } => vec![("all of it".into(), *total)],
+            Self::Choice { wants, .. } => wants.clone(),
+            Self::Figures { rows, .. } => rows.clone(),
+            Self::Profile { fares, .. } => vec![("mood".into(), *fares)],
+            Self::Path { done, .. } => {
+                let made = i64::try_from(done.0).unwrap_or(0);
+                vec![("things ever made".into(), made)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// What it is the same picture as, another time.
+    pub(crate) fn same(&self) -> String {
+        let who = match self {
+            Self::Body { who, .. }
+            | Self::Estate { who, .. }
+            | Self::Choice { who, .. }
+            | Self::Profile { who, .. } => *who,
+            _ => 0,
+        };
+        format!("{:?}{who}{}", std::mem::discriminant(self), title(self))
+    }
+}
+
+/// What has changed in a picture since it was last shown (D-565): how long ago
+/// that was, and each figure that is another now, and by how much.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Since {
+    pub ago: String,
+    pub by: Vec<(String, i64)>,
+}
+
+/// Along the foot of a picture's `area`: what changed since it was last shown.
+/// The area left over it.
+pub fn since(overlay: &mut Overlay, since: &Since, area: Rect, k: f32, age: f32) -> Rect {
+    if since.by.is_empty() {
+        return area;
+    }
+    let high = 13.0 * k;
+    let left = Rect {
+        h: area.h - high - 2.0 * k,
+        ..area
+    };
+    let come = eased_in(age, 1.4, 0.4);
+    let y = area.y + area.h - high;
+    overlay.fill((area.x, y), (area.w * come, high), [12, 12, 22, 240]);
+    if come < 1.0 {
+        return left;
+    }
+    let mut x = area.x + 5.0 * k;
+    let row = y + 3.0 * k;
+    x += overlay.text((x, row), k, FAINT, &format!("since {}:", since.ago)) + 6.0 * k;
+    for (nth, (name, by)) in since.by.iter().enumerate() {
+        let told = format!("{name} {by:+}");
+        if age < 1.8 + nth as f32 * 0.25 || x + wide(&told, k) > area.x + area.w - 4.0 * k {
+            break;
+        }
+        let ink = if *by < 0 { BAD } else { GOOD };
+        x += overlay.text((x, row), k, ink, &told) + 8.0 * k;
+    }
+    left
 }
 
 /// The tile something is drawn as.
@@ -263,6 +394,12 @@ fn title(card: &Card) -> &str {
         | Card::Thread { title, .. }
         | Card::Laws { title, .. }
         | Card::Vote { title, .. }
+        | Card::Focus { title, .. }
+        | Card::Estate { title, .. }
+        | Card::Fight { title, .. }
+        | Card::Choice { title, .. }
+        | Card::Figures { title, .. }
+        | Card::Advert { title, .. }
         | Card::Path { title, .. } => title,
         Card::Profile { name, .. } => name,
     }
@@ -349,6 +486,45 @@ pub fn draw(
         Card::Vote { runs, holder, .. } => {
             goods::vote(overlay, (runs, *holder), inside, k, age, faces);
         }
+        Card::Focus {
+            look, name, facts, ..
+        } => lens::focus(overlay, (*look, name, facts), inside, k, age, faces),
+        Card::Estate {
+            who,
+            standing,
+            rank,
+            total,
+            rows,
+            ..
+        } => lens::estate(
+            overlay,
+            (*who, standing, *rank, *total, rows),
+            inside,
+            k,
+            age,
+            faces,
+        ),
+        Card::Fight {
+            pair,
+            struck,
+            harm,
+            wounds,
+            ..
+        } => lens::fight(
+            overlay,
+            (pair, *struck, *harm, wounds),
+            inside,
+            k,
+            age,
+            faces,
+        ),
+        Card::Choice { who, wants, .. } => {
+            lens::choice(overlay, (*who, wants), inside, k, age, faces);
+        }
+        Card::Figures { rows, .. } => lens::figures(overlay, rows, inside, k, age, tint),
+        Card::Advert {
+            big, small, looks, ..
+        } => lens::advert(overlay, (big, small, looks), inside, k, age, tint, faces),
         Card::Path {
             takes,
             middle,
@@ -707,7 +883,64 @@ mod tests {
             name: "a thing".into(),
             known,
         };
+        let told = |text: &str| text.to_string();
         vec![
+            Card::Focus {
+                title: "closer".into(),
+                look: Look::Kind(3),
+                name: "a thing of a long name".into(),
+                facts: (0..14)
+                    .map(|at| {
+                        (
+                            format!("fact {at}"),
+                            told("told of in rather many words, all in all"),
+                        )
+                    })
+                    .collect(),
+            },
+            Card::Estate {
+                who: 1,
+                title: "owns".into(),
+                standing: "one of the rich".into(),
+                rank: (1, 6),
+                total: 90,
+                rows: vec![
+                    (None, "2 rooms".into(), 60),
+                    (
+                        Some(Look::Kind(3)),
+                        "a crown of a name too long to be told of here in full at all".into(),
+                        30,
+                    ),
+                ],
+            },
+            Card::Fight {
+                title: "fight".into(),
+                pair: [who(1), who(2)],
+                struck: [5, 3],
+                harm: [40, 0],
+                wounds: [vec![], vec![told("cut: hand"), told("bruise: nose")]],
+            },
+            Card::Choice {
+                who: 1,
+                title: "why".into(),
+                wants: vec![("drink".into(), 500), ("work".into(), -20)],
+            },
+            Card::Figures {
+                title: "figures".into(),
+                rows: (0..5)
+                    .map(|at| (format!("figure {at}"), at * 900))
+                    .collect(),
+            },
+            Card::Figures {
+                title: "few".into(),
+                rows: vec![("one".into(), 1)],
+            },
+            Card::Advert {
+                title: "advert".into(),
+                big: "DIG YOUR OWN STORY".into(),
+                small: "Now.".into(),
+                looks: vec![Look::One(1), Look::One(9), Look::Kind(2)],
+            },
             Card::Graph {
                 title: "a long title that does not fit in the head of so small a card".into(),
                 values: vec![5, 9, -4, 7, 30],
@@ -892,5 +1125,52 @@ mod tests {
             .fold(0.0, f32::max);
         assert!(most > 1.05, "{most}");
         assert!((popped(5.0, 1.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn what_changed_since_it_was_last_shown_is_along_the_foot() {
+        // D-565.
+        let area = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 400.0,
+            h: 200.0,
+        };
+        let mut overlay = Overlay::default();
+        let none = Since::default();
+        assert_eq!(since(&mut overlay, &none, area, 1.0, 5.0), area);
+        assert!(overlay.quads().is_empty());
+        let many = Since {
+            ago: "a minute ago".into(),
+            by: vec![
+                ("wood".into(), 5),
+                ("stone".into(), -3),
+                ("x".repeat(90), 1),
+            ],
+        };
+        let count = |age: f32| {
+            let mut overlay = Overlay::default();
+            let left = since(&mut overlay, &many, area, 1.0, age);
+            assert!(left.h < area.h);
+            overlay.quads().len()
+        };
+        // It comes, then a change after another, and none it has no room for.
+        assert!(count(1.5) < count(1.85) && count(1.85) < count(2.2));
+        assert_eq!(count(2.2), count(9.0));
+        // What is told apart is of the same picture, whatever is in it.
+        let figures = |card: &Card| (card.same(), card.figures());
+        let cards = cards();
+        let told = cards.iter().filter(|card| !figures(card).1.is_empty());
+        assert!(told.count() >= 9);
+        let estate = |total: i64| Card::Estate {
+            who: 1,
+            title: "owns".into(),
+            standing: String::new(),
+            rank: (0, 1),
+            total,
+            rows: Vec::new(),
+        };
+        let (one, other) = (figures(&estate(4)), figures(&estate(9)));
+        assert!(one.0 == other.0 && one.1 != other.1);
     }
 }

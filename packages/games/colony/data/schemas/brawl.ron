@@ -1,0 +1,11 @@
+// Two dwarves at each other's throats (D-562): the `one` who began it and the
+// `other`; the note's number it began over, `over`; the tick it `began` and,
+// once it is over, `ended`, none while it goes on; the blows each has landed,
+// `struck` and `struck2`, and the harm in them, `harm` and `harm2`. It is kept
+// a while after, so that it can be told of, and so that they rest from it.
+(name: "Brawl", version: 1, fields: [
+    (name: "one", kind: Entity), (name: "other", kind: Entity), (name: "over", kind: U32),
+    (name: "began", kind: U32), (name: "ended", kind: U32),
+    (name: "struck", kind: U32), (name: "struck2", kind: U32),
+    (name: "harm", kind: U32), (name: "harm2", kind: U32),
+])

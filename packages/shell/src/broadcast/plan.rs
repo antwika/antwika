@@ -5,7 +5,7 @@
 //! ahead of what is shown (D-550), as those who make live television do: it is
 //! there before a thing happens, and not on its way when it does.
 
-use super::{Director, Event, Eyes, Of, Shot, reading};
+use super::{Director, Event, Eyes, Making, Of, Shot, reading};
 use crate::insight::About;
 use antwika_domain::entity::Entity;
 use antwika_render_wgpu::appearance::Tone;
@@ -48,6 +48,18 @@ const INSIGHTS: usize = 2;
 const BETWEEN: usize = 2;
 /// How many it remembers to have stayed with, not to go back to so soon.
 const LED: usize = 6;
+/// After how many parts comes a word for the game, and after how many a walk
+/// round it all (D-563).
+const ADVERTS: usize = 5;
+const TOURS: usize = 6;
+/// How high the view is on a walk, in tiles, and how far along what one makes
+/// must have been to be done when it is gone, in thousandths.
+const WALKS: f32 = 15.0;
+/// How many seconds of play there are between two things made that it tells of.
+const CHEERS: u64 = 120;
+/// What a story asks for that has a fight counted once it is over.
+pub(super) const FIGHT: &str = "fight";
+const NEARLY: u16 = 600;
 /// How often the world to come is looked at, in seconds of play.
 const SAMPLED: u64 = 2;
 
@@ -145,7 +157,8 @@ impl Director {
         }
         self.looked = 0.0;
         let weighs = |event: &Event| eyes.story(event).map_or(0, |it| it.weight);
-        let mine = |event: &Event| self.part.as_ref().is_some_and(|part| part.of(event));
+        let part = self.part.clone();
+        let mine = |event: &Event| part.as_ref().is_some_and(|part| part.of(event));
         // Something grave, of another: a part of its own.
         let waiting = self.waiting.iter().map(|&(event, _)| event);
         let grave = waiting.filter(|event| !mine(event) && weighs(event) >= GRAVE);
@@ -154,6 +167,20 @@ impl Director {
         if let Some(event) = best.filter(|event| weighs(event) > shown) {
             self.begin(eyes, event.who, event.other);
             self.tell(eyes, event, !over);
+            return;
+        }
+        // On with the walk it is on, through the place just found or all of it.
+        let walking = !self.walk.is_empty() || self.found.is_some();
+        if walking && (!over || self.walks(eyes)) {
+            return;
+        }
+        // What a fight came to, as soon as it is over (D-563).
+        let fought = over && self.owes == FIGHT;
+        if fought && crate::deeper::fight(eyes, 0).is_some() && self.feature(eyes) {
+            return;
+        }
+        // What the one it is with has just made.
+        if self.made(eyes) {
             return;
         }
         // Something of the one it is with.
@@ -192,6 +219,13 @@ impl Director {
             // Between two, what will not wait; and every other time what is of
             // them all: away from the colony, or over it.
             let turn = self.parts.checked_rem(BETWEEN) == Some(0);
+            // And, now and then, a word for the game; or a walk round.
+            if self.parts.checked_rem(TOURS) == Some(TOURS / 2) && self.sets_out(eyes) {
+                return;
+            }
+            if self.parts.checked_rem(ADVERTS) == Some(ADVERTS - 1) && self.advertises(eyes) {
+                return;
+            }
             if (self.urgent(eyes) || turn) && self.feature(eyes) {
                 return;
             }
@@ -229,6 +263,133 @@ impl Director {
                 }
             }
         }
+    }
+
+    /// Says a word for the game, if there is any.
+    fn advertises(&mut self, eyes: &Eyes<'_>) -> bool {
+        // One after another, not the same twice.
+        let lot = self.parts / ADVERTS + self.seed as usize;
+        let advert = crate::deeper::advert(eyes, lot);
+        let place = advert.and_then(|it| Some((eyes.find(it.who)?.1, it)));
+        let told = place.is_some();
+        place
+            .into_iter()
+            .for_each(|(place, it)| self.present(eyes, it, Entity::NONE, place));
+        told
+    }
+
+    /// Sets out on a walk round the place, if there is enough of it.
+    fn sets_out(&mut self, eyes: &Eyes<'_>) -> bool {
+        let lot = self.lot() as usize;
+        // From sight to sight, or from district to district, in turn.
+        let sights = crate::deeper::tour(eyes, lot);
+        let districts = crate::deeper::districts(eyes, lot);
+        let walk = if self.parts / TOURS % 2 == 1 {
+            districts.or(sights)
+        } else {
+            sights.or(districts)
+        };
+        self.walk = walk.unwrap_or_default().into();
+        self.walks(eyes)
+    }
+
+    /// Goes on to the next stop of the walk; or sets out through the place that
+    /// was found, once what there was to tell of finding it is told.
+    fn walks(&mut self, eyes: &Eyes<'_>) -> bool {
+        if let Some(found) = self.found.take() {
+            let lot = self.lot() as usize;
+            let walk = crate::deeper::found(eyes, found, lot);
+            self.walk = walk.unwrap_or_default().into();
+            self.part = None;
+        }
+        let Some(stop) = self.walk.pop_front() else {
+            return false;
+        };
+        let left = self.walk.len();
+        let event = Event {
+            of: Of::Insight(About::Tour),
+            who: Entity::NONE,
+            other: Entity::NONE,
+            when: eyes.world.tick(),
+            amount: i32::try_from(left).unwrap_or(0),
+            at: stop.at,
+            level: stop.level,
+        };
+        self.shown(&event);
+        let lasts = reading(&stop.line).max(4.5) + 1.2;
+        self.air(Shot {
+            event,
+            title: stop.title.to_uppercase(),
+            link: match left {
+                0 => "The last stop".to_string(),
+                1 => "One more stop".to_string(),
+                left => format!("{left} more stops"),
+            },
+            lines: vec![stop.line],
+            tone: Tone::Warm,
+            names: Vec::new(),
+            card: None,
+            more: Vec::new(),
+            studio: false,
+            heat: stop.heat,
+            gift: None,
+            since: Vec::new(),
+            stamp: None,
+            breaking: false,
+            lands: 0.0,
+            tiles: WALKS,
+            weight: 48,
+            shake: 0.0,
+            age: 0.0,
+            lasts,
+        });
+        true
+    }
+
+    /// Whether the one it is with has just made something, which it then tells
+    /// of: what it was making is gone, nearly done, and there is more of it.
+    fn made(&mut self, eyes: &Eyes<'_>) -> bool {
+        let Some(who) = self.part.as_ref().map(|part| part.lead) else {
+            self.making = None;
+            return false;
+        };
+        let now = crate::sheet::making(eyes.world, eyes.inspect, who);
+        let now = now.and_then(|now| Some((now.makes.first()?.0, now.takes, now.done?)));
+        let stock = |kind: u32| eyes.stock().get(&kind).copied().unwrap_or(0);
+        let was = self.making.take().filter(|was| was.who == who);
+        let on = now.as_ref();
+        let ended = was.as_ref().filter(|was| {
+            let gone = on.is_none_or(|(kind, _, done)| *kind != was.kind || *done < was.done);
+            gone && was.done >= NEARLY && stock(was.kind) > was.had
+        });
+        let ended = ended.cloned();
+        // The same it was at, a little farther; or something else, or anew.
+        self.making = now.map(|(kind, takes, done)| {
+            let same = was.filter(|was| was.kind == kind && was.done <= done);
+            let had = same.map_or_else(|| stock(kind), |was| was.had);
+            Making {
+                who,
+                kind,
+                takes,
+                done,
+                had,
+            }
+        });
+        let Some(ended) = ended else { return false };
+        let now = eyes.world.tick();
+        let every = CHEERS * u64::from(eyes.cast.clock.max(1));
+        if self.cheered.is_some_and(|last| now < last + every) {
+            return false;
+        }
+        self.cheered = Some(now);
+        let lot = self.lot() as usize;
+        let told = crate::deeper::made(eyes, who, ended.kind, &ended.takes, lot);
+        let place = eyes.find(who).map(|it| it.1);
+        let told = told.zip(place);
+        let any = told.is_some();
+        told.into_iter()
+            .for_each(|(it, place)| self.present(eyes, it, who, place));
+        any
     }
 
     /// Whether much is at stake for the one it is with, now or right after.
@@ -480,6 +641,9 @@ impl Director {
             card,
             more: Vec::new(),
             studio: false,
+            heat: None,
+            gift: None,
+            since: Vec::new(),
             stamp: None,
             breaking: false,
             lands: 0.0,

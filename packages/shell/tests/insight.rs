@@ -1063,3 +1063,427 @@ fn a_new_workshop_is_told_of_as_soon_as_a_part_is_over() {
     let shots = aired(&hall, &mut director, 400);
     assert!(shots.iter().any(|it| it.1.contains("smelter")), "{shots:?}");
 }
+
+impl Hall {
+    fn of_one(&self, who: usize, lot: usize) -> Vec<Insight> {
+        let almanac = Almanac::default();
+        almanac.insights_of(&self.eyes(), &|_, _| None, lot, self.dwarves[who])
+    }
+
+    /// Something with `component` with `fields` so, on the tile `at`.
+    fn stands(&mut self, component: &str, fields: &[(&str, u32)], at: (u32, u32, u32)) -> u32 {
+        let (x, y, z) = at;
+        let mut parts = vec![
+            self.words(component, None, fields),
+            self.words("Tile", None, &[("x", x), ("y", y), ("z", z)]),
+            self.words("Position", None, &[("x", x), ("y", y), ("z", z)]),
+        ];
+        parts.sort_by_key(|part| part.0);
+        let before = self.slots(component);
+        self.world.apply(vec![Command::Spawn(parts)]);
+        let new = self.slots(component).into_iter();
+        let mut new = new.filter(|it| !before.contains(it));
+        new.next().unwrap()
+    }
+}
+
+#[test]
+fn what_one_owns_is_counted_and_whether_that_is_much() {
+    // D-563: cut gems of its own, and a room.
+    let mut hall = Hall::new();
+    let owner = [("by", hall.slot(2))];
+    let gems = hall.thing("cut quartz", 5, Entity::NONE, 0);
+    hall.put(gems, "Owner", &owner);
+    let found = hall.of_one(2, 0);
+    let estate = of(&found, About::Estate);
+    let told = all(estate);
+    assert!(
+        told.contains("Not one room") || told.contains("No door"),
+        "{told}"
+    );
+    let door = hall.stands("Door", &[], (9, 9, 0));
+    let door = hall.world.entities().entity_at(door).unwrap();
+    hall.put(door, "Owner", &owner);
+    hall.add("Room", &[("door", door.slot), ("worth", 40)]);
+    let found = hall.of_one(2, 1);
+    let estate = of(&found, About::Estate);
+    let Card::Estate {
+        rank, total, rows, ..
+    } = &estate.card
+    else {
+        panic!("{:?}", estate.card);
+    };
+    assert_eq!(*rank, (0, 6));
+    assert_eq!((rows[0].1.as_str(), rows[0].2), ("one room", 40));
+    assert!(rows[1].1.contains("cut quartz") && *total > 40);
+    let told = all(estate);
+    assert!(told.contains("cut quartz"), "{told}");
+    assert!(matches!(estate.more[0].1, Card::Focus { .. }));
+    // Beside that, the rest are poor.
+    let last = (0..6).map(|who| hall.of_one(who, 0));
+    let standings = last.map(|found| match &of(&found, About::Estate).card {
+        Card::Estate { rank, standing, .. } => (rank.0, standing.clone()),
+        card => panic!("{card:?}"),
+    });
+    let mut standings: Vec<(usize, String)> = standings.collect();
+    standings.sort();
+    assert!(["One of the rich", "Well off"].contains(&standings[0].1.as_str()));
+    assert!(["One of the poor", "Hard up"].contains(&standings[5].1.as_str()));
+}
+
+#[test]
+fn a_channel_told_to_look_no_deeper_does_not_and_says_what_a_tool_is_for() {
+    let mut hall = Hall::new();
+    hall.at(4000);
+    // A room nobody owns is nobody's.
+    let door = hall.stands("Door", &[], (9, 9, 0));
+    hall.add("Room", &[("door", door), ("worth", 40)]);
+    assert!(hall.of_one(1, 0).iter().any(|it| it.about == About::Estate));
+    // The kind of the pick made a tool of the first workshop.
+    let kinds = hall.slots("Kind");
+    let kind = hall.world.entities().entity_at(kinds[1]).unwrap();
+    hall.put(kind, "Tool", &[("workshop", 1), ("speed", 200)]);
+    let hand = hall.hand(4);
+    hall.thing("purse", 1, hand, 2);
+    let mut told = String::new();
+    for lot in 0..8 {
+        let found = hall.of_one(4, lot);
+        told.push_str(&format!("{:?}", of(&found, About::Kit)));
+    }
+    assert!(told.contains("goes faster with it"), "{told}");
+    let mut plain = hall;
+    let inspect = plain.assets.appearance.inspect.as_mut().unwrap();
+    let cast = inspect.broadcast.as_mut().unwrap();
+    cast.deeper = None;
+    let deep = [
+        About::Estate,
+        About::Fight,
+        About::Choice,
+        About::Inside,
+        About::Map,
+        About::Trivia,
+    ];
+    let almanac = Almanac::default();
+    let mut found = plain.reports(&almanac, 1);
+    found.extend(plain.found(&almanac, 1));
+    found.extend(plain.of_one(0, 1));
+    assert!(found.len() > 4 && found.iter().all(|it| !deep.contains(&it.about)));
+    let mut director = Director::new(&plain.eyes(), camera(), 0);
+    let all = shown(&plain, &mut director, 400);
+    assert!(all.iter().all(|it| !it.1.contains("stop")), "{all:?}");
+}
+
+#[test]
+fn a_fight_that_is_over_is_told_blow_by_blow() {
+    let mut hall = Hall::new();
+    let fight = |hall: &Hall| {
+        let found = hall.reports(&Almanac::default(), 0);
+        found.into_iter().find(|it| it.about == About::Fight)
+    };
+    let (one, other) = (hall.slot(0), hall.slot(1));
+    let on = [("one", one), ("other", other), ("over", 17), ("began", 100)];
+    hall.at(400);
+    hall.add("Brawl", &on);
+    assert!(fight(&hall).is_none(), "not over yet");
+    let mut over = on.to_vec();
+    over.extend([
+        ("ended", 250),
+        ("struck", 5),
+        ("struck2", 3),
+        ("harm", 40),
+        ("harm2", 12),
+    ]);
+    hall.add("Brawl", &over);
+    let hand = hall.hand(1);
+    hall.put(hand, "Wound", &[("kind", 3), ("left", 900)]);
+    let told = fight(&hall).unwrap();
+    let Card::Fight {
+        struck,
+        harm,
+        wounds,
+        ..
+    } = &told.card
+    else {
+        panic!("{:?}", told.card);
+    };
+    assert_eq!((*struck, *harm), ([5, 3], [40, 12]));
+    assert!(
+        wounds[0].is_empty() && wounds[1][0].starts_with("deep cut"),
+        "{wounds:?}"
+    );
+    let words = all(&told);
+    assert!(
+        words.contains("a quarrel") && words.contains("10 seconds"),
+        "{words}"
+    );
+    // One of them did not live through it.
+    hall.set(1, "Dead", &[]);
+    let words = all(&fight(&hall).unwrap());
+    assert!(
+        words.contains("did not get up again") || words.contains("is dead"),
+        "{words}"
+    );
+    // Nor is it news for long; and a draw is one.
+    hall.at(250 + 15 * 300);
+    assert!(fight(&hall).is_none());
+    let now = [("ended", 4700), ("harm", 9), ("harm2", 9)];
+    let even: Vec<_> = on
+        .iter()
+        .copied()
+        .filter(|it| it.0 != "over")
+        .chain(now)
+        .collect();
+    hall.add("Brawl", &even);
+    let words = all(&fight(&hall).unwrap());
+    assert!(
+        words.contains("Nobody won") || words.contains("A draw"),
+        "{words}"
+    );
+    assert!(words.contains("nothing at all"), "{words}");
+}
+
+#[test]
+fn why_one_does_what_it_does_is_read_from_what_it_weighed() {
+    let mut hall = Hall::new();
+    let wants = [
+        ("first", 1),
+        ("first_score", 500),
+        ("second", 0),
+        ("second_score", 320),
+        ("third", u32::MAX),
+    ];
+    hall.set(3, "Thought", &wants);
+    let found = hall.of_one(3, 0);
+    let choice = of(&found, About::Choice);
+    let Card::Choice { wants, .. } = &choice.card else {
+        panic!("{:?}", choice.card);
+    };
+    assert_eq!(
+        wants,
+        &[("drink".to_string(), 500), ("work".to_string(), 320)]
+    );
+    assert!(all(choice).contains("500"), "{}", all(choice));
+}
+
+#[test]
+fn the_games_own_works_what_nobody_asked_and_its_maps_are_told_of() {
+    let mut hall = Hall::new();
+    hall.at(90_000);
+    hall.set(4, "Age", &[("years", 81)]);
+    hall.set(4, "Skill", &[("miner", 70)]);
+    hall.add(
+        "Brawl",
+        &[("one", hall.slot(0)), ("other", hall.slot(1)), ("ended", 9)],
+    );
+    let almanac = Almanac::default();
+    let found = hall.reports(&almanac, 0);
+    let Card::Figures { rows, .. } = &of(&found, About::Inside).card else {
+        panic!("no figures");
+    };
+    let count = |name: &str| rows.iter().find(|row| row.0 == name).unwrap().1;
+    assert_eq!(count("ticks played"), 90_000);
+    let counted = ["systems", "recipes", "wishes", "things", "kinds of parts"].map(count);
+    assert!(counted.iter().all(|&count| count > 0), "{counted:?}");
+    // Three facts at a time, all of them in turn.
+    let mut told = String::new();
+    for lot in 0..8 {
+        let found = hall.reports(&almanac, lot);
+        let trivia = of(&found, About::Trivia);
+        assert_eq!(trivia.lines.len(), 4);
+        told.push_str(&all(trivia));
+    }
+    for fact in ["81", "70", "100 minutes"] {
+        assert!(told.contains(fact), "{fact} in {told}");
+    }
+    // A map, where there is any of it: here, what is trodden.
+    let map = |hall: &Hall| {
+        let found = (0..5).flat_map(|lot| hall.found(&almanac, lot));
+        found
+            .filter(|it| it.about == About::Map)
+            .collect::<Vec<_>>()
+    };
+    let none = map(&hall).len();
+    let level = 0;
+    hall.stands("Footfall", &[("steps", 7), ("z", level)], (3, 3, 0));
+    let maps = map(&hall);
+    assert!(maps.len() >= none);
+    assert!(maps.iter().all(|it| it.heat.is_some()), "{maps:?}");
+}
+
+/// What is shown over `seconds`, each once: its title, its link and its words.
+fn shown(hall: &Hall, director: &mut Director, seconds: u32) -> Vec<(String, String, String)> {
+    let eyes = hall.eyes();
+    let mut all: Vec<(String, String, String)> = Vec::new();
+    for _ in 0..seconds * 30 {
+        director.step(&eyes, 1.0 / 30.0, (640.0, 360.0), &|_| None);
+        let shot = director.shot().unwrap();
+        let now = (shot.title.clone(), shot.link.clone(), shot.lines.join(" "));
+        if all.last() != Some(&now) {
+            all.push(now);
+        }
+    }
+    all
+}
+
+fn camera() -> antwika_render_wgpu::camera::Camera {
+    antwika_render_wgpu::camera::Camera {
+        center: (5.0, 5.0),
+        zoom: 20.0,
+    }
+}
+
+#[test]
+fn now_and_then_there_is_a_walk_round_the_colony_and_a_word_for_the_game() {
+    let mut hall = Hall::new();
+    for at in [(2, 2, 0), (3, 2, 0), (4, 4, 0), (30, 30, 0)] {
+        hall.stands("Bed", &[], at);
+        hall.stands("Workshop", &[("number", 2)], at);
+        hall.stands("Tree", &[], at);
+        hall.stands("Grave", &[], at);
+        hall.stands("Fitted", &[], at);
+        hall.stands("Mark", &[("kind", 3)], at);
+        hall.stands("Pool", &[("clean", 1)], at);
+    }
+    // They are all at it: digging, and one building.
+    for who in 0..6 {
+        hall.set(
+            who,
+            "Mind",
+            &[("task", if who == 3 { 10 } else { 0 }), ("working", 1)],
+        );
+    }
+    // Far below, where nobody lives, there is another.
+    hall.stands("Bed", &[], (3, 3, 90));
+    let mut cells = vec![("cx", 0), ("cy", 0), ("z", 0)];
+    let kinds = [
+        ("cell0", 0x0101_0101),
+        ("cell1", 0x0202_0202),
+        ("cell2", 0x0505_0505),
+    ];
+    cells.extend(kinds);
+    hall.add("District", &cells);
+    let eyes = hall.eyes();
+    let mut director = Director::new(&eyes, camera(), 0);
+    let all = shown(&hall, &mut director, 1500);
+    let titles: Vec<&str> = all.iter().map(|it| it.0.as_str()).collect();
+    let stop = all.iter().find(|it| it.0 == "WHERE THEY SLEEP");
+    let walked = titles.contains(&"THE WORKSHOPS") && titles.contains(&"UP IN THE LIGHT");
+    assert!(walked || stop.is_some(), "{titles:?}");
+    assert!(stop.is_none_or(|it| it.2.contains(" 4 beds")), "{stop:?}");
+    assert!(all.iter().any(|it| it.1 == "The last stop"), "{titles:?}");
+    let quarters = ["THE LIVING QUARTER", "THE WORKS", "THE STORES"];
+    assert!(quarters.iter().all(|it| titles.contains(it)), "{titles:?}");
+    let adverts = eyes.cast.deeper.as_ref().unwrap().adverts.iter();
+    let adverts: Vec<String> = adverts.map(|it| it.title.to_uppercase()).collect();
+    assert!(
+        titles.iter().any(|it| adverts.iter().any(|own| own == it)),
+        "{titles:?}"
+    );
+    // What was shown before is told of by what is another now, or the same.
+    let words = all
+        .iter()
+        .map(|it| it.2.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(!words.contains('{'), "{words}");
+}
+
+#[test]
+fn a_picture_shown_again_tells_what_has_changed_since() {
+    // D-565.
+    let mut hall = Hall::new();
+    hall.at(3000);
+    let mut director = Director::new(&hall.eyes(), camera(), 0);
+    shown(&hall, &mut director, 400);
+    hall.at(12_000);
+    let same = shown(&hall, &mut director, 400);
+    let any = |all: &[(String, String, String)], words: [&str; 3]| {
+        all.iter()
+            .any(|it| words.iter().any(|word| it.2.contains(word)))
+    };
+    let none = [
+        "Not a thing has changed",
+        "The same as",
+        "to the last digit",
+    ];
+    assert!(any(&same, none), "{same:?}");
+    for who in 0..6 {
+        hall.set(who, "Mood", &[("level", 700)]);
+        hall.set(who, "Account", &[("balance", 30 + who as u32)]);
+    }
+    hall.thing("mushroom", 40, Entity::NONE, 0);
+    hall.at(24_000);
+    let turned = shown(&hall, &mut director, 500);
+    let told = [
+        "The last time we showed you this",
+        "Compare it with",
+        "since we last looked",
+    ];
+    assert!(any(&turned, told), "{turned:?}");
+}
+
+#[test]
+fn what_one_has_just_made_is_held_up() {
+    let mut hall = Hall::new();
+    let bench = |hall: &Hall| {
+        let making = hall
+            .assets
+            .appearance
+            .inspect
+            .as_ref()
+            .unwrap()
+            .making
+            .as_ref();
+        making.unwrap().when.2[0]
+    };
+    let task = bench(&hall);
+    // The first recipe that makes something, and how it is numbered.
+    let recipe = hall.slots("Recipe")[3];
+    let recipe = hall.world.entities().entity_at(recipe).unwrap();
+    let id = hall.world.component_id("Recipe").unwrap();
+    let schema = &hall.world.schemas()[id as usize];
+    let field = |name: &str| schema.field(name).unwrap().0 as usize;
+    let words = hall.world.set(id).unwrap().get(recipe.slot).unwrap();
+    let (number, makes) = (words[field("number")], words[field("makes")]);
+    let at_it = |hall: &mut Hall, progress: u32| {
+        hall.set(
+            0,
+            "Mind",
+            &[("task", task), ("working", 1), ("make", number)],
+        );
+        hall.set(0, "Crafting", &[("progress", progress), ("needs", 100)]);
+    };
+    // Nothing else to stay with: all the others are gone.
+    for who in 1..6 {
+        hall.set(who, "Dead", &[]);
+    }
+    at_it(&mut hall, 95);
+    let mut director = Director::new(&hall.eyes(), camera(), 0);
+    shown(&hall, &mut director, 14);
+    // It is done, there is one more of it, and it begins another.
+    let inspect = hall.assets.appearance.inspect.as_ref().unwrap();
+    let names = inspect
+        .names
+        .iter()
+        .find(|it| it.component == "Stack")
+        .unwrap();
+    let name = names.values[makes as usize].clone();
+    hall.thing(&name, 1, Entity::NONE, 0);
+    at_it(&mut hall, 2);
+    let all = shown(&hall, &mut director, 12);
+    let made = all.iter().find(|it| it.0 == "FRESH FROM THE BENCH");
+    assert!(
+        made.is_some_and(|it| it.2.contains(&name)),
+        "{name} in {all:?}"
+    );
+    // So soon after, another is not told of.
+    at_it(&mut hall, 95);
+    shown(&hall, &mut director, 3);
+    hall.thing(&name, 1, Entity::NONE, 0);
+    at_it(&mut hall, 2);
+    let all = shown(&hall, &mut director, 6);
+    assert!(
+        all.iter().skip(1).all(|it| it.0 != "FRESH FROM THE BENCH"),
+        "{all:?}"
+    );
+}

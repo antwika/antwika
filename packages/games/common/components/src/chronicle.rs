@@ -75,6 +75,8 @@ pub const VOTED_TREASURER: u32 = 32;
 pub const VOTED_JUDGE: u32 = 33;
 /// Was voted out of the judge's office, `amount` votes against it (D-556).
 pub const OUSTED: u32 = 34;
+/// Came to blows with `other` (D-562).
+pub const BRAWLED: u32 = 35;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

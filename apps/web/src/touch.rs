@@ -118,7 +118,7 @@ pub struct Button {
 }
 
 /// The app's own keys, each where its button is and what it says.
-const APP_KEYS: [(&str, &str, &str); 17] = [
+const APP_KEYS: [(&str, &str, &str); 19] = [
     ("row", "Space", "\u{2759}\u{2759}|pause"),
     ("row", "<", "\u{25b2}|up"),
     ("row", ">", "\u{25bc}|down"),
@@ -130,6 +130,8 @@ const APP_KEYS: [(&str, &str, &str); 17] = [
     ("Time", "[", "slower"),
     ("Time", "]", "faster"),
     ("Time", ".", "one tick"),
+    ("Time", "3", "skip 30 min"),
+    ("Time", "6", "skip 1 hour"),
     ("View", "+", "zoom in"),
     ("View", "-", "zoom out"),
     ("View", "Home", "whole map"),
