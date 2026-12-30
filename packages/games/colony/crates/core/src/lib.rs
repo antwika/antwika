@@ -83,6 +83,8 @@ pub mod apart;
 pub mod appeal;
 /// Newcomers: migrants and children (D-145).
 pub mod arrive;
+/// What lies between two dwarves (D-552).
+pub mod bond;
 pub mod burn;
 /// How calm a place is to sleep in (D-502).
 pub mod calm;

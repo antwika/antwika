@@ -320,8 +320,9 @@ fn a_dwarf_dresses_stone_into_blocks_the_masons_store_holding_any_number() {
     // began on out before it dresses the stones it has (D-482). Sixteen since
     // its pick goes in its pack while its hands are busy (D-516). Fifteen
     // and one in hand since it makes itself trousers to work in (D-526).
-    // Sixteen, none in hand, since it stands a breath between two (D-544).
-    assert_eq!(dressed(&scene, 2400), (16, 0));
+    // Sixteen since it stands a breath between two (D-544), and one in hand
+    // since it digs nothing meanwhile (D-558).
+    assert_eq!(dressed(&scene, 2400), (16, 1));
     // B: twenty blocks stored, past the ten that crowd it (D-413). The
     // bench works them too, into stone beds, so they are not carried out
     // but kept for that and for builders, who fetch them from its store;
@@ -569,8 +570,9 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // D-413; one since it eats and drinks its fill, D-482;
     // two again since its pick slips a third as often, D-484; four since
     // what it left half dug it digs on at, D-520; two since it stands a
-    // breath between tasks, and digs elsewhere, D-544.)
-    assert_eq!(cut(&scene), ((0, 0), 2));
+    // breath between tasks, and digs elsewhere, D-544; three since it does
+    // not dig in that breath, D-558.)
+    assert_eq!(cut(&scene), ((0, 0), 3));
     // B: the bench a forge: the gems lie where they turned up, two of them
     // since it digs more between its needs (D-401), one since it eats and
     // drinks its fill (D-482).

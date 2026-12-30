@@ -6130,3 +6130,23 @@ the fast tools (D-543). Fresh seeds 1, 3, 5 to 54,000 (`eb`).
 ```
 
 **Next:** as after 188; seed 5's mood.
+
+### Iteration 190: feelings with a history, and reports in detail
+
+The owner's asks on Deep TV's depth, and on grudges, joys and thoughts (D-552
+to D-558). Fresh seeds to 54,000 (`fb`).
+
+| Tick 54,000 | seed 1 | seed 3 | seed 5 | seed 7 |
+|---|---|---|---|---|
+| alive, dead | 8, 0 | 7, 0 | 7, 0 | 8, 0 |
+| mood | 429 | 576 | 697 | 802 |
+| rooms | 0 | 4 | 4 | 5 |
+
+```
+[1 scenes] FAIL  a child dug: the pause of D-544 handed out rock
+[2 branch] PASS  the pause and the taking of sides, on and off: within luck
+[2 seeds]  FAIL  seed 2 stopped at 51,450, mood 1000: Brakk stuck for a minute,
+                 its pick eleven levels down, set on rock it shuns
+```
+
+**Next:** a dwarf whose pick lies far off, set on rock it shuns, stands.

@@ -1,4 +1,16 @@
 // What the dwarf `who` feels for the dwarf `whom`, from -1000 to 1000
 // (D-82): warmer for working beside it and for being fed by it. It bends
 // how much `who` cares to feed `whom`.
-(name: "Regard", version: 1, fields: [(name: "who", kind: Entity), (name: "whom", kind: Entity), (name: "warmth", kind: I32)])
+//
+// And how it came to be so (D-552): the tick it first felt anything,
+// `since`; the warmest and the coldest it ever was, `best` and `worst`; how
+// many good and bad turns there were between them, `good` and `bad`, as the
+// chronicle has them; the `last` of those, by its number there, and `when`;
+// and the friend `through` whom it first came to think so of `whom`, having
+// taken that friend's side, if it did.
+(name: "Regard", version: 2, fields: [
+    (name: "who", kind: Entity), (name: "whom", kind: Entity), (name: "warmth", kind: I32),
+    (name: "since", kind: U32), (name: "best", kind: I32), (name: "worst", kind: I32),
+    (name: "good", kind: U32), (name: "bad", kind: U32),
+    (name: "last", kind: U32), (name: "when", kind: U32), (name: "through", kind: Entity),
+])

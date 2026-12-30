@@ -71,6 +71,8 @@ pub fn channel(
     header(overlay, director, (size, bar, k), name, clock, place);
     ticker(overlay, director, (size, bar, k));
     shot.into_iter()
+        .for_each(|shot| studio(overlay, shot, (size, bar, k), color(tone), faces));
+    shot.into_iter()
         .for_each(|shot| pictured(overlay, shot, (size, bar, k), color(tone), faces));
     shot.into_iter()
         .for_each(|shot| words(overlay, shot, (size, bar, k), color(tone), faces));
@@ -242,7 +244,9 @@ fn pictured(
     tint: [u8; 3],
     faces: Faces<'_>,
 ) {
-    let Some(card) = &shot.card else { return };
+    let Some((card, on, _)) = shot.page().filter(|_| !shot.studio) else {
+        return;
+    };
     let pad = 8.0 * k;
     // One's own is small, as high as it has reasons.
     let own = matches!(card, card::Card::Profile { .. });
@@ -250,7 +254,7 @@ fn pictured(
         card::Card::Profile { lines, .. } => lines.len().max(1),
         _ => 0,
     };
-    let small = (82.0 + 20.0 * reasons as f32) * k;
+    let small = (84.0 + 27.0 * reasons as f32) * k;
     let area = if size.0 > size.1 {
         let w = size.0 * if own { 0.3 } else { 0.44 };
         let h = if own { small } else { size.1 * 0.62 };
@@ -268,12 +272,68 @@ fn pictured(
             h: if own { small } else { size.1 * 0.38 },
         }
     };
+    card::draw(overlay, card, area, k, on - shot.lands - 0.45, tint, faces);
+}
+
+/// What is told away from the colony (D-554): a wall slides in over it, with a
+/// picture as large as there is room for, one after another, and how many there
+/// are along its head.
+fn studio(
+    overlay: &mut Overlay,
+    shot: &Shot,
+    (size, bar, k): ((f32, f32), f32, f32),
+    tint: [u8; 3],
+    faces: Faces<'_>,
+) {
+    let come = shot.away();
+    let Some((card, on, (at, many))) = shot.page().filter(|_| come > 0.0) else {
+        return;
+    };
+    let left = size.0 * (1.0 - come);
+    let high = size.1 - bar * 2.0;
+    overlay.fill((left, bar), (size.0, high), [20, 20, 34, 255]);
+    overlay.fill((left - 5.0 * k, bar), (5.0 * k, high), opaque(tint, 1.0));
+    // Bands that go by, slowly, so that it is never quite still.
+    let [r, g, b] = tint;
+    let step = 46.0 * k;
+    for band in 0..(size.0 / step).ceil() as usize + 2 {
+        let x = left + (band as f32 * step + (shot.age * 6.0 * k) % step) - step;
+        let from = x.max(left);
+        overlay.fill(
+            (from, bar),
+            ((x + step / 2.0 - from).max(0.0), high),
+            [r, g, b, 9],
+        );
+    }
+    // A beat for each picture, the one that is on lit.
+    let pad = 8.0 * k;
+    for nth in 0..many {
+        let ink = if nth == at {
+            opaque(tint, 1.0)
+        } else {
+            [90, 90, 110, 255]
+        };
+        let across = 16.0 * k;
+        let x = left + pad * 1.5 + nth as f32 * (across + 4.0 * k);
+        overlay.fill((x, bar + 5.0 * k), (across, 3.0 * k), ink);
+    }
+    let tall = size.1 > size.0;
+    let foot = if tall { 0.3 } else { 0.27 };
+    let w = size.0 - pad * 3.0;
+    let across = if tall { w } else { w.min(high * 1.5) };
+    let area = Rect {
+        x: left + pad * 1.5 + (w - across) / 2.0,
+        y: bar + 14.0 * k,
+        w: across,
+        h: high * (1.0 - foot) - 16.0 * k,
+    };
+    let since = if at == 0 { on - 0.7 } else { on - 0.1 };
     card::draw(
         overlay,
         card,
         area,
-        k,
-        shot.age - shot.lands - 0.45,
+        k * if tall { 1.0 } else { 1.2 },
+        since,
         tint,
         faces,
     );
@@ -417,7 +477,7 @@ fn words(
         overlay.fill((left, top), (portrait, h), opaque(tint, slid * 0.55));
         let side = portrait.min(h);
         let who = shot.event.who.slot;
-        faces(who).into_iter().for_each(|tile| {
+        faces(card::Look::One(who)).into_iter().for_each(|tile| {
             overlay.icon((left, top + h - side - bob), (side, side), tile);
         });
     }
@@ -641,7 +701,7 @@ mod tests {
             let mut director = Director::airing(shot);
             director.travel = travel;
             let mut overlay = Overlay::default();
-            let faces = |_: u32| Some(7);
+            let faces = |_: card::Look| Some(7);
             channel(&mut overlay, &director, size, "TV", "1:00", "", &faces);
             overlay.quads().len()
         };
@@ -679,6 +739,31 @@ mod tests {
             for travel in [way(0, 90, 0.5), way(3, 0, 1.6), way(1, 2, 2.4)] {
                 assert!(drawn(size, shot(None), Some(travel)) > bare);
             }
+        }
+    }
+
+    #[test]
+    fn what_is_told_away_from_the_colony_covers_it_and_makes_way_again() {
+        let list = |row: &str| card::Card::List {
+            title: "LIST".into(),
+            rows: vec![("now".into(), row.into())],
+        };
+        let wall = [20, 20, 34, 255];
+        for size in [(1280.0, 720.0), (360.0, 640.0)] {
+            let covers = |age: f32| {
+                let mut shot = Shot::of(Tone::Plain, &["One thing.", "And another."], age);
+                shot.studio = true;
+                (shot.card, shot.more) = (Some(list("a")), vec![(1, list("b"))]);
+                let mut overlay = Overlay::default();
+                let director = Director::airing(shot);
+                channel(&mut overlay, &director, size, "TV", "1:00", "", &|_| None);
+                let wall = overlay.quads().iter().find(|quad| quad.color == wall);
+                wall.map(|quad| quad.at.0)
+            };
+            assert_eq!(covers(0.0), None);
+            assert!(covers(0.3).unwrap() > 0.0, "on its way in");
+            assert_eq!((covers(2.0), covers(8.0)), (Some(0.0), Some(0.0)));
+            assert!(covers(19.8).unwrap() > 0.0, "and out");
         }
     }
 }

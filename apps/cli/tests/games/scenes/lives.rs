@@ -194,6 +194,121 @@ fn a_dwarf_thinks_of_what_befell_it_lately() {
 }
 
 #[test]
+fn a_thought_has_what_lies_behind_it_and_what_is_to_come() {
+    // D-553: of one it cannot stand, that they were friends once, or whose side
+    // it took; of a wound, the beast; of all, what it means to do about it.
+    let number = |file: &str, name: &str| -> u32 {
+        let path = format!("../../packages/games/colony/data/content/{file}.ron");
+        let text = std::fs::read_to_string(path).unwrap();
+        let names = text
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("(name: \""));
+        let at = names
+            .map(|line| line.split('"').next().unwrap())
+            .position(|it| it == name);
+        u32::try_from(at.unwrap()).unwrap()
+    };
+    let musings = |scene: &Scene| {
+        let first = scene.slot("dwarf-0");
+        let world = scene.play_with(6000, &["muse"]);
+        let all = values(&world, "Musing").into_iter();
+        let its = all.filter(|(_, musing)| musing[0] == first);
+        its.map(|(_, musing)| musing).collect::<Vec<_>>()
+    };
+    let behind = |musings: &[Vec<u32>], past: &str| {
+        let past = number("pasts", past);
+        musings
+            .iter()
+            .any(|it| it[6] > 0 && (it[6] - 1) / 3 == past)
+    };
+    let tie = |more: &str| {
+        let line = format!(
+            r#"(id: "tie", components: {{"Regard": {{"who": Signal(Entity("dwarf-0")), "whom": Signal(Entity("dwarf-1")), {more}, "through": Signal(None)}}}}),"#
+        );
+        Scene::new("minds-pair").work_add(&line)
+    };
+    let foe = musings(&tie(
+        r#""warmth": Int(-900), "best": Int(300), "last": Int(17)"#,
+    ));
+    assert!(behind(&foe, "turned") && behind(&foe, "row"), "{foe:?}");
+    let hopes = number("hopes", "foe");
+    let hoped = foe
+        .iter()
+        .filter(|it| it[9] > 0 && (it[9] - 1) / 3 == hopes);
+    assert!(hoped.count() > 0, "{foe:?}");
+    let friend = musings(&tie(
+        r#""warmth": Int(900), "worst": Int(-500), "last": Int(10)"#,
+    ));
+    assert!(
+        behind(&friend, "made_up") && behind(&friend, "fed"),
+        "{friend:?}"
+    );
+    // What befell it: a fall, long ago, though it is of no thought any more.
+    let wounded = |what: u32| {
+        let note = format!(
+            r#"(id: "note", components: {{"Note": {{"who": Signal(Entity("dwarf-0")), "what": Int({what}), "other": Signal(None), "when": Int(1)}}}}),"#
+        );
+        let scene = Scene::new("minds-pair").work_add(&note);
+        musings(&scene.also(
+            "dwarf-0-chest",
+            r#""Wound": {"kind": Int(3), "left": Int(900000)}"#,
+        ))
+    };
+    assert!(behind(&wounded(2), "fall"));
+    assert!(behind(&wounded(22), "roof"));
+    // It came here with nothing, and thinks of it when it is content.
+    let glad = Scene::new("minds-pair").minds_mood("dwarf-0", 900);
+    assert!(behind(&musings(&glad), "first_day"));
+}
+
+#[test]
+fn a_turn_done_one_is_remembered_and_a_friend_who_stands_by_takes_sides() {
+    // D-552: the second is shoved by the third, and the first, its friend, is
+    // there: it thinks the worse of the third, for the second's sake.
+    let note = |what: u32| {
+        format!(
+            r#"(id: "note", components: {{"Note": {{"who": Signal(Entity("dwarf-1")), "what": Int({what}), "other": Signal(Entity("dwarf-2")), "when": Int(0)}}}}),"#
+        )
+    };
+    let regard = |scene: &Scene, world: &World, who: &str, whom: &str| {
+        let (who, whom) = (scene.slot(who), scene.slot(whom));
+        let mut all = values(world, "Regard").into_iter();
+        let its = all.find(|(_, regard)| regard[0] == who && regard[2] == whom);
+        its.map(|(_, regard)| regard)
+    };
+    let after = |what: u32| {
+        let scene = Scene::new("carry-three")
+            .minds_regard("dwarf-0", "dwarf-1", 600)
+            .minds_regard("dwarf-1", "dwarf-2", -50)
+            .work_add(&note(what));
+        let world = scene.play_with(3, &["feel"]);
+        let friend = regard(&scene, &world, "dwarf-0", "dwarf-2");
+        let own = regard(&scene, &world, "dwarf-1", "dwarf-2").unwrap();
+        (scene.slot("dwarf-1"), friend, own)
+    };
+    let (second, friend, own) = after(7);
+    let friend = friend.unwrap();
+    assert_eq!((friend[4].cast_signed(), friend[12]), (-20, second));
+    // Its bad turns, the last of them, and when.
+    assert_eq!((own[9], own[10]), (1, 7), "{own:?}");
+    // Fed by it, the friend warms to it instead.
+    let (_, friend, own) = after(10);
+    assert_eq!(friend.unwrap()[4].cast_signed(), 20);
+    assert_eq!((own[8], own[10]), (1, 10), "{own:?}");
+    // Till then it rather liked that one: it knows for whose sake it no longer
+    // does.
+    let scene = Scene::new("carry-three")
+        .minds_regard("dwarf-0", "dwarf-1", 600)
+        .minds_regard("dwarf-0", "dwarf-2", 5)
+        .work_add(&note(7));
+    let world = scene.play_with(3, &["feel"]);
+    let turned = regard(&scene, &world, "dwarf-0", "dwarf-2").unwrap();
+    assert!(turned[4].cast_signed() <= -15 && turned[12] == second);
+    // What nobody did to anybody, no friend minds.
+    assert!(after(15).1.is_none());
+}
+
+#[test]
 fn a_buyer_whose_seller_does_not_heed_it_gives_up() {
     // D-519: the miner that offers the hammer is tired, and lies down as
     // the smith sets out for it: the smith calls it a while, pays nothing,

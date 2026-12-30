@@ -112,7 +112,9 @@ impl CpuKernel for Feel {
             tick: kernel.tick(),
             friend: fond,
             hate: tuned(kernel, "hated")?,
+            deep: tuned(kernel, "deep")?,
         };
+        let sides: i32 = tuned(kernel, "sides")?;
         let FeelReads {
             dwarf: dwarves,
             walker: walkers,
@@ -997,8 +999,45 @@ impl CpuKernel for Feel {
         }
         // What each now feels for each other: warmer or colder, or, for a
         // first time, a new regard.
+        // The turns done a tick ago, as the chronicle has them by now; and who
+        // stood by, a friend of the one they were done to, and takes its side
+        // (D-552).
+        let turns: Vec<bond::Turn> = entries(notes)
+            .map(|(_, words)| Note::read(words))
+            .filter(|note| when.wrapping_sub(note.when) == 1)
+            .flat_map(|note| bond::turns(&note).collect::<Vec<_>>())
+            .collect();
+        let mut sided: BTreeMap<(u32, u32), Entity> = BTreeMap::new();
+        let seen = turns.iter();
+        let seen = seen.filter(|turn| sides != 0 && bond::seen(turn));
+        let seen = seen.filter_map(|turn| Some((turn, where_lies(turn.to.slot)?.1)));
+        for (turn, at) in seen {
+            let change = if turn.ill {
+                sides.saturating_neg()
+            } else {
+                sides
+            };
+            for &(slot, (x, y), _) in &others {
+                let by = where_lies(slot).is_some_and(|(_, (_, _, z))| z == at.2)
+                    && x.abs_diff(at.0).max(y.abs_diff(at.1)) <= hearing;
+                let friend = warmth(slot, turn.to.slot) >= fond;
+                if by && friend && slot != turn.by.slot && living(slot) {
+                    warming.push(((slot, turn.by.slot), change));
+                    sided.insert((slot, turn.by.slot), turn.to);
+                }
+            }
+        }
         let warming = colony_core::feel::summed(warming);
-        let mut commands = regard(&warming, &bonds, regards, thing, keeping);
+        let mut commands = regard(&warming, &bonds, regards, thing, keeping, &sided);
+        for turn in &turns {
+            let held = bonds.get(turn.to.slot, turn.by.slot);
+            let words = held.and_then(|(slot, _)| value_mut(regards, slot));
+            words.into_iter().for_each(|words| {
+                let mut regard = Regard::read(words);
+                bond::turned(&mut regard, turn, when);
+                regard.write(words);
+            });
+        }
         broken.sort_unstable();
         broken.dedup();
         commands.extend(broken.into_iter().map(PluginCommand::Despawn));
@@ -1041,6 +1080,7 @@ mod tests {
                     who: Entity::new(0, 0),
                     whom: Entity::new(whom, 0),
                     warmth,
+                    ..Regard::default()
                 }
                 .to_words()
             })
@@ -1057,6 +1097,7 @@ mod tests {
             tick,
             friend: 100,
             hate: -400,
+            deep: 0,
         };
         let commands = regard(
             &[],
@@ -1064,6 +1105,7 @@ mod tests {
             &mut regards,
             |slot| Entity::new(slot, 0),
             keeping,
+            &BTreeMap::new(),
         );
         let after = values
             .chunks(Regard::WORDS)
@@ -1094,6 +1136,7 @@ mod tests {
                     who: Entity::new(who, 0),
                     whom: Entity::new(whom, 0),
                     warmth,
+                    ..Regard::default()
                 }
                 .to_words()
             })
@@ -1137,6 +1180,7 @@ mod tests {
             tick: 1,
             friend: 100,
             hate: -400,
+            deep: 0,
         };
         let commands = regard(
             &warming,
@@ -1144,6 +1188,7 @@ mod tests {
             &mut regards,
             |slot| Entity::new(slot, 0),
             keeping,
+            &BTreeMap::new(),
         );
         let made: Vec<(u32, u32, i32)> = commands
             .iter()

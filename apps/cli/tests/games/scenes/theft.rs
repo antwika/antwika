@@ -209,7 +209,16 @@ fn a_judge_seen_stealing_is_voted_out_and_tried_by_the_next() {
     let tried = |scene: &Scene| {
         let (world, tried) = scene.play_until(900, |world| values(world, "Crime").is_empty());
         let judge = values(&world, "Polity")[0].1[6];
-        (tried, judge == scene.slot("dwarf-2"))
+        // Its fall, and who came after it, are in the colony's story (D-556).
+        let old = scene.slot("dwarf-2");
+        let notes = values(&world, "Note");
+        let told = |what: u32, who: u32| {
+            let mut its = notes.iter().map(|(_, note)| (note[2], note[0]));
+            its.any(|it| it == (what, who))
+        };
+        assert_eq!(told(34, old), judge != old);
+        assert_eq!(told(33, judge), judge != old);
+        (tried, judge == old)
     };
     assert_eq!(tried(&scene), (true, false));
     // Fond of the judge, and fonder of the treasurer, who keeps its

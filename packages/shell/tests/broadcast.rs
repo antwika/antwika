@@ -290,8 +290,8 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     // It opens with a word of its own, and says what there was before.
     let (said, _) = on(&mut director, &eyes, 2.0);
     assert_eq!(said[0][0], "DEEP TV NEWS");
-    assert!(eyes.cast.opening.contains(&said[0][2]));
-    assert!(director.headlines()[0].contains("found"));
+    assert!(said[0][2].contains("Deep TV News"), "{said:?}");
+    assert!(director.headlines().iter().any(|it| it.contains("found")));
     // It stays with whom it goes on to: says who that is, then what befell it,
     // and shows nobody else for half a minute (D-551).
     director.hear(&eyes, &[event(15, who, Entity::NONE, tick - 1000)]);
@@ -445,6 +445,22 @@ fn the_channel_plays_without_a_window_and_says_what_it_said() {
     assert!(failed.unwrap_err().contains("no channel"));
 }
 
+/// The longest part of `text` that is the same in all it stands for.
+fn literal(text: &str) -> &str {
+    let parts = text.split(['[', ']']).step_by(2);
+    parts.max_by_key(|part| part.len()).unwrap()
+}
+
+/// How many ways `lines` have of saying a thing, every choice counted.
+fn ways(lines: &[String]) -> usize {
+    let of = |line: &String| {
+        let choices = line.split('[').skip(1);
+        let choices = choices.map(|it| it.split(']').next().unwrap().split('|').count());
+        choices.product::<usize>()
+    };
+    lines.iter().map(of).sum()
+}
+
 #[test]
 fn every_word_of_the_channel_is_one_it_can_fill() {
     let dir = tempfile::tempdir().unwrap();
@@ -452,10 +468,13 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
     let assets = assets(&session);
     let cast = looking(&session, &assets).cast;
     let known = [
-        "who", "other", "the", "level", "where", "amount", "ago", "recap",
+        "who", "other", "the", "level", "where", "amount", "ago", "recap", "holds", "pack",
+        "packs", "worn", "wornby", "making", "takes", "done", "use", "stock", "years", "trade",
+        "jobs", "coins", "debt", "friend", "foe", "hurt",
     ];
     let stories = cast.stories.iter().flat_map(|it| {
         assert!(!it.title.is_empty() && !it.say.is_empty() && it.tiles > 3);
+        assert!(ways(&it.say) >= 3, "{}: {:?}", it.title, it.say);
         it.say.iter().chain([&it.recap, &it.alert])
     });
     let scenes = cast.scenes.iter().flat_map(|it| {
@@ -463,7 +482,7 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
         // What names another says who that is.
         let other = it.say.iter().any(|line| line.contains("{other}"));
         assert!(!other || it.other.is_some(), "{}", it.title);
-        it.say.iter()
+        it.say.iter().chain(&it.more)
     });
     let links = &cast.links;
     let links = [
@@ -476,7 +495,20 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
         &links.recap,
         &cast.opening,
     ];
-    for line in stories.chain(scenes).chain(links.into_iter().flatten()) {
+    // Many ways of saying each, so that none is soon heard again (D-555).
+    for lines in links {
+        assert!(ways(lines) >= 6, "{lines:?}");
+    }
+    assert!(ways(&cast.details) >= 20);
+    let words = &cast.report.as_ref().unwrap().words;
+    for (key, lines) in words {
+        assert!(
+            key.ends_with("title") || key == "kit_empty" || ways(lines) >= 2,
+            "{key}"
+        );
+    }
+    let details = links.into_iter().flatten().chain(&cast.details);
+    for line in stories.chain(scenes).chain(details) {
         assert!(line.is_ascii(), "the font has no more: {line}");
         for part in line.split('{').skip(1) {
             let word = part.split('}').next().unwrap();
@@ -490,7 +522,9 @@ fn one_that_takes_the_stairs_is_followed_through_the_dark() {
     let dir = tempfile::tempdir().unwrap();
     let above = session(dir.path(), false);
     let below = session_of(dir.path(), &Below);
-    let assets = assets(&above);
+    let mut assets = assets(&above);
+    let cast = assets.appearance.inspect.as_mut().unwrap();
+    cast.broadcast.as_mut().unwrap().report = None;
     let (up, down) = (looking(&above, &assets), looking(&below, &assets));
     let named = up.world.component_id("Name").unwrap();
     let slot = up.world.set(named).unwrap().slots()[0];
@@ -619,6 +653,7 @@ fn when_nothing_happens_for_long_the_story_so_far_is_told_if_there_is_one() {
     let cast = assets.appearance.inspect.as_mut().unwrap();
     let cast = cast.broadcast.as_mut().unwrap();
     cast.scenes.truncate(1);
+    cast.report = None;
     let scene = &mut cast.scenes[0];
     scene.when = ("Mind".into(), "task".into(), (0..60).collect());
     scene.weight = 10;
@@ -631,8 +666,12 @@ fn when_nothing_happens_for_long_the_story_so_far_is_told_if_there_is_one() {
     let mut director = Director::new(&eyes, camera, 0);
     let recaps = |said: &[[String; 3]]| {
         let told = said.iter().map(|[.., line]| line);
-        told.filter(|line| eyes.cast.links.recap.contains(line))
-            .count()
+        let recap = |line: &&String| {
+            let ways = eyes.cast.links.recap.iter();
+            ways.map(|way| literal(way))
+                .any(|way| way.len() > 6 && line.contains(way))
+        };
+        told.filter(recap).count()
     };
     let (said, _) = on(&mut director, &eyes, 80.0);
     assert_eq!(recaps(&said), 0, "nothing yet to tell: {said:?}");
@@ -657,7 +696,11 @@ fn the_view_looks_ahead_of_one_that_walks_and_a_pointer_asks_what_a_thing_is() {
     let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let hall = session(dir.path(), false);
-    let assets = assets(&hall);
+    let mut assets = assets(&hall);
+    // With no pictures, beside which it would look aside.
+    let cast = assets.appearance.inspect.as_mut().unwrap();
+    let cast = cast.broadcast.as_mut().unwrap();
+    (cast.report, cast.people) = (None, None);
     let eyes = looking(&hall, &assets);
     let named = eyes.world.component_id("Name").unwrap();
     let slot = eyes.world.set(named).unwrap().slots()[0];
@@ -898,4 +941,74 @@ fn the_channel_is_there_before_a_grave_thing_happens() {
             .any(|hint| line == hint.replace("{who}", "Dorna"))
     };
     assert!(said.iter().any(|[.., line]| hints(line)), "{said:?}");
+}
+
+#[test]
+fn what_is_told_away_from_the_colony_has_it_wait() {
+    // D-554: the view slides aside, the world stands still, one picture comes
+    // after another, and then it all goes on.
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path(), false);
+    let assets = assets(&session);
+    let eyes = looking(&session, &assets);
+    let named = eyes.world.component_id("Name").unwrap();
+    let slot = eyes.world.set(named).unwrap().slots()[0];
+    let who = eyes.world.entities().entity_at(slot).unwrap();
+    let camera = antwika_render_wgpu::camera::Camera {
+        center: (2.0, 2.0),
+        zoom: 30.0,
+    };
+    let mut director = Director::new(&eyes, camera, 0);
+    // A judgement asks for how the colony is governed, once its part is over.
+    let judged = Event {
+        of: story(&eyes, 21),
+        who,
+        other: Entity::NONE,
+        when: 0,
+        amount: 3,
+        at: (1.0, 4.0),
+        level: 0,
+    };
+    director.hear(&eyes, &[judged]);
+    let mut pages = std::collections::BTreeSet::new();
+    let (mut still, mut titles) = (0, Vec::new());
+    for _ in 0..60 * 600 {
+        director.step(&eyes, 1.0 / 60.0, SIZE, &|_| None);
+        let shot = director.shot().unwrap();
+        if shot.studio {
+            titles.push(shot.title.clone());
+            pages.insert((shot.title.clone(), shot.page().unwrap().2.0));
+            still += u32::from(director.tempo() == 0.0);
+            assert!(shot.names.is_empty() && (0.0..=1.0).contains(&shot.away()));
+        } else {
+            assert!(shot.away() == 0.0);
+        }
+    }
+    titles.dedup();
+    assert_eq!(titles[0], "WHO RULES, AND HOW", "{titles:?}");
+    assert!(titles.len() > 1, "{titles:?}");
+    assert!(still > 600, "{still} frames of rest");
+    assert!(pages.iter().any(|(_, page)| *page > 0), "{pages:?}");
+    assert!(director.tempo() > 0.0 || director.shot().unwrap().studio);
+}
+
+#[test]
+fn what_is_told_away_from_the_colony_is_drawn_with_the_things_as_they_look() {
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    // The colony as it begins: some things, and a bench.
+    let mut session = session_of(dir.path(), &FsData);
+    let assets = assets(&session);
+    let mut pictures = 0;
+    let said = televised(&assets, &mut session, (96, 54), (330.0, 6.0), |_, _| {
+        pictures += 1;
+        Ok(())
+    });
+    let said = said.unwrap().join("\n");
+    assert!(pictures >= 55);
+    assert!(said.contains("[WHAT THE COLONY HAS]"), "{said}");
+    assert!(
+        said.contains("[SOMETHING NEW]") || said.contains("[WHAT THEY CAN MAKE]"),
+        "{said}"
+    );
 }

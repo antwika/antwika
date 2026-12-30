@@ -897,6 +897,11 @@ pub(crate) fn name(world: &World, inspect: &Inspect, entity: Entity) -> String {
     Reader::new(world, inspect).name(entity)
 }
 
+/// The parts of the body `slot`, and theirs (D-554).
+pub(crate) fn parts(world: &World, inspect: &Inspect, slot: u32) -> Vec<u32> {
+    Reader::new(world, inspect).parts(slot)
+}
+
 /// What `slot`'s `component` says in the words of the section that lists
 /// such, its field `without` left out (D-541): a thought, without when.
 pub(crate) fn told(

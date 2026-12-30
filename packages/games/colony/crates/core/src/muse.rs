@@ -46,6 +46,7 @@ antwika_abi::reads! {
         wears: crate::Wears,
         loss: crate::Loss,
         buried: crate::Buried,
+        temper: crate::Temper,
     }
 }
 
@@ -93,6 +94,97 @@ pub fn thought(
         })
 }
 
+/// How hard one is: by what it cares, kind, neither, or hard, as its hopes
+/// are put (D-553).
+pub fn hardness(care: u32) -> u32 {
+    match care {
+        600.. => 0,
+        300..=599 => 1,
+        _ => 2,
+    }
+}
+
+/// What lies between a dwarf and whom it thinks of, and beyond that (D-553).
+#[derive(Clone, Copy, Debug)]
+pub struct Between {
+    pub regard: Regard,
+    /// The friend whose side it took against that one, if it still lives.
+    pub sided: Option<Entity>,
+    /// One dead that both of them mourn.
+    pub lost: Option<Entity>,
+}
+
+/// All that may lie behind the thought `number` of one that `between` is of,
+/// from what was done and what was once felt: each the number of a past, and
+/// whom that names, if any. `fond` and `hated` are as `feel` has them.
+pub fn behind(number: u32, between: &Between, (fond, hated): (i32, i32)) -> Vec<(u32, Entity)> {
+    use crate::content::{pasts, thoughts};
+    use common_components::chronicle;
+    let regard = &between.regard;
+    let mut found: Vec<(u32, Entity)> = Vec::new();
+    let mut so = |holds: bool, past: u32| found.extend(holds.then_some((past, Entity::NONE)));
+    match number {
+        thoughts::FOE | thoughts::QUARREL => {
+            so(regard.best >= fond, pasts::TURNED);
+            so(regard.bad >= 3, pasts::FEUD);
+            so(regard.last == chronicle::STOLE, pasts::ROBBED);
+            so(regard.last == chronicle::SHOVED, pasts::SHOVED);
+            let row = regard.last == chronicle::ARGUED && number == thoughts::FOE;
+            so(row, pasts::ROW);
+            found.extend(between.sided.map(|friend| (pasts::SIDED, friend)));
+        }
+        thoughts::FRIEND | thoughts::MISSES | thoughts::NEW_FRIEND => {
+            so(regard.worst <= hated, pasts::MADE_UP);
+            so(regard.last == chronicle::FED, pasts::FED);
+            let old = regard.good >= 3 || regard.warmth >= fond.saturating_mul(7);
+            so(old && number != thoughts::NEW_FRIEND, pasts::OLD_FRIENDS);
+            found.extend(between.lost.map(|lost| (pasts::SAME_LOSS, lost)));
+        }
+        thoughts::GRIEF | thoughts::MOURNS | thoughts::UNBURIED | thoughts::MISSING => {
+            let quarrelled = regard.last == chronicle::ARGUED || regard.warmth < 0;
+            so(quarrelled, pasts::DEAD_ROW);
+            so(regard.warmth >= fond.saturating_mul(3), pasts::DEAD_FRIEND);
+        }
+        _ => {}
+    }
+    found
+}
+
+/// The hope that goes with the thought `number`, if one does.
+pub fn before(number: u32) -> Option<u32> {
+    use crate::content::{hopes, thoughts as t};
+    Some(match number {
+        t::FOE | t::QUARREL => hopes::FOE,
+        t::FRIEND | t::NEW_FRIEND => hopes::FRIEND,
+        t::MISSES => hopes::MISSES,
+        t::PARENT | t::NEWBORN => hopes::CHILD,
+        t::GRIEF | t::MOURNS => hopes::GRAVE,
+        t::UNBURIED | t::MISSING => hopes::BURY,
+        t::THIRSTY | t::HUNGRY | t::TIRED => hopes::NEED,
+        t::LONELY | t::BORED => hopes::COMPANY,
+        t::PAIN | t::AILING | t::SLIPPED | t::CAVE_IN => hopes::BODY,
+        t::UNPAID | t::WISHES => hopes::COIN,
+        t::NO_PICK | t::WORE_OUT | t::WORN_OUT => hopes::TOOL,
+        t::BUILT | t::BUILDING | t::DRAFTING | t::OWN_IDEA | t::BEAUTY | t::CONTENT => hopes::BUILD,
+        t::OLD => hopes::YEARS,
+        t::ROBBED => hopes::THEFT,
+        t::DARK => hopes::DARK,
+        t::MISERABLE => hopes::DESPAIR,
+        t::CHILD => hopes::YOUNG,
+        t::CRAFTING | t::LIKES_WORK | t::DRESSED => hopes::CRAFT,
+        _ => return None,
+    })
+}
+
+/// One of the ways of putting the past or the hope numbered `number`, as a
+/// thought keeps it: 0 is none.
+pub fn put(number: u32, way: u32) -> u32 {
+    number
+        .saturating_mul(WAYS)
+        .saturating_add(way.min(WAYS.saturating_sub(1)))
+        .saturating_add(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,5 +207,66 @@ mod tests {
             THOUGHTS_WEIGH.len(),
             usize::try_from(thoughts::IDLE).unwrap() + 1
         );
+    }
+
+    #[test]
+    fn what_lies_behind_a_thought_is_what_was_done_and_what_was_felt() {
+        use crate::content::pasts;
+        use common_components::chronicle;
+        let friend = Entity::new(9, 0);
+        let of = |number: u32, regard: Regard, other: Option<Entity>| {
+            let between = Between {
+                regard,
+                sided: other,
+                lost: other,
+            };
+            let found = behind(number, &between, (100, -400));
+            found.into_iter().map(|(past, _)| past).collect::<Vec<_>>()
+        };
+        let felt = |warmth: i32, last: u32| Regard {
+            warmth,
+            last,
+            ..Regard::default()
+        };
+        let foe = thoughts::FOE;
+        assert_eq!(of(foe, felt(-500, chronicle::ARGUED), None), [pasts::ROW]);
+        assert_eq!(of(foe, felt(-500, chronicle::STOLE), None), [pasts::ROBBED]);
+        let old = Regard {
+            best: 200,
+            bad: 4,
+            ..felt(-500, chronicle::SHOVED)
+        };
+        assert_eq!(
+            of(foe, old, Some(friend)),
+            [pasts::TURNED, pasts::FEUD, pasts::SHOVED, pasts::SIDED]
+        );
+        let made_up = Regard {
+            worst: -600,
+            good: 3,
+            ..felt(300, chronicle::FED)
+        };
+        assert_eq!(
+            of(thoughts::FRIEND, made_up, Some(friend)),
+            [
+                pasts::MADE_UP,
+                pasts::FED,
+                pasts::OLD_FRIENDS,
+                pasts::SAME_LOSS
+            ]
+        );
+        let mourns = thoughts::MOURNS;
+        assert_eq!(of(mourns, felt(400, 0), None), [pasts::DEAD_FRIEND]);
+        assert_eq!(of(mourns, felt(-40, 0), None), [pasts::DEAD_ROW]);
+        assert!(of(thoughts::IDLE, felt(400, 0), None).is_empty());
+    }
+
+    #[test]
+    fn a_hope_is_put_as_kindly_as_one_is() {
+        assert_eq!([700, 400, 100].map(hardness), [0, 1, 2]);
+        let hoped = (0..=thoughts::IDLE).filter_map(before);
+        let hoped: BTreeSet<u32> = hoped.collect();
+        assert_eq!(hoped.len(), 18, "each hope goes with some thought");
+        assert_eq!(before(thoughts::IDLE), None);
+        assert_eq!((put(0, 0), put(2, 7)), (1, 9));
     }
 }

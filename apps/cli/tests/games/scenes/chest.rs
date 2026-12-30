@@ -179,8 +179,9 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
         // Whether it sets out to make one while both lie for sale as they
         // did: a dwarf may buy one meanwhile, and then one is wanted.
         scene
-            // Its packs, chairs and tables first (D-525).
-            .play_until(7000, |world| {
+            // Its packs, chairs and tables first (D-525): by the 7,400th tick,
+            // a breath between each (D-558).
+            .play_until(9000, |world| {
                 let as_they_were = lying
                     .iter()
                     .all(|&chest| value(world, "Owner", chest).is_some() == owner.is_some());

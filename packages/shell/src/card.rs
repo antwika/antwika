@@ -2,6 +2,10 @@
 //! time, bars, a family, who feels what for whom, a court's list, and one
 //! person's own. Each draws itself as it is looked at, a part after another.
 
+mod goods;
+
+pub use goods::{Bag, Shelf, Step};
+
 use antwika_gui::{CELL, Rect};
 use antwika_render_wgpu::overlay::Overlay;
 
@@ -66,10 +70,76 @@ pub enum Card {
         /// What for, each good or not.
         lines: Vec<(bool, String)>,
     },
+    /// What the colony has, by the sort of thing (D-554).
+    Shelves { title: String, shelves: Vec<Shelf> },
+    /// A whole in its parts, each its name and how many.
+    Whole {
+        title: String,
+        parts: Vec<(String, i64)>,
+    },
+    /// What there is more and fewer of: each its kind, its name and by how
+    /// many.
+    Moves {
+        title: String,
+        moves: Vec<(u32, String, i64)>,
+    },
+    /// What one has on it.
+    Kit {
+        who: u32,
+        title: String,
+        bags: Vec<Bag>,
+    },
+    /// How one's body fares: its needs, each how full, in hundredths; and
+    /// its hurt parts, each how well it is, and what is wrong with it.
+    Body {
+        who: u32,
+        title: String,
+        needs: Vec<(String, u32)>,
+        parts: Vec<(String, u32, String)>,
+    },
+    /// What came between two: when, what, and whether it was good; and how
+    /// each feels for the other.
+    Thread {
+        title: String,
+        pair: [(u32, String); 2],
+        rows: Vec<(String, String, bool)>,
+        warmth: (i64, i64),
+    },
+    /// Who holds which office, and the laws, each as it is told and by how
+    /// much it changed (D-556).
+    Laws {
+        title: String,
+        offices: Vec<(String, u32, String)>,
+        laws: Vec<(String, String, i64)>,
+    },
+    /// Who would have how many votes, and whose; and who holds the office.
+    Vote {
+        title: String,
+        runs: Vec<(u32, String, Vec<u32>)>,
+        holder: Option<u32>,
+    },
+    /// One step of all there is to learn to make (D-557): what it takes, it
+    /// itself, what comes of it, and how many of all things have been made.
+    Path {
+        title: String,
+        takes: Vec<Step>,
+        middle: Step,
+        gives: Vec<Step>,
+        done: (usize, usize),
+    },
 }
 
-/// The tile somebody is drawn as, by its slot.
-pub type Faces<'a> = &'a dyn Fn(u32) -> Option<u16>;
+/// Something with a look of its own: somebody or something there is, by its
+/// slot; a kind of thing; and a place where things are made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    One(u32),
+    Kind(u32),
+    Shop(u32),
+}
+
+/// The tile something is drawn as.
+pub type Faces<'a> = &'a dyn Fn(Look) -> Option<u16>;
 
 const PAPER: [u8; 4] = [18, 18, 30, 238];
 const INK: [u8; 4] = [240, 240, 240, 255];
@@ -171,7 +241,7 @@ fn face(
         [230, 205, 130, 255],
     );
     overlay.fill(corner, (side, side), [52, 46, 62, 255]);
-    if let Some(tile) = faces(who) {
+    if let Some(tile) = faces(Look::One(who)) {
         overlay.icon(corner, (side, side), tile);
     }
     rimmed(overlay, (at.0, at.1 + size / 2.0 + 2.0 * k), k, INK, name);
@@ -184,7 +254,16 @@ fn title(card: &Card) -> &str {
         | Card::Bars { title, .. }
         | Card::Tree { title, .. }
         | Card::Web { title, .. }
-        | Card::List { title, .. } => title,
+        | Card::List { title, .. }
+        | Card::Shelves { title, .. }
+        | Card::Whole { title, .. }
+        | Card::Moves { title, .. }
+        | Card::Kit { title, .. }
+        | Card::Body { title, .. }
+        | Card::Thread { title, .. }
+        | Card::Laws { title, .. }
+        | Card::Vote { title, .. }
+        | Card::Path { title, .. } => title,
         Card::Profile { name, .. } => name,
     }
 }
@@ -254,6 +333,36 @@ pub fn draw(
             lines,
             ..
         } => profile(overlay, (*who, role, *fares, lines), inside, k, age, faces),
+        Card::Shelves { shelves, .. } => goods::shelves(overlay, shelves, inside, k, age, faces),
+        Card::Whole { parts, .. } => goods::whole(overlay, parts, inside, k, age),
+        Card::Moves { moves, .. } => goods::moves(overlay, moves, inside, k, age, faces),
+        Card::Kit { who, bags, .. } => goods::kit(overlay, (*who, bags), inside, k, age, faces),
+        Card::Body {
+            who, needs, parts, ..
+        } => goods::body(overlay, (*who, needs, parts), inside, k, age, faces),
+        Card::Thread {
+            pair, rows, warmth, ..
+        } => goods::thread(overlay, (pair, rows, *warmth), inside, k, age, faces),
+        Card::Laws { offices, laws, .. } => {
+            goods::laws(overlay, (offices, laws), inside, k, age, faces);
+        }
+        Card::Vote { runs, holder, .. } => {
+            goods::vote(overlay, (runs, *holder), inside, k, age, faces);
+        }
+        Card::Path {
+            takes,
+            middle,
+            gives,
+            done,
+            ..
+        } => goods::path(
+            overlay,
+            (takes, middle, gives, *done),
+            inside,
+            k,
+            age,
+            faces,
+        ),
     }
 }
 
@@ -333,7 +442,7 @@ fn bars(
         let grown = eased_in(age, 0.35 + at as f32 * 0.12, 0.5);
         let y = area.y + at as f32 * row;
         let middle = y + (row - 8.0 * k) / 2.0;
-        if let Some(tile) = who.and_then(faces) {
+        if let Some(tile) = who.and_then(|who| faces(Look::One(who))) {
             overlay.icon((area.x, y), (icon, icon), tile);
         }
         overlay.text((area.x + icon + 3.0 * k, middle), k, INK, name);
@@ -585,7 +694,7 @@ mod tests {
             w: 500.0,
             h: 400.0,
         };
-        let faces = |slot: u32| (slot != 9).then_some(7);
+        let faces = |look: Look| (look != Look::One(9)).then_some(7);
         draw(&mut overlay, card, area, 1.5, age, [200, 100, 50], &faces);
         overlay
     }
@@ -593,6 +702,11 @@ mod tests {
     /// Every card there is, each with more and with less in it.
     fn cards() -> Vec<Card> {
         let who = |slot: u32| (slot, format!("dwarf{slot}"));
+        let step = |kind: u32, known: bool| Step {
+            look: Look::Kind(kind),
+            name: "a thing".into(),
+            known,
+        };
         vec![
             Card::Graph {
                 title: "a long title that does not fit in the head of so small a card".into(),
@@ -628,6 +742,120 @@ mod tests {
             Card::List {
                 title: "list".into(),
                 rows: vec![("now".into(), "a deed".into()), ("then".into(), "b".into())],
+            },
+            Card::Shelves {
+                title: "shelves".into(),
+                shelves: vec![
+                    Shelf {
+                        name: "food".into(),
+                        count: 40,
+                        change: 3,
+                        kinds: (0..30).map(|kind| (kind, 12)).collect(),
+                    },
+                    Shelf {
+                        name: "stone".into(),
+                        count: 1,
+                        change: -3,
+                        kinds: vec![(3, 1)],
+                    },
+                    Shelf {
+                        name: "wood".into(),
+                        count: 1,
+                        change: 0,
+                        kinds: vec![],
+                    },
+                ],
+            },
+            Card::Whole {
+                title: "whole".into(),
+                parts: vec![("about".into(), 3), ("put away".into(), 1)],
+            },
+            Card::Moves {
+                title: "moves".into(),
+                moves: vec![
+                    (1, "ale".into(), 5),
+                    (
+                        2,
+                        "a thing with a name far too long to be told in full here".into(),
+                        -9,
+                    ),
+                ],
+            },
+            Card::Kit {
+                who: 1,
+                title: "kit".into(),
+                bags: vec![
+                    Bag {
+                        name: "hand".into(),
+                        kind: None,
+                        worn: Some(90),
+                        room: 0,
+                        inside: vec![(4, 1)],
+                    },
+                    Bag {
+                        name: "pack".into(),
+                        kind: Some(5),
+                        worn: None,
+                        room: 8,
+                        inside: (0..40).map(|kind| (kind, 2)).collect(),
+                    },
+                ],
+            },
+            Card::Body {
+                who: 1,
+                title: "body".into(),
+                needs: vec![
+                    ("food".into(), 20),
+                    ("water".into(), 50),
+                    ("sleep".into(), 90),
+                ],
+                parts: vec![("leg".into(), 40, "cut".into())],
+            },
+            Card::Body {
+                who: 1,
+                title: "body".into(),
+                needs: vec![],
+                parts: vec![],
+            },
+            Card::Thread {
+                title: "thread".into(),
+                pair: [who(1), who(2)],
+                rows: vec![
+                    ("now".into(), "a row".into(), false),
+                    ("then".into(), "a gift".into(), true),
+                ],
+                warmth: (-300, 200),
+            },
+            Card::Laws {
+                title: "laws".into(),
+                offices: vec![("judge".into(), 1, "Dorna".into())],
+                laws: vec![
+                    ("tax".into(), "20%".into(), 5),
+                    ("rent".into(), "1%".into(), -5),
+                    ("fine".into(), "0%".into(), 0),
+                ],
+            },
+            Card::Vote {
+                title: "vote".into(),
+                runs: vec![
+                    (1, "Dorna".into(), (2..60).collect()),
+                    (2, "Brakk".into(), vec![1]),
+                ],
+                holder: Some(1),
+            },
+            Card::Path {
+                title: "path".into(),
+                takes: vec![step(1, true), step(2, false)],
+                middle: step(3, true),
+                gives: vec![step(4, false)],
+                done: (3, 40),
+            },
+            Card::Path {
+                title: "path".into(),
+                takes: vec![],
+                middle: step(9, false),
+                gives: vec![],
+                done: (0, 0),
             },
             Card::Profile {
                 who: 1,
