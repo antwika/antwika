@@ -491,6 +491,28 @@ fn one_that_grieves_thinks_of_whom_it_lost() {
 }
 
 #[test]
+fn grief_wears_off_once_the_dead_is_buried_and_sooner_after_a_farewell() {
+    // D-532, D-533: a point of it each 36 ticks, or each 9 for one that said
+    // farewell; and none while the dead lies unburied.
+    let left = |buried: bool, farewell: bool| {
+        let lost = format!(
+            r#"(id: "lost", components: {{"Loss": {{"who": Signal(Entity("dwarf-0")), "of": Signal(Entity("dwarf-1")), "told": Signal(None), "weight": Int(900), "farewell": Bool({farewell})}}}}),"#
+        );
+        let scene = Scene::new("minds-pair").dead("dwarf-1").work_add(&lost);
+        let scene = if buried {
+            scene.also("dwarf-1", r#""Buried": {}"#)
+        } else {
+            scene
+        };
+        let world = scene.play_with(360, &["mourn"]);
+        loss(&world, scene.slot("dwarf-0"), scene.slot("dwarf-1")).unwrap()[10]
+    };
+    assert_eq!(left(false, false), 900, "unburied");
+    assert_eq!(left(true, false), 890);
+    assert_eq!(left(true, true), 860);
+}
+
+#[test]
 fn past_its_prime_a_dwarf_stiffens_and_weakens_and_an_organ_fails_till_it_is_eased() {
     // D-536: seventy, a birthday a tick away.
     let scene = aged(Scene::new("carry-pair"), "dwarf-0", 900_000)
