@@ -12324,6 +12324,31 @@ simulated.
 - **D-547: air over a lake is no floor.** The channel showed the same dwarf fall
   again and again: air with something solid under it could be walked on. A
   dwarf that falls again and again is a sign the watch stops at.
+- **D-548: the view looks ahead only slightly.** The lead of
+  D-544, up to three tiles and turning with each step, made the owner sick. It
+  is now some 0.2 s of the way once its own lag is taken off, 1.4 tiles at the
+  most, and takes up a new way over a second or two. After one that paces three
+  tiles to and fro the view sways 2.8 tiles, where it swayed 6.3.
+- **D-549: the channel looks at the tick it draws.** It asked where all is
+  before the scene had been drawn for a new tick, so at each tick, for a frame,
+  the names stood where theirs had been before, and the camera was pulled back
+  with them. The scene is drawn first now. At a blow the names shake with the
+  world, not against it.
+- **D-550: the channel is on a delay.** The owner's ask, as a live broadcast
+  is. While it is on, the engine gets 45 seconds ahead of what is shown, a tick
+  a frame, and the session keeps what each tick changes till it is shown
+  (`Session::foresee`, `ahead.rs`). Turned off, those are shown first, and
+  nothing jumps. Saving saves what is shown; an input, or plugins loaded anew,
+  have the engine go back to it. Kept as the engine tells of them, whole
+  columns, the ticks took 577 MB; kept as the numbers that are others, 4 MB.
+- **D-551: the show goes on in parts.** It went from thing to thing each ten
+  seconds, and left a fight for a goat. Now it stays with one dwarf for half a
+  minute or more (`broadcast/plan.rs`): who that is, what it is at, what
+  befalls it, its family, quarrels and court cases; then goes on to one that
+  has to do with it or is close by, if there is one. Knowing what comes, it
+  is there some seconds before a death or a fight, stays till after what it
+  waits for, and hints at it. Only what is grave cuts in. With nothing to say
+  it watches in silence, for a while. All of a part is as close by.
 
 ## Open questions
 

@@ -3,6 +3,7 @@
 //! engine only through its C table (D-42), and holds no state of its own
 //! besides a decoded copy of the world for drawing.
 
+use crate::ahead::Change;
 use antwika_abi::runtime::{Delta, Manifest, RawPlugin, RawPluginHost};
 use antwika_domain::entity::Entity;
 use antwika_domain::input::InputEvent;
@@ -107,6 +108,18 @@ pub struct Session {
     /// The engine that runs somewhere else in place of `engine`, if one
     /// is to (D-480); `engine` is then kept for when it is gone.
     away: Option<Away>,
+    /// What is shown while the engine is ahead of it (D-550); `world` is
+    /// the engine's then.
+    behind: Option<Behind>,
+}
+
+/// The world as it is shown while the engine is ahead of it (D-550), as a
+/// live broadcast is some seconds behind what it films: what changed in the
+/// ticks between, one after another, and how many of them there should be.
+struct Behind {
+    world: World,
+    ticks: VecDeque<Change>,
+    wants: usize,
 }
 
 /// The engine's pace and load over a second of real time (D-427): ticks
@@ -190,6 +203,7 @@ impl Session {
             shown: Duration::ZERO,
             between: Duration::ZERO,
             away: None,
+            behind: None,
         })
     }
 
@@ -199,10 +213,129 @@ impl Session {
         self.compute = Some(compute);
     }
 
-    /// The current state.
+    /// The current state, as it is shown.
     #[must_use]
     pub fn world(&self) -> &World {
-        &self.world
+        self.behind
+            .as_ref()
+            .map_or(&self.world, |behind| &behind.world)
+    }
+
+    /// Has the engine run `ticks` ahead of what is shown (D-550), so that
+    /// whoever films it knows what comes. It gets there little by little; with
+    /// none, what it is ahead is shown first, and nothing jumps.
+    pub fn foresee(&mut self, ticks: usize) {
+        if ticks > 0 && self.behind.is_none() {
+            self.behind = Some(Behind {
+                world: self.world.clone(),
+                ticks: VecDeque::new(),
+                wants: 0,
+            });
+        }
+        self.behind.iter_mut().for_each(|it| it.wants = ticks);
+    }
+
+    /// The state the engine is at, if that is ahead of what is shown.
+    #[must_use]
+    pub fn ahead(&self) -> Option<&World> {
+        self.behind.as_ref().map(|_| &self.world)
+    }
+
+    /// The engine goes back to what is shown: what was to come is not to be,
+    /// something being about to change it.
+    fn rewind(&mut self) -> Result<(), String> {
+        let Some(behind) = self.behind.take() else {
+            return Ok(());
+        };
+        let snapshot = encode(&behind.world);
+        self.engine.load(&snapshot)?;
+        self.send_off(&snapshot);
+        self.under_way = false;
+        self.refresh()
+    }
+
+    /// Shows the next of the ticks the engine is ahead: whether there was one.
+    fn show_next(&mut self) -> bool {
+        let next = self.behind.as_mut().and_then(|behind| {
+            let change = behind.ticks.pop_front()?;
+            Some((change, &mut behind.world))
+        });
+        next.map(|(change, world)| change.play(world)).is_some()
+    }
+
+    /// How many ticks the engine is short of being as far ahead as it should.
+    fn short(&self) -> usize {
+        let asked = self.away.as_ref().map_or(0, |away| away.asked.len());
+        self.behind.as_ref().map_or(0, |behind| {
+            behind.wants.saturating_sub(behind.ticks.len() + asked)
+        })
+    }
+
+    /// Lets the engine get ahead, a tick or a piece of one, or more while
+    /// `spare` says there is time; and shows the `due` ticks of those it is
+    /// ahead. How many were shown.
+    fn play_behind(
+        &mut self,
+        due: u32,
+        spare: Option<&mut dyn FnMut() -> bool>,
+    ) -> Result<u32, String> {
+        let short = self.short();
+        if let Some(away) = self.working_away() {
+            let room = ASKED.saturating_sub(away.asked.len()).min(short);
+            (0..room).for_each(|_| away.ask(1));
+        } else if short > 0 {
+            match spare {
+                Some(spare) => loop {
+                    self.under_way = !self.engine.slice()?;
+                    if !self.under_way {
+                        self.refresh()?;
+                    }
+                    if self.short() == 0 || !spare() {
+                        break;
+                    }
+                },
+                None => self.work(1)?,
+            }
+        }
+        let mut done = 0;
+        while done < due && self.hold.is_zero() {
+            if !self.show_next() {
+                break;
+            }
+            done = done.saturating_add(1);
+            if !self.watcher.is_empty() {
+                let fired = self
+                    .watcher
+                    .look(self.behind.as_ref().map_or(&self.world, |it| &it.world));
+                self.fire(fired);
+            }
+        }
+        let interval = self.interval();
+        // What is not there yet waits, two ticks at the most.
+        let waits = interval.saturating_mul(due.saturating_sub(done));
+        let most = interval.saturating_mul(2);
+        if !waits.is_zero() {
+            self.backlog = self.backlog.saturating_add(waits).min(most);
+        }
+        // Caught up with, the engine is shown as it goes again.
+        let caught = self
+            .behind
+            .as_ref()
+            .is_some_and(|it| it.wants == 0 && it.ticks.is_empty());
+        let asked = self.away.as_ref().is_some_and(|it| !it.asked.is_empty());
+        if caught && !asked {
+            self.behind = None;
+            (self.shown, self.between) = (self.backlog, Duration::ZERO);
+        }
+        self.halted();
+        Ok(done)
+    }
+
+    /// Runs the engine `count` ticks on, whole.
+    fn work(&mut self, count: u64) -> Result<(), String> {
+        self.engine.tick(count)?;
+        self.under_way = false;
+        self.refresh()
     }
 
     /// What the composition said.
@@ -224,6 +357,9 @@ impl Session {
     /// Sends a key's press or release to the game, for the tick about to
     /// run, and records it for replays.
     pub fn input(&mut self, kind: u32, pressed: bool) {
+        // It is of what is shown: what the engine is ahead is not to be. A
+        // state of its own is one it can go back to.
+        self.rewind().ok();
         let event = InputEvent {
             tick: self.next_tick(),
             kind,
@@ -242,7 +378,8 @@ impl Session {
     /// them now does not fire them.
     pub fn watch(&mut self, watches: Vec<crate::Watch>) {
         self.watcher = crate::Watcher::new(watches);
-        self.watcher.look(&self.world);
+        self.watcher
+            .look(self.behind.as_ref().map_or(&self.world, |it| &it.world));
     }
 
     /// What is said over what now, as watches had it said (D-403).
@@ -278,7 +415,7 @@ impl Session {
         // step in the interval, then held them all still till the next
         // tick came, and they walked in lockstep, stop and go.
         let interval = self.interval();
-        let (into, over) = match self.pieces {
+        let (into, over) = match self.pieces && self.behind.is_none() {
             true => (self.shown, self.between.max(interval)),
             false => (self.backlog, interval),
         };
@@ -305,7 +442,7 @@ impl Session {
         format!(
             "{} · tick {} · {speed}{state}",
             self.manifest.name,
-            self.world.tick()
+            self.world().tick()
         )
     }
 
@@ -313,7 +450,12 @@ impl Session {
     /// engine: the values systems wrote, and the commands of ticks that
     /// spawned or took away (D-455).
     fn refresh(&mut self) -> Result<(), String> {
-        self.engine.follow(&mut self.world)
+        let Some(behind) = &mut self.behind else {
+            return self.engine.follow(&mut self.world);
+        };
+        let change = Change::follow(&self.engine.changes(), &mut self.world)?;
+        behind.ticks.push_back(change);
+        Ok(())
     }
 
     /// Runs `count` ticks at once.
@@ -322,6 +464,17 @@ impl Session {
     ///
     /// A tick that fails.
     pub fn run(&mut self, count: u64) -> Result<(), String> {
+        if self.behind.is_some() {
+            for _ in 0..count {
+                // As far ahead as it should be, and one to show.
+                while self.short() > 0 || self.behind.as_ref().is_some_and(|it| it.ticks.is_empty())
+                {
+                    self.work(1)?;
+                }
+                self.show_next();
+            }
+            return Ok(());
+        }
         // One under way in pieces is finished as the first of them.
         self.engine.tick(count)?;
         (self.under_way, self.shown) = (false, Duration::ZERO);
@@ -363,10 +516,10 @@ impl Session {
     /// somewhere else, the copy that follows it, with the input for ticks
     /// it has not told of yet.
     fn snapshot(&self) -> Vec<u8> {
-        if !self.runs_away() {
+        if !self.runs_away() && self.behind.is_none() {
             return self.engine.snapshot();
         }
-        let mut world = self.world.clone();
+        let mut world = self.world().clone();
         let now = world.tick();
         let ahead = self.log.iter().filter(|event| event.tick >= now);
         world.push_inputs(ahead.cloned());
@@ -489,6 +642,11 @@ impl Session {
                     sum.0 = sum.0.saturating_add(took);
                     sum.1 = sum.1.saturating_add(runs);
                 }
+                if let Some(behind) = &mut self.behind {
+                    let change = Change::follow(&delta, &mut self.world)?;
+                    behind.ticks.push_back(change);
+                    return Ok(0);
+                }
                 Delta::follow(&delta, &mut self.world)?;
                 // Drawn moving over the time it took to come, as one
                 // worked out in pieces is; of several at once only the
@@ -506,7 +664,9 @@ impl Session {
     /// Goes on with the engine here, from the state as it is shown.
     fn come_back(&mut self) -> Result<(), String> {
         if self.runs_away() {
-            self.engine.load(&self.snapshot())?;
+            let snapshot = self.snapshot();
+            self.behind = None;
+            self.engine.load(&snapshot)?;
             self.refresh()?;
         }
         self.away = None;
@@ -691,8 +851,12 @@ impl Session {
             self.backlog = Duration::ZERO;
         }
         if let Some(halt) = self.halt {
-            let left = halt.saturating_sub(self.next_tick());
+            let now = self.behind.as_ref().map(|it| it.world.tick());
+            let left = halt.saturating_sub(now.unwrap_or_else(|| self.next_tick()));
             due = due.min(u32::try_from(left).unwrap_or(u32::MAX));
+        }
+        if self.behind.is_some() {
+            return self.play_behind(due, spare);
         }
         if let Some(away) = self.working_away() {
             // What it has no room for waits, two ticks at the most, as
@@ -759,7 +923,7 @@ impl Session {
 
     /// Pauses at the tick it was to, if it is there.
     fn halted(&mut self) {
-        if self.halt.is_some_and(|halt| self.world.tick() >= halt) {
+        if self.halt.is_some_and(|halt| self.world().tick() >= halt) {
             (self.paused, self.halt, self.backlog) = (true, None, Duration::ZERO);
         }
     }
@@ -809,12 +973,15 @@ impl Session {
                 if !self.paused {
                     return Err("pause first, then step".into());
                 }
+                if self.show_next() {
+                    return Ok(format!("stepped to tick {}", self.world().tick()));
+                }
                 if let Some(away) = self.working_away() {
                     away.ask(1);
                     return Ok("stepping".into());
                 }
                 self.run(1)?;
-                Ok(format!("stepped to tick {}", self.world.tick()))
+                Ok(format!("stepped to tick {}", self.world().tick()))
             }
             Action::Faster | Action::Slower => {
                 self.speed = match action {
@@ -830,19 +997,20 @@ impl Session {
                     .map_err(|error| error.0)?;
                 self.saved = Some(snapshot);
                 self.log.clear();
-                Ok(format!("saved tick {} to {SNAPSHOT}", self.world.tick()))
+                Ok(format!("saved tick {} to {SNAPSHOT}", self.world().tick()))
             }
             Action::SaveTexture => {
                 let texture = to_texture(&self.snapshot()).map_err(|error| format!("{error:?}"))?;
                 let png = antwika_storage_fs::encode_png(&texture)?;
                 self.storage.write(TEXTURE, &png).map_err(|error| error.0)?;
-                Ok(format!("saved tick {} to {TEXTURE}", self.world.tick()))
+                Ok(format!("saved tick {} to {TEXTURE}", self.world().tick()))
             }
             Action::Load => {
                 let snapshot = self.storage.read(SNAPSHOT).map_err(|error| error.0)?;
                 self.engine
                     .load(&snapshot)
                     .map_err(|error| format!("{SNAPSHOT}: {error}"))?;
+                self.behind = None;
                 self.send_off(&snapshot);
                 self.saved = Some(snapshot);
                 self.log.clear();
@@ -852,7 +1020,7 @@ impl Session {
             }
             Action::Replay => {
                 let saved = self.saved.clone().ok_or("save first, then replay")?;
-                let ticks = self.world.tick().saturating_sub(decoded(&saved)?.tick());
+                let ticks = self.world().tick().saturating_sub(decoded(&saved)?.tick());
                 let compute = self.compute.as_ref();
                 let mut replayed = start(
                     &self.runtime,
@@ -870,11 +1038,13 @@ impl Session {
                 Err("the engine runs elsewhere: nothing to load again".into())
             }
             Action::Reload => {
+                self.rewind()?;
                 self.engine
                     .replace_plugins(raw_plugins(self.host.as_mut(), &self.manifest)?)?;
                 Ok(format!("reloaded plugins at tick {}", self.world.tick()))
             }
             Action::ReloadEngine => {
+                self.rewind()?;
                 let runtime = (self.loader)()?;
                 let snapshot = self.engine.snapshot();
                 let compute = self.compute.as_ref();

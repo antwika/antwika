@@ -188,6 +188,7 @@ impl App {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         gpu.view.passed(elapsed);
+        gpu.view.foresee(&mut self.controls.session);
         gpu.view.say(self.controls.session.sayings());
         gpu.view.pace(self.controls.session.pace());
         gpu.view.draw(

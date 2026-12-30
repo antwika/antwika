@@ -1,0 +1,473 @@
+//! What the channel shows next (D-551). It goes on in parts: it stays with one
+//! dwarf for half a minute or more, says who it is, what it is at, what comes
+//! of it and what lies behind it, and only then goes on, to one that has to do
+//! with it if there is one. It knows what comes, the engine being some way
+//! ahead of what is shown (D-550), as those who make live television do: it is
+//! there before a thing happens, and not on its way when it does.
+
+use super::{Director, Event, Eyes, Of, Shot, reading};
+use crate::insight::About;
+use antwika_domain::entity::Entity;
+use antwika_render_wgpu::appearance::Tone;
+use std::collections::BTreeMap;
+
+/// How long a part lasts, in seconds: at the least, unless there is nothing
+/// more to show of it; and at the most, but for what is under way.
+const LEAST: f32 = 34.0;
+const MOST: f32 = 80.0;
+const STAKES_MOST: f32 = 110.0;
+/// How long it stays on after the last there was to tell of it.
+const AFTER: f32 = 12.0;
+/// How long it watches on without a word at a time, and in all.
+const WATCHES: f32 = 3.0;
+const IDLE: f32 = 12.0;
+/// How long till what one is at is told of again.
+const AGAIN: f32 = 16.0;
+/// How long before a grave thing it goes there, and how long before any it
+/// does not leave.
+const EVE: f32 = 9.0;
+const SOON: f32 = 14.0;
+/// What a story weighs that is worth waiting for, and that cuts in on a
+/// word said of the same one.
+const TELLING: i32 = 40;
+/// What a story weighs that is worth cutting in on another's part.
+pub(super) const GRAVE: i32 = 90;
+/// What a scene weighs in which much is at stake, a fight or a flight.
+const STAKES: i32 = 70;
+/// How often it looks for what would cut in, in seconds, and how long what
+/// is on is left alone at the least.
+const LOOKS: f32 = 0.7;
+const HOLD: f32 = 2.6;
+/// How near the other of the two must be to be shown with it, in tiles.
+const NEAR: f32 = 14.0;
+/// How high the view is in a part, in tiles: the same all through it.
+const TILES: f32 = 10.0;
+/// How many insights a part has at the most, and after how many parts comes
+/// one that is of them all, or the story so far.
+const INSIGHTS: usize = 2;
+const BETWEEN: usize = 3;
+/// How many it remembers to have stayed with, not to go back to so soon.
+const LED: usize = 6;
+/// How often the world to come is looked at, in seconds of play.
+const SAMPLED: u64 = 2;
+
+/// A part of the show: whom it stays with.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Part {
+    pub(super) lead: Entity,
+    /// Who else it is about, if anybody.
+    with: Entity,
+    age: f32,
+    lasts: f32,
+    /// How long it has watched on with nothing to say.
+    idle: f32,
+    beats: usize,
+    insights: usize,
+    /// Whether it was told what the one was through before.
+    pub(super) recalled: bool,
+    /// What each was at that was told of, and how long ago.
+    told: BTreeMap<(Of, Entity), f32>,
+}
+
+impl Part {
+    /// How high the view is, in tiles, for something of `weight`.
+    pub(super) fn tiles(&self, weight: i32, wants: f32) -> f32 {
+        if weight >= STAKES { wants } else { TILES }
+    }
+
+    fn has(&self, who: Entity) -> bool {
+        who != Entity::NONE && (who == self.lead || who == self.with)
+    }
+
+    /// Whether `event` is of whom it stays with.
+    fn of(&self, event: &Event) -> bool {
+        event.who == self.lead || event.other == self.lead
+    }
+}
+
+/// What is known of the world to come.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Coming {
+    /// What will have happened, the first first.
+    events: Vec<Event>,
+    /// Up to when it is known, and when it was last looked at what goes on.
+    known: u64,
+    sampled: u64,
+    /// Until when each is in something where much is at stake.
+    stakes: BTreeMap<Entity, u64>,
+}
+
+impl Director {
+    /// Takes note of what comes, `ahead` being the world some way on from the
+    /// tick `now` that is shown.
+    pub fn foresee(&mut self, ahead: &Eyes<'_>, now: u64) {
+        let to = ahead.world.tick();
+        let coming = &mut self.coming;
+        if coming.known < now || coming.known > to {
+            *coming = Coming {
+                known: now,
+                sampled: now,
+                ..Coming::default()
+            };
+        }
+        coming.events.retain(|event| event.when >= now);
+        coming.stakes.retain(|_, until| *until >= now);
+        let every = SAMPLED.saturating_mul(u64::from(ahead.cast.clock.max(1)));
+        if to < coming.sampled.saturating_add(every) {
+            return;
+        }
+        coming.events.extend(ahead.events(coming.known, to));
+        (coming.known, coming.sampled) = (to, to);
+        for scene in ahead.scenes() {
+            let weight = ahead.scene(&scene).map_or(0, |(_, it)| it.weight);
+            if weight >= STAKES {
+                coming.stakes.insert(scene.who, to);
+            }
+        }
+    }
+
+    /// What is next, once what is on is over, or something cuts in.
+    pub(super) fn direct(&mut self, eyes: &Eyes<'_>, passed: f32) {
+        self.part.iter_mut().for_each(|part| {
+            part.age += passed;
+            part.told.values_mut().for_each(|age| *age += passed);
+        });
+        let on = self.shot.as_ref();
+        let over = on.is_none_or(|shot| shot.age >= shot.lasts);
+        // What it began to say it says out.
+        let held = on.is_none_or(|shot| {
+            let said = shot.lines.first().map_or(0.0, |line| reading(line));
+            shot.age >= HOLD.max(said)
+        });
+        self.looked += passed;
+        if !over && (!held || self.looked < LOOKS) {
+            return;
+        }
+        self.looked = 0.0;
+        let weighs = |event: &Event| eyes.story(event).map_or(0, |it| it.weight);
+        let mine = |event: &Event| self.part.as_ref().is_some_and(|part| part.of(event));
+        // Something grave, of another: a part of its own.
+        let waiting = self.waiting.iter().map(|&(event, _)| event);
+        let grave = waiting.filter(|event| !mine(event) && weighs(event) >= GRAVE);
+        let best = grave.max_by_key(weighs);
+        let shown = on.map_or(0, |shot| shot.weight);
+        if let Some(event) = best.filter(|event| weighs(event) > shown) {
+            self.begin(eyes, event.who, event.other);
+            self.tell(eyes, event, !over);
+            return;
+        }
+        // Something of the one it is with.
+        let waiting = self.waiting.iter().map(|&(event, _)| event);
+        // Of the other's telling, only what matters; and nothing small while
+        // much is at stake.
+        let stakes = self.at_stake(eyes);
+        let lead = self.part.as_ref().map(|part| part.lead);
+        let small = |event: &Event| over && !stakes && Some(event.who) == lead;
+        let own = waiting.filter(|event| mine(event) && (weighs(event) >= TELLING || small(event)));
+        if let Some(event) = own.max_by_key(weighs) {
+            self.tell(eyes, event, false);
+            return;
+        }
+        if !over {
+            return;
+        }
+        // About to happen to another: it is there before it does.
+        let now = eyes.world.tick();
+        let within = |seconds: f32| now.saturating_add((seconds * eyes.cast.clock as f32) as u64);
+        let coming = self.coming.events.iter();
+        let eve = coming
+            .filter(|event| !mine(event) && event.when <= within(EVE) && weighs(event) >= GRAVE)
+            .copied()
+            .find(|event| eyes.find(event.who).is_some());
+        if let Some(event) = eve.filter(|_| !stakes) {
+            self.begin(eyes, event.who, event.other);
+            self.meet(eyes);
+            return;
+        }
+        if self.goes_on(eyes, stakes) {
+            return;
+        }
+        if self.part.take().is_some() {
+            self.parts = self.parts.saturating_add(1);
+            // Now and then, between two, what is of them all.
+            let turn = self.parts.checked_rem(BETWEEN) == Some(0);
+            if turn && (self.explain(eyes, None) || self.recap(eyes, None)) {
+                return;
+            }
+        }
+        match self.next(eyes) {
+            Some((who, other)) => {
+                self.begin(eyes, who, other);
+                // Still with the same one, it needs no telling who that is.
+                let same = self.shot.as_ref().is_some_and(|it| it.event.who == who);
+                if !same || !self.goes_on(eyes, stakes) {
+                    self.meet(eyes);
+                }
+            }
+            // Nothing goes on at all: time to look back, once, and wait.
+            None => {
+                let looked = self.shot.as_ref().map(|it| it.event.who) == Some(Entity::NONE);
+                if looked || !self.recap(eyes, None) {
+                    self.shot
+                        .iter_mut()
+                        .for_each(|shot| shot.lasts = shot.age + WATCHES);
+                }
+            }
+        }
+    }
+
+    /// Whether much is at stake for the one it is with, now or right after.
+    fn at_stake(&self, eyes: &Eyes<'_>) -> bool {
+        let Some(part) = &self.part else {
+            return false;
+        };
+        let soon = eyes.world.tick() + u64::from(eyes.cast.clock) * 6;
+        let until = self.coming.stakes.get(&part.lead);
+        let scenes = eyes.scenes();
+        let now = scenes.iter().any(|it| {
+            it.who == part.lead && eyes.scene(it).is_some_and(|(_, it)| it.weight >= STAKES)
+        });
+        now || until.is_some_and(|&until| until >= soon)
+    }
+
+    /// Goes on with the part that is on: whether there is more of it.
+    fn goes_on(&mut self, eyes: &Eyes<'_>, stakes: bool) -> bool {
+        let Some(part) = self.part.clone() else {
+            return false;
+        };
+        let soon = eyes.world.tick() + (SOON * eyes.cast.clock as f32) as u64;
+        let mut coming = self.coming.events.iter();
+        let waits = coming.any(|event| {
+            let weight = eyes.story(event).map_or(0, |it| it.weight);
+            part.of(event) && event.when <= soon && weight >= TELLING
+        });
+        let most = if stakes || waits {
+            STAKES_MOST
+        } else {
+            part.lasts
+        };
+        if part.age >= most || eyes.find(part.lead).is_none() {
+            return false;
+        }
+        if self.beat(eyes, &part, stakes) {
+            return true;
+        }
+        // Nothing to say: it watches on, for a while.
+        if !stakes && !waits && part.idle >= IDLE {
+            return false;
+        }
+        self.part.iter_mut().for_each(|part| part.idle += WATCHES);
+        self.shot
+            .iter_mut()
+            .for_each(|shot| shot.lasts = shot.age + WATCHES);
+        true
+    }
+
+    /// The next there is to show in `part`: what it is at, or, turn about,
+    /// what lies behind it. Whether there was any.
+    fn beat(&mut self, eyes: &Eyes<'_>, part: &Part, stakes: bool) -> bool {
+        self.part.iter_mut().for_each(|part| part.beats += 1);
+        let behind = !stakes && part.insights < INSIGHTS;
+        if behind && part.beats % 2 == 1 && self.behind(eyes, part.lead) {
+            return true;
+        }
+        let place = |who: Entity| eyes.find(who).map(|(_, place)| place);
+        let by = place(part.lead);
+        let near = |event: &Event| {
+            by.is_some_and(|((x, y), level)| {
+                level == event.level && (event.at.0 - x).hypot(event.at.1 - y) < NEAR
+            })
+        };
+        let scenes = eyes.scenes().into_iter();
+        let fresh = scenes.filter(|it| {
+            let told = part.told.get(&(it.of, it.who));
+            part.has(it.who) && near(it) && told.is_none_or(|&age| age >= AGAIN)
+        });
+        let weight = |it: &Event| {
+            let own = if it.who == part.lead { 12 } else { 0 };
+            eyes.scene(it).map_or(0, |(_, it)| it.weight) + own
+        };
+        if let Some(scene) = fresh.max_by_key(weight) {
+            self.part.iter_mut().for_each(|part| {
+                part.told.insert((scene.of, scene.who), 0.0);
+                part.idle = 0.0;
+            });
+            return self.show(eyes, scene, false).is_some();
+        }
+        behind && self.behind(eyes, part.lead)
+    }
+
+    /// Shows something that lies behind `lead`: its family, its quarrels, what
+    /// the court had to do with it.
+    fn behind(&mut self, eyes: &Eyes<'_>, lead: Entity) -> bool {
+        let told = self.explain(eyes, Some(lead));
+        let more = usize::from(told);
+        self.part.iter_mut().for_each(|part| part.insights += more);
+        told
+    }
+
+    /// Tells of `event`, which waits no more; the part goes on for a while.
+    fn tell(&mut self, eyes: &Eyes<'_>, event: Event, cut: bool) {
+        self.waiting
+            .retain(|(other, _)| (other.of, other.when) != (event.of, event.when));
+        // Where it is now, not where it was when it happened.
+        let now = eyes.find(event.who).map(|(_, at)| at);
+        let (at, level) = now.unwrap_or((event.at, event.level));
+        self.part.iter_mut().for_each(|part| {
+            part.lasts = part.lasts.max((part.age + AFTER).min(MOST));
+            part.idle = 0.0;
+        });
+        self.show(eyes, Event { at, level, ..event }, cut);
+    }
+
+    /// Begins a part with `lead`, and with `with`, if that is anybody.
+    fn begin(&mut self, eyes: &Eyes<'_>, lead: Entity, with: Entity) {
+        self.led.push_back(lead);
+        let over = self.led.len().saturating_sub(LED);
+        self.led.drain(..over);
+        let mut part = Part {
+            lead,
+            with,
+            age: 0.0,
+            lasts: LEAST,
+            idle: 0.0,
+            beats: 0,
+            insights: 0,
+            recalled: false,
+            told: BTreeMap::new(),
+        };
+        // Till after the last that is to come of it.
+        let now = eyes.world.tick();
+        let last = self.coming.events.iter().rev().find(|event| {
+            part.of(event) && eyes.story(event).is_some_and(|it| it.weight >= TELLING)
+        });
+        let last = last.map_or(0, |event| event.when.saturating_sub(now));
+        let last = last as f32 / eyes.cast.clock.max(1) as f32;
+        part.lasts = (last + AFTER).clamp(LEAST, MOST);
+        self.part = Some(part);
+    }
+
+    /// Whom to go on with, and with whom: those with the most to show, now and
+    /// soon; sooner one that has to do with the last, or is close by; and not
+    /// one it has just been with.
+    fn next(&self, eyes: &Eyes<'_>) -> Option<(Entity, Entity)> {
+        let weight = |event: &Event| {
+            let scene = eyes.scene(event).map(|(_, it)| it.weight);
+            eyes.story(event).map(|it| it.weight).or(scene).unwrap_or(0)
+        };
+        let mut best: BTreeMap<Entity, (i32, i32, Entity)> = BTreeMap::new();
+        let waiting = self.waiting.iter().map(|&(event, _)| event);
+        let coming = self.coming.events.iter().copied();
+        let going = eyes.scenes().into_iter();
+        for event in waiting.chain(coming).chain(going) {
+            let weight = weight(&event);
+            let it = best.entry(event.who).or_insert((0, 0, Entity::NONE));
+            it.1 = it.1.saturating_add(weight);
+            if weight > it.0 {
+                (it.0, it.2) = (weight, event.other);
+            }
+        }
+        let (last, with) = self.last;
+        let from = self.camera;
+        // An animal has no life to tell of, only what it does to others.
+        let people = eyes.people();
+        let known = |who: Entity, most: i32| most >= TELLING || people.contains(&who.slot);
+        let scored = best.into_iter().filter_map(|(who, (most, sum, other))| {
+            known(who, most).then_some(())?;
+            let (_, (at, level)) = eyes.find(who)?;
+            let kin = who == with || (last != Entity::NONE && other == last);
+            let (near, here) = from.map_or((false, false), |(camera, on)| {
+                let (dx, dy) = (at.0 - camera.center.0, at.1 - camera.center.1);
+                (dx.hypot(dy) < NEAR, on == level)
+            });
+            // The later it was, the more it is held against it.
+            let led = self.led.iter().rposition(|&it| it == who);
+            let led = led.map_or(0, |at| {
+                let since = self.led.len().saturating_sub(at);
+                48_i32 >> i32::try_from(since.min(6)).unwrap_or(6).saturating_sub(1)
+            });
+            let score = most
+                + sum.saturating_sub(most).min(100) / 5
+                + if kin { 18 } else { 0 }
+                + if here { 10 } else { 0 }
+                + if here && near { 6 } else { 0 }
+                - led;
+            Some((score, std::cmp::Reverse(who.slot), who, other))
+        });
+        scored
+            .max_by_key(|&(score, slot, ..)| (score, slot))
+            .map(|(_, _, who, other)| (who, other))
+    }
+
+    /// Opens the part that is on: who it is with, how that one is, and, if
+    /// something is to come of it, a hint to stay.
+    fn meet(&mut self, eyes: &Eyes<'_>) -> Option<()> {
+        let (lead, with) = self.part.as_ref().map(|part| (part.lead, part.with))?;
+        let last = self.shot.as_ref().map(|shot| shot.event.who);
+        self.last = (lead, with);
+        let (_, (at, level)) = eyes.find(lead)?;
+        let event = Event {
+            of: Of::Insight(About::One),
+            who: lead,
+            other: Entity::NONE,
+            when: eyes.world.tick(),
+            amount: 0,
+            at,
+            level,
+        };
+        let follow = &eyes.cast.follow;
+        let role = eyes.does(lead.slot);
+        let known = self.met.contains(&lead);
+        let fill = |line: &String| {
+            let line = match &role {
+                Some(role) => line.replace("{role}", role),
+                None => line.clone(),
+            };
+            Some(line).filter(|line| !line.contains("{role}"))
+        };
+        let (which, said) = if known {
+            (1, &follow.again)
+        } else {
+            (0, &follow.meet)
+        };
+        let said: Vec<String> = said.iter().filter_map(fill).collect();
+        let said = self.turn(5, which, &said).cloned();
+        let mut lines: Vec<String> = said
+            .into_iter()
+            .filter_map(|line| eyes.fill(&line, &event))
+            .collect();
+        let lot = self.used.values().sum::<usize>();
+        let why = eyes.why(lead, lot);
+        if why.is_some() {
+            self.reasoned.insert(lead, eyes.world.tick());
+        }
+        lines.extend(why);
+        let comes = self.coming.events.iter().any(|event| {
+            event.who == lead && eyes.story(event).is_some_and(|it| it.weight >= TELLING)
+        });
+        let hint = self.turn(5, 2, &follow.soon).cloned().filter(|_| comes);
+        lines.extend(hint.and_then(|line| eyes.fill(&line, &event)));
+        let link = self.link(eyes, &event, false, last == Some(lead));
+        self.shown(&event);
+        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(6.0);
+        let card = Some(eyes.profile(lead, role));
+        self.air(Shot {
+            event,
+            title: follow.title.to_uppercase(),
+            link,
+            lines,
+            tone: Tone::Plain,
+            names: Vec::new(),
+            card,
+            stamp: None,
+            breaking: false,
+            lands: 0.0,
+            tiles: TILES,
+            weight: 20,
+            shake: 0.0,
+            age: 0.0,
+            lasts,
+        });
+        Some(())
+    }
+}

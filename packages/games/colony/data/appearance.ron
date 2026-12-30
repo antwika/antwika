@@ -867,6 +867,13 @@
                 recall: ["Remember, {ago}: {recap}.", "This is the same dwarf of whom we said, {ago}: {recap}.", "It has been a day. {recap}, {ago}."],
                 recap: ["If you have just joined us, here is the story so far.", "Let us catch our breath. What have we seen?", "A quiet moment. Time to count the bruises."],
             ),
+            // Whom it stays with, and that something is to come of it (D-551).
+            follow: (
+                title: "Portrait",
+                meet: ["This is {who}, {role} of the deep. We stay here a while.", "Meet {who}. By trade: {role}. By nature: let us find out.", "{who} is not one to wave at a camera. We follow anyway.", "Let us walk a little way with {who}, {role} by day and by night."],
+                again: ["{who} again. We left in the middle of something.", "You know {who} by now. Let us see how the day goes.", "Back where we were, with {who}, {role}.", "How has it gone for {who} since? We take our time."],
+                soon: ["Do not go anywhere. Something is about to happen here.", "Keep an eye on {who}. Trust us on this one.", "Stay with us, and stay with {who}. It will not be long."],
+            ),
             // Who they are, and what is between them (D-545).
             people: Some((
                 with: "Name", without: ["Dead", "Species"], mood: ("Mood", "level"),

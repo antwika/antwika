@@ -93,9 +93,8 @@ fn put(template: &str, with: &[(&str, String)]) -> String {
         .fold(template.to_string(), |text, (key, value)| {
             text.replace(&format!("{{{key}}}"), value)
         });
-    // Each sentence with its capital, and one of a thing as one.
-    let parts: Vec<String> = filled.split(". ").map(sentence).collect();
-    parts.join(". ").replace(" 1 minutes", " 1 minute")
+    // One of a thing as one.
+    sentence(&filled).replace(" 1 minutes", " 1 minute")
 }
 
 /// One of `lines` by `lot`, filled with `with`.
@@ -322,6 +321,27 @@ impl Almanac {
         self.counts.drain(..over);
     }
 
+    /// What there is to say of `whom` and of those it has to do with (D-551):
+    /// what is between them, its family, and what the court had to do with it.
+    #[must_use]
+    pub fn insights_of(
+        &self,
+        eyes: &Eyes<'_>,
+        past: Past<'_>,
+        lot: usize,
+        whom: Entity,
+    ) -> Vec<Insight> {
+        let all = eyes.people();
+        let of = |people: &People| {
+            ties(eyes, people, &all, past, lot, Some(whom))
+                .into_iter()
+                .chain(family(eyes, people, &all, lot, Some(whom)))
+                .chain(court(eyes, people, lot, Some(whom)))
+                .collect()
+        };
+        eyes.cast.people.as_ref().map_or_else(Vec::new, of)
+    }
+
     /// All there is to say of the world now, `past` being what two of its
     /// people have been through, and `lot` which words are used.
     #[must_use]
@@ -335,9 +355,9 @@ impl Almanac {
             found.extend(self.turn(eyes, at, &all, lot));
             found.extend(self.end(eyes, at, &all, lot));
         }
-        found.extend(ties(eyes, people, &all, past, lot));
-        found.extend(family(eyes, people, &all, lot));
-        found.extend(court(eyes, people, lot));
+        found.extend(ties(eyes, people, &all, past, lot, None));
+        found.extend(family(eyes, people, &all, lot, None));
+        found.extend(court(eyes, people, lot, None));
         for (at, share) in eyes.cast.shares.iter().enumerate() {
             found.extend(shared(eyes, at, share, &all, lot));
         }
@@ -462,7 +482,11 @@ impl Almanac {
             .max_by_key(|(story, event)| (story.weight, event.when));
         lines.extend(grave.and_then(|(story, event)| {
             let recap = eyes.fill(&story.recap, event)?;
-            said(&says.after, lot, &[("recap", recap)])
+            said(
+                &says.after,
+                lot,
+                &[("recap", crate::broadcast::amid(recap))],
+            )
         }));
         if lines.is_empty() {
             lines.extend(said(&says.puzzled, lot, &[]));
@@ -507,6 +531,7 @@ fn ties(
     all: &[u32],
     past: Past<'_>,
     lot: usize,
+    of: Option<Entity>,
 ) -> Option<Insight> {
     let (component, from, to, warmth) = &people.ties;
     let much = eyes.values(component, warmth);
@@ -516,7 +541,8 @@ fn ties(
             let who = named(eyes.world, component, row, from)?;
             let whom = named(eyes.world, component, row, to)?;
             let both = all.contains(&who.slot) && all.contains(&whom.slot);
-            both.then_some((value, who.slot, whom.slot))
+            let about = of.is_none_or(|of| of == who || of == whom);
+            (both && about).then_some((value, who.slot, whom.slot))
         })
         .collect();
     felt.sort_unstable();
@@ -598,7 +624,13 @@ fn ties(
 }
 
 /// A family: the parents, the children and theirs, of whoever has the most.
-fn family(eyes: &Eyes<'_>, people: &People, all: &[u32], lot: usize) -> Option<Insight> {
+fn family(
+    eyes: &Eyes<'_>,
+    people: &People,
+    all: &[u32],
+    lot: usize,
+    of: Option<Entity>,
+) -> Option<Insight> {
     let (component, parent, child) = &people.kin;
     let id = eyes.world.component_id(component)?;
     let kin: Vec<(u32, u32)> = eyes
@@ -631,6 +663,8 @@ fn family(eyes: &Eyes<'_>, people: &People, all: &[u32], lot: usize) -> Option<I
         .iter()
         .map(|&who| (below(who), who))
         .filter(|&(many, _)| many > 0)
+        // Its own, or, with no child, that of a parent.
+        .filter(|&(_, who)| of.is_none_or(|of| of.slot == who || kin.contains(&(who, of.slot))))
         .collect();
     heads.sort_unstable_by(|a, b| b.cmp(a));
     let turn = lot.checked_rem(heads.len().min(3))?;
@@ -688,15 +722,18 @@ fn family(eyes: &Eyes<'_>, people: &People, all: &[u32], lot: usize) -> Option<I
 }
 
 /// What the court has had to do of late.
-fn court(eyes: &Eyes<'_>, people: &People, lot: usize) -> Option<Insight> {
+fn court(eyes: &Eyes<'_>, people: &People, lot: usize, of: Option<Entity>) -> Option<Insight> {
     let now = eyes.world.tick();
     let events = eyes.events(0, now.saturating_add(1));
     let of_court = |event: &&crate::Event| {
         eyes.story(event)
             .is_some_and(|story| people.court.contains(&story.what))
     };
-    let cases: Vec<&crate::Event> = events.iter().filter(of_court).collect();
-    let last = cases.last()?;
+    let its = |event: &&crate::Event| of.is_none_or(|of| of == event.who);
+    let cases = events.iter().filter(of_court).filter(its);
+    let cases: Vec<&crate::Event> = cases.collect();
+    // One is no matter to go through the book for.
+    let last = cases.last().filter(|_| cases.len() > 1)?;
     let mut times: BTreeMap<Entity, usize> = BTreeMap::new();
     for case in &cases {
         *times.entry(case.who).or_default() += 1;
