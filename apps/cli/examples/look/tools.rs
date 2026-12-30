@@ -178,6 +178,19 @@ pub fn poke(world: &mut World, words: &Words, args: &[&str]) -> String {
     }
 }
 
+/// `kill WHO`: a part it cannot live without broken (D-543).
+pub fn kill(world: &mut World, words: &Words, who: &str) -> String {
+    let look = Look { world, words };
+    let Some(slot) = slot_of(&look, who) else {
+        return format!("no {who}\n");
+    };
+    let mut parts = look.parts(slot).into_iter();
+    let vital = parts.find(|&part| look.get("Vital", part).is_some());
+    vital.map_or(format!("nothing vital on {who}\n"), |part| {
+        poke(world, words, &[&part.to_string(), "Health", "amount", "0"])
+    })
+}
+
 /// What the dwarf `who` is at this tick, in a line, but where it is: told
 /// by `follow` each time it changes.
 pub fn at_what(look: &Look, who: &str) -> Option<(String, String)> {

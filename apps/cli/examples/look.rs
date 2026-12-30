@@ -36,28 +36,56 @@
 //!                 as it is now
 //! graft FILE      load, and the minds, content and schemas of today put in
 //!                 place of the snapshot's own (D-530): to see a change in
-//!                 data or a new component on an old colony
+//!                 data or a new component on an old colony; `-` for FILE,
+//!                 the colony as it is
 //! poke WHO COMPONENT FIELD VALUE   a field of a dwarf, or of the entity in
 //!                 a slot, set by hand; `-` for the field takes the
 //!                 component away
+//! kill WHO        a part it cannot live without broken
+//! guard on|DIR|off   a run (`go`, `until`) stops at the first sign of trouble
+//!                 (D-543): one dead, stuck, dry, starved, hanging in the
+//!                 air, most idle, many on a tile, or misery; the world then
+//!                 kept in DIR
+//! until WHAT [MOST]  play till a note of the number WHAT is written, or
+//!                 COMPONENT.FIELD=VALUE is so on anything
+//! tape FILE [EVERY]  keep the run from here on FILE, a frame each EVERY
+//!                 ticks (900), and the settings made; `tape off` ends it
+//! at TICK [FILE]  to any tick of a tape: from the frame before it
+//! versus [N]      play on from `at` against the tape: where today's code
+//!                 goes another way
+//! branch N CHANGE [; CHANGE]   the next N ticks as they are and changed, each
+//!                 CHANGE a `set` or a `poke`: where they part, and how each
+//!                 fares, beside what luck alone makes; the colony stays
 //! follow NAME [N] play N ticks (600), telling of one dwarf each time what
 //!                 it does, holds or is thinking of changes
 //! quit
 
+#[path = "look/branch.rs"]
+mod branch;
+#[path = "look/tape.rs"]
+mod tape;
 #[path = "look/tools.rs"]
 mod tools;
+#[path = "look/watch.rs"]
+mod watch;
 
 use antwika_composition::compose;
 use antwika_domain::snapshot::{decode, encode};
 use antwika_domain::world::World;
 use antwika_test_kit::MemoryData;
 use antwika_use_cases::tick::{Timings, run_ticks, tick_timed};
+use antwika_use_cases::wiring::Schedule;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/games")
+}
+
+/// A file of the colony's, under `games`.
+fn read_colony(games: &Path, path: &str) -> String {
+    std::fs::read_to_string(games.join("colony").join(path)).expect("the colony's file")
 }
 
 fn read(path: &str) -> String {
@@ -116,6 +144,8 @@ struct Words {
     roles: Vec<String>,
     names: Vec<String>,
     workshops: Vec<String>,
+    /// What each sort of note tells of, by its number (D-543).
+    notes: Vec<String>,
 }
 
 impl Words {
@@ -144,6 +174,13 @@ impl Words {
                 .into_iter()
                 .map(|(name, _)| name)
                 .collect(),
+            notes: {
+                let text = read("colony/data/appearance.ron");
+                let at = text
+                    .find("(field: \"what\", values: [\"\", \"hurt\"")
+                    .unwrap_or(0);
+                list(&text[at..], "values")
+            },
         }
     }
 
@@ -169,6 +206,13 @@ const LOOSE: u32 = 0;
 const HELD: u32 = 2;
 const INSIDE: u32 = 3;
 const WORN: u32 = 4;
+
+impl<'w> Look<'w> {
+    /// `world`, told of in `words`.
+    fn of(world: &'w World, words: &'w Words) -> Self {
+        Self { world, words }
+    }
+}
 
 impl Look<'_> {
     fn column(&self, name: &str) -> Vec<(u32, Vec<u32>)> {
@@ -2233,12 +2277,99 @@ fn find(look: &Look, kind: &str) -> String {
 /// the founders, the mends, the slips and the supplies' stocks.
 type Counts = (i32, usize, Mends, Slips, Stocks);
 
+/// The session's counts, as [`load`] reads them.
+fn counts_told(
+    (deepest, founders): (i32, usize),
+    mends: &Mends,
+    slips: &Slips,
+    stocks: &Stocks,
+) -> String {
+    format!(
+        "{deepest} {founders} {} {} {} {} {} {} {} {} {} {} {}\n{}\n",
+        mends.sharpened,
+        mends.mended,
+        slips.count,
+        slips.harm,
+        slips.last,
+        stocks.casks,
+        stocks.dishes,
+        stocks.brought,
+        stocks.drunk,
+        stocks.taken,
+        stocks.marked,
+        mends
+            .done
+            .iter()
+            .map(|(d, done)| format!("{d}:{done}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    )
+}
+
+/// The composition and the tuning as played, their text, changed by `set`.
+struct Settings {
+    data: MemoryData,
+    composition: String,
+    tuning: String,
+}
+
+impl Settings {
+    const COMPOSITION: &str = "games/colony/compositions/colony.ron";
+    const TUNING: &str = "games/colony/data/tuning.ron";
+
+    /// `key` set to `value`: the systems and the world composed anew with it,
+    /// the settings then, and in how many places it was.
+    fn with(&self, key: &str, value: &str) -> Result<(Schedule, World, Self, usize), String> {
+        let (composition, tuning, count) = set_both(&self.composition, &self.tuning, key, value)?;
+        let data = self
+            .data
+            .clone()
+            .with(Self::COMPOSITION, composition.as_bytes())
+            .with(Self::TUNING, tuning.as_bytes());
+        let again = compose(Self::COMPOSITION, &data, &mut antwika_cli::host())
+            .map_err(|error| format!("{key}: {error:?}"))?;
+        let settings = Self {
+            data: self.data.clone(),
+            composition,
+            tuning,
+        };
+        Ok((again.schedule, again.world, settings, count))
+    }
+}
+
+/// Whether `world` has what `until` waits for: a note of the number `what`
+/// says, or `COMPONENT.FIELD=VALUE`, on anything.
+fn come(look: &Look, what: &str) -> Result<bool, String> {
+    if let Ok(number) = what.parse::<u32>() {
+        let mut notes = look.column("Note").into_iter();
+        return Ok(notes.any(|(_, note)| note[2] == number));
+    }
+    let parts = what
+        .split_once('=')
+        .and_then(|(of, value)| Some((of.split_once('.')?, value.parse::<u32>().ok()?)));
+    let ((component, field), value) =
+        parts.ok_or("until NOTE|COMPONENT.FIELD=VALUE [MOST]".to_string())?;
+    let id = look.world.component_id(component);
+    let schema = id.and_then(|id| look.world.schemas().get(id as usize));
+    let (at, _) = schema
+        .and_then(|schema| schema.field(field))
+        .ok_or(format!("no {component}.{field}"))?;
+    let mut all = look.column(component).into_iter();
+    Ok(all.any(|(_, words)| words[at as usize] == value))
+}
+
 /// A snapshot saved with `save`, and the session's counts beside it.
 fn load(file: &str) -> Result<(World, Counts), String> {
     let bytes = std::fs::read(file).map_err(|error| format!("{file}: {error}"))?;
-    let world = decode(&bytes).map_err(|error| format!("{file}: {error:?}"))?;
     let counts = std::fs::read_to_string(format!("{file}.look"))
         .map_err(|error| format!("{file}.look: {error}"))?;
+    restored(file, &bytes, &counts)
+}
+
+/// The world of `bytes` and the session's counts as `counts` has them, from
+/// `file`: a snapshot, or a frame of a tape.
+fn restored(file: &str, bytes: &[u8], counts: &str) -> Result<(World, Counts), String> {
+    let world = decode(bytes).map_err(|error| format!("{file}: {error:?}"))?;
     let mut lines = counts.lines();
     let head: Vec<u64> = lines
         .next()
@@ -2408,13 +2539,19 @@ fn main() {
     // The composition as played, its settings changed by `set` without a
     // rebuild: recomposed, the schedule's systems read the new values,
     // the world played on as it is.
-    let composition_path = "games/colony/compositions/colony.ron";
-    let mut composition = std::fs::read_to_string(games.join("colony/compositions/colony.ron"))
-        .expect("the colony's composition");
     // And the tuning every system is given (D-390).
-    let tuning_path = "games/colony/data/tuning.ron";
-    let mut tuning =
-        std::fs::read_to_string(games.join("colony/data/tuning.ron")).expect("the colony's tuning");
+    let mut settings = Settings {
+        data: data.clone(),
+        composition: read_colony(&games, "compositions/colony.ron"),
+        tuning: read_colony(&games, "data/tuning.ron"),
+    };
+    // Those changed, as they were typed, for a tape to have them (D-543).
+    let mut set_to: Vec<String> = Vec::new();
+    let mut recorder: Option<tape::Recorder> = None;
+    let mut tape: Option<tape::Tape> = None;
+    // Whether a run stops at the first sign that something is wrong, and the
+    // folder the world is saved in then.
+    let mut guard: Option<(watch::Watch, Option<String>)> = None;
     let mut world = instance.world;
     let words = Words::load();
     let mut tick: u64 = 0;
@@ -2443,8 +2580,16 @@ fn main() {
         };
         let args = &parts[1..];
         let out = match command {
-            "go" => {
-                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(300);
+            "go" | "until" => {
+                let number = |at: usize| args.get(at).and_then(|v| v.parse::<u64>().ok());
+                // `until WHAT [MOST]`: till that has come to pass (D-543).
+                let until = (command == "until").then(|| args.first().copied().unwrap_or(""));
+                let most = if until.is_some() {
+                    number(1)
+                } else {
+                    number(0)
+                };
+                let ticks = most.unwrap_or(if until.is_some() { 108_000 } else { 300 });
                 let before = glance(&Look {
                     world: &world,
                     words: &words,
@@ -2453,8 +2598,13 @@ fn main() {
                 // In short runs, so that each job done at a mending
                 // recipe is seen (D-201).
                 let mut left = ticks;
-                while left > 0 {
+                let mut signs: Vec<String> = Vec::new();
+                while left > 0 && signs.is_empty() {
                     let run = left.min(MEND_LOOK);
+                    // No farther than the tape's next frame (D-543).
+                    let due = recorder.as_ref().map(|tape| tape.due(world.tick()));
+                    let run = run.min(due.unwrap_or(run));
+                    let began = world.tick();
                     world = run_ticks(world, &schedule, None, run).expect("the colony runs");
                     left -= run;
                     let look = Look {
@@ -2473,13 +2623,45 @@ fn main() {
                         .into_iter()
                         .map(|d| look.walker(d).2)
                         .fold(deepest, i32::max);
+                    let now = world.tick();
+                    if let Some(tape) = recorder.as_mut().filter(|_| due == Some(run)) {
+                        let counts = counts_told((deepest, founders), &mends, &slips, &stocks);
+                        tape.frame(now, encode(&world), &counts);
+                    }
+                    if let Some((watch, _)) = guard.as_mut()
+                        && now / watch::LOOK != began / watch::LOOK
+                    {
+                        let seen = watch.look(&look, now).into_iter();
+                        signs.extend(seen.map(|sign| format!("STOP {sign}")));
+                    }
+                    if let Some(what) = until {
+                        match come(&look, what) {
+                            Ok(true) => signs.push(format!("{what} has come")),
+                            Ok(false) => {}
+                            Err(error) => signs.push(error),
+                        }
+                    }
                 }
-                tick += ticks;
+                tick = world.tick();
                 let mut out = format!(
                     "tick {tick} ({}m{:02}s of play)\n",
                     tick / per_second / 60,
                     tick / per_second % 60
                 );
+                let stopped = signs.iter().any(|sign| sign.starts_with("STOP"));
+                for sign in signs {
+                    out.push_str(&format!("  {sign}\n"));
+                }
+                if let Some((_, Some(dir))) = guard.as_ref().filter(|_| stopped) {
+                    let file = format!("{dir}/stop{tick}.snap");
+                    let counts = counts_told((deepest, founders), &mends, &slips, &stocks);
+                    let kept = std::fs::write(&file, encode(&world))
+                        .and_then(|()| std::fs::write(format!("{file}.look"), counts));
+                    out.push_str(&match kept {
+                        Ok(()) => format!("  kept in {file}\n"),
+                        Err(error) => format!("  {file}: {error}\n"),
+                    });
+                }
                 if slips.count > slipped_before {
                     out.push_str(&format!(
                         "  {} slip(s) on wet floor ({} in all, {} harm)\n",
@@ -2951,26 +3133,7 @@ fn main() {
             }
             "save" => match args.first() {
                 Some(file) => {
-                    let counts = format!(
-                        "{deepest} {founders} {} {} {} {} {} {} {} {} {} {} {}\n{}\n",
-                        mends.sharpened,
-                        mends.mended,
-                        slips.count,
-                        slips.harm,
-                        slips.last,
-                        stocks.casks,
-                        stocks.dishes,
-                        stocks.brought,
-                        stocks.drunk,
-                        stocks.taken,
-                        stocks.marked,
-                        mends
-                            .done
-                            .iter()
-                            .map(|(d, done)| format!("{d}:{done}"))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    );
+                    let counts = counts_told((deepest, founders), &mends, &slips, &stocks);
                     match std::fs::write(file, encode(&world))
                         .and_then(|()| std::fs::write(format!("{file}.look"), counts))
                     {
@@ -3000,7 +3163,13 @@ fn main() {
                 .first()
                 .ok_or("graft FILE".to_string())
                 .and_then(|file| {
-                    let (loaded, counts) = load(file)?;
+                    // With `-`, the colony as it is (D-543).
+                    let (loaded, counts) = if *file == "-" {
+                        let counts = counts_told((deepest, founders), &mends, &slips, &stocks);
+                        restored("-", &encode(&world), &counts)?
+                    } else {
+                        load(file)?
+                    };
                     // The minds and content as the files have them now.
                     let today = std::fs::read(games.join("colony/data/world.ron"))
                         .map_err(|error| error.to_string())?;
@@ -3008,7 +3177,7 @@ fn main() {
                         .clone()
                         .with_dir(&games, "games")
                         .with("games/colony/data/world.ron", today.as_slice());
-                    let fresh = compose(composition_path, &now, &mut antwika_cli::host())
+                    let fresh = compose(Settings::COMPOSITION, &now, &mut antwika_cli::host())
                         .map_err(|error| format!("{error:?}"))?;
                     schedule = fresh.schedule;
                     Ok((tools::graft(&loaded, &fresh.world)?, counts))
@@ -3023,6 +3192,7 @@ fn main() {
                 Err(error) => format!("{error}\n"),
             },
             "poke" => tools::poke(&mut world, &words, args),
+            "kill" => tools::kill(&mut world, &words, args.first().copied().unwrap_or("")),
             "follow" => {
                 let ticks: u64 = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(600);
                 let who = args.first().copied().unwrap_or_default();
@@ -3049,31 +3219,200 @@ fn main() {
             // composition names it, without a rebuild; `set` alone lists
             // what was changed so far.
             "set" => match (args.first(), args.get(1)) {
-                (Some(key), Some(value)) => match set_both(&composition, &tuning, key, value) {
-                    Ok((changed, tuned, count)) => match compose(
-                        composition_path,
-                        &data
-                            .clone()
-                            .with(composition_path, changed.as_bytes())
-                            .with(tuning_path, tuned.as_bytes()),
-                        &mut antwika_cli::host(),
-                    ) {
-                        Ok(again) => {
-                            schedule = again.schedule;
-                            (composition, tuning) = (changed, tuned);
-                            // Before the first tick, the world composed
-                            // anew too: a seed makes another colony.
-                            if tick == 0 {
-                                world = again.world;
-                            }
-                            format!("{key} = {value} ({count} places)\n")
+                (Some(key), Some(value)) => match settings.with(key, value) {
+                    Ok((again, fresh, changed, count)) => {
+                        (schedule, settings) = (again, changed);
+                        // Before the first tick, the world composed anew too:
+                        // a seed makes another colony.
+                        if tick == 0 {
+                            world = fresh;
                         }
-                        Err(error) => format!("{key}: {error:?}\n"),
-                    },
+                        let change = format!("{key} {value}");
+                        if let Some(tape) = &mut recorder {
+                            tape.setting(tick, &change);
+                        }
+                        set_to.push(change);
+                        format!("{key} = {value} ({count} places)\n")
+                    }
                     Err(error) => format!("{error}\n"),
                 },
                 _ => "set KEY VALUE\n".to_string(),
             },
+            // Stops a run at the first sign of what whole runs were lost to
+            // (D-543): `guard on|DIR|off`.
+            "guard" => match args.first() {
+                Some(&"off") => {
+                    guard = None;
+                    "unwatched\n".to_string()
+                }
+                dir => {
+                    let dir = dir.filter(|dir| **dir != "on").map(ToString::to_string);
+                    let mut watch = watch::Watch::default();
+                    let look = Look {
+                        world: &world,
+                        words: &words,
+                    };
+                    watch.look(&look, tick);
+                    guard = Some((watch, dir));
+                    "a run stops at the first sign of trouble\n".to_string()
+                }
+            },
+            // Keeps the run from here on a tape (D-543): `tape FILE [EVERY]`,
+            // `tape off`.
+            "tape" => match args.first() {
+                None => match &recorder {
+                    Some(tape) => format!("on {}, every {} ticks\n", tape.name, tape.every),
+                    None => "tape FILE [EVERY] | tape off\n".to_string(),
+                },
+                Some(&"off") => {
+                    recorder = None;
+                    "no tape\n".to_string()
+                }
+                Some(file) => {
+                    let every = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(900);
+                    match tape::Recorder::new(file, every) {
+                        Ok(mut new) => {
+                            set_to.iter().for_each(|change| new.setting(tick, change));
+                            let counts = counts_told((deepest, founders), &mends, &slips, &stocks);
+                            new.frame(tick, encode(&world), &counts);
+                            recorder = Some(new);
+                            format!("on {file} from tick {tick}, every {every} ticks\n")
+                        }
+                        Err(error) => format!("{error}\n"),
+                    }
+                }
+            },
+            // To any tick of a tape (D-543): `at TICK [FILE]`, the file named
+            // once; its settings made anew, the colony played on to it.
+            "at" => {
+                let wanted: Option<u64> = args.first().and_then(|v| v.parse().ok());
+                let opened = args.get(1).map(|file| tape::Tape::open(file));
+                let failed = match opened {
+                    Some(Ok(new)) => {
+                        tape = Some(new);
+                        None
+                    }
+                    Some(Err(error)) => Some(error),
+                    None => None,
+                };
+                let found = wanted.zip(tape.as_mut()).and_then(|(wanted, tape)| {
+                    let (bytes, counts) = tape.at(wanted)?;
+                    Some((wanted, bytes, counts, tape.settings(wanted)))
+                });
+                match (failed, found) {
+                    (Some(error), _) => format!("{error}\n"),
+                    (None, None) => "at TICK FILE: no tape, or nothing so early on it\n".into(),
+                    (None, Some((wanted, bytes, counts, changes))) => {
+                        match restored("the tape", &bytes, &counts) {
+                            Ok((loaded, (seen, born, counts, slipped, stock))) => {
+                                (deepest, founders) = (seen, born);
+                                (mends, slips, stocks) = (counts, slipped, stock);
+                                // The settings of that run, and no others.
+                                if changes != set_to {
+                                    settings = Settings {
+                                        data: data.clone(),
+                                        composition: read_colony(&games, "compositions/colony.ron"),
+                                        tuning: read_colony(&games, "data/tuning.ron"),
+                                    };
+                                    for change in &changes {
+                                        let (key, value) =
+                                            change.split_once(' ').unwrap_or(("", ""));
+                                        if let Ok((again, _, changed, _)) =
+                                            settings.with(key, value)
+                                        {
+                                            (schedule, settings) = (again, changed);
+                                        }
+                                    }
+                                    set_to = changes;
+                                }
+                                let from = loaded.tick();
+                                let left = wanted.saturating_sub(from);
+                                world = run_ticks(loaded, &schedule, None, left)
+                                    .expect("the colony runs");
+                                tick = world.tick();
+                                guard = guard.take().map(|(_, dir)| (watch::Watch::default(), dir));
+                                format!("at tick {tick}, from the frame at {from}\n")
+                            }
+                            Err(error) => format!("{error}\n"),
+                        }
+                    }
+                }
+            }
+            // The colony played on against the tape it came from (D-543):
+            // whether today's code goes another way, and where: `versus TICKS`.
+            "versus" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(9000);
+                let end = tick + ticks;
+                let frames: Vec<u64> = tape.as_ref().map_or(Vec::new(), |tape| {
+                    let later = tape.ticks().filter(|&at| at > tick && at <= end);
+                    later.collect()
+                });
+                let mut out = String::new();
+                for at in &frames {
+                    world = run_ticks(world, &schedule, None, at - tick).expect("the colony runs");
+                    tick = *at;
+                    let kept = tape.as_mut().and_then(|tape| tape.at(*at));
+                    let kept = kept.and_then(|(bytes, _)| decode(&bytes).ok());
+                    let Some(kept) = kept else { continue };
+                    let (then, now) = (Look::of(&kept, &words), Look::of(&world, &words));
+                    let apart = branch::apart(&then, &now);
+                    if !apart.is_empty() {
+                        out = format!("by tick {at} they have parted, on the tape | now:\n");
+                        for (_, told) in apart.iter().take(8) {
+                            out.push_str(&format!("  {told}\n"));
+                        }
+                        break;
+                    }
+                }
+                if frames.is_empty() {
+                    out = "no tape, or none of it later: `at TICK FILE` first\n".to_string();
+                } else if out.is_empty() {
+                    out = format!("as on the tape, every dwarf, till tick {tick}\n");
+                }
+                out
+            }
+            // Played on twice from here, as it is and changed (D-543), the
+            // colony left where it was: `branch TICKS CHANGE [; CHANGE ...]`,
+            // each a `set` or a `poke`.
+            "branch" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(0);
+                let rest = args.get(1..).unwrap_or(&[]).join(" ");
+                let mut changed = world.clone();
+                let mut played: Option<Schedule> = None;
+                let mut now = Settings {
+                    data: data.clone(),
+                    composition: settings.composition.clone(),
+                    tuning: settings.tuning.clone(),
+                };
+                let mut failed = (ticks == 0 || rest.is_empty()).then(|| {
+                    "branch TICKS CHANGE [; CHANGE ...], each a set or a poke".to_string()
+                });
+                let mut told = String::new();
+                for change in rest.split(';').filter(|change| !change.trim().is_empty()) {
+                    let parts: Vec<&str> = change.split_whitespace().collect();
+                    match parts.as_slice() {
+                        ["set", key, value] => match now.with(key, value) {
+                            Ok((again, _, settings, count)) => {
+                                (played, now) = (Some(again), settings);
+                                told.push_str(&format!("{key} = {value} ({count} places)\n"));
+                            }
+                            Err(error) => failed = Some(error),
+                        },
+                        ["poke", args @ ..] => {
+                            told.push_str(&tools::poke(&mut changed, &words, args));
+                        }
+                        _ => failed = Some(format!("{change}: no set, nor poke")),
+                    }
+                }
+                match failed {
+                    Some(error) => format!("{error}\n"),
+                    None => {
+                        let after = played.as_ref().unwrap_or(&schedule);
+                        let (a, b) = ((&world, &schedule), (&changed, after));
+                        told + &branch::compare(a, b, ticks, &words, &words.notes)
+                    }
+                }
+            }
             "quit" => break,
             _ => {
                 let look = Look {
@@ -3117,6 +3456,13 @@ fn main() {
                 }
             }
         };
+        // What is changed by hand is a frame of the tape's own (D-543).
+        if let Some(tape) = &mut recorder
+            && matches!(command, "poke" | "kill" | "graft" | "load")
+        {
+            let counts = counts_told((deepest, founders), &mends, &slips, &stocks);
+            tape.frame(tick, encode(&world), &counts);
+        }
         let _ = write!(stdout, "> {line}\n{out}»\n");
         let _ = stdout.flush();
     }

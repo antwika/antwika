@@ -98,6 +98,29 @@ seldom happens; `follow NAME N` tells what a dwarf does, change by change, in
 place of a throwaway test. To watch a scene test's world, run the test with
 `DUMP=FILE`, then `WORLD=FILE try.sh - ...`.
 
+**Situations, tapes and the watch** (D-543), so that a change is seen at once
+and a run lost is lost early:
+
+- `scripts/situations.sh` lists colonies kept at a moment worth having;
+  `situations.sh make [NAME...]` plays them anew (a minute or two, side by
+  side), after `scripts/worlds.py` makes another ground. Each is a line of
+  viewer commands in the script: add those a feature needs, and keep them.
+- `guard on|DIR` stops `go` and `until` at the first sign of trouble (one dead,
+  stuck, dry, starved, hanging in the air, most idle, many on a tile, misery);
+  the signs and how long each lasts are in `look/watch.rs`: when a run is lost to
+  something it did not see, add that sign. `until 27` plays till a note of
+  that number is written, `until COMPONENT.FIELD=VALUE` till it is so.
+- `tape FILE` keeps the run, a frame a minute of play, some 100 KB each;
+  `at TICK FILE` goes to any tick; `versus N` plays on against the tape and
+  tells where the two part, `as on the tape` for a change that changes nothing.
+- `branch N CHANGE [; CHANGE]` (`set` or `poke`) plays the next N ticks as they
+  are and changed, each with four different lucks: a line marked `more than
+  luck` is an effect, any other is none to speak of. Give it 3,000 ticks or
+  more: in fewer, luck has hardly shown. The colony stays put.
+- `scripts/seeds.sh NAME [UNTIL]` plays two worlds whole, watched and on tape,
+  into `target/colony-runs/NAME1`, `NAME5`; `SEEDS="1 2 3 4 5 6 7"` once at the
+  end; `seeds.sh stop NAME` ends them. `try.sh RUN/run.tape@TICK ...` goes back.
+
 **What a colony looks like, told** (D-541): copy a snapshot to
 `DIR/snapshot.bin`, then `target/release/antwika-desktop --composition
 packages/games/colony/compositions/colony.ron --load DIR --screenshot
@@ -106,9 +129,11 @@ draws a picture each ten seconds. Read it: what goes wrong in a colony is
 heard there too.
 
 `scripts/t.sh [FILTER]` runs the scene tests told in short, `t.sh again` only
-what failed. `scripts/cover.sh [FILTER]` lists the lines this branch changes
-that no test runs, before the full check does. Run neither beside seeds:
-they share the cores, and each takes three times as long.
+what failed. `scripts/check.sh [SCENE...]` checks what this branch changes:
+fmt, clippy, the lints its files call for, the tests of the changed crates and
+the scenes named (all, with none), and the changed lines no test runs;
+`check.sh fast` without the coverage. Run neither beside seeds: they share the
+cores, and each takes three times as long.
 
 `scripts/sweep.sh SNAP TICKS STEP VARIANT... [-- PROBE...]` plays
 variants (`label:KEY=V,KEY=W`) side by side from a snapshot, one viewer
@@ -305,8 +330,8 @@ on the same step end the iteration with a Next item.
 | 3. Sweep | settings changed live, variants in parallel from the snapshot | 1 min a round |
 | 4. Longer | the best variant played on from the snapshot, against `base` | 2 min |
 | 5. Narrow tests | the focused test and the colony's unit tests | 2 min |
-| 6. Seeds | whole runs on 2 to 3 seeds in parallel, fail-fast | the run's length |
-| 7. Check | `cargo fmt --all && cargo xtask check`, once | 9 min |
+| 6. Seeds | `seeds.sh`, two worlds, watched; seven once at the end | stops at trouble |
+| 7. Check | `check.sh`; the full `cargo xtask check` is CI's | 5 min |
 | 8. Record | decision, scorecard, briefing, report | 3 min |
 
 ### 1. Brief (2 min)
@@ -352,21 +377,19 @@ Not the whole scene suite. Before the seeds, `cargo xtask check --quick`
 (about two minutes: fmt, art, clippy, the boundaries and floats, every
 test but the slow ones) catches what else broke.
 
-### 6. Seeds (the run's length)
+### 6. Seeds (stops at trouble)
 
-Build once, then whole runs in parallel, each `BUILD=0`: seed 1 and two
-more (`SETS=seed=2`), with `STOP_DEAD` at what the baseline lost, so a
-run that kills stops early. Compare with `trend.sh` against the
-baseline's runs on the same seeds. One run's number is weak evidence:
-whole runs part ways on small changes (iteration 143).
+`seeds.sh NAME` plays two worlds, each stopping at the first sign of trouble,
+which is the next thing to fix: `try.sh RUN/run.tape@TICK 'follow NAME 300'`.
+Seven worlds once, at the end. Compare with `trend.sh` against the baseline's
+runs on the same seeds. One run's number is weak evidence: whole runs part ways
+on small changes (iteration 143); `branch` says what is more than luck.
 
-### 7. Check (10 min)
+### 7. Check (5 min)
 
-`cargo fmt --all && cargo xtask check` once, at the end (about eight
-and a half minutes: coverage beside the slow tests and the web build).
-It prints a `[check] PASS|FAIL STEP (Ns)` line for each step; report
-them. It must exit 0; fix what it names. Coverage: cover new lines with a focused test, never
-an exception in `coverage.ron`.
+`check.sh`: tests and coverage of what changed. Cover new lines with a focused
+test, never an exception in `coverage.ron`. The full `cargo xtask check` takes
+25 minutes with coverage: CI's, or once at the very end, in the background.
 
 ### 8. Record (3 min)
 
