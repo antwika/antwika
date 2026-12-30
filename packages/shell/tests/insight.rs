@@ -467,7 +467,7 @@ fn the_channel_tells_why_and_what_was_before_and_shows_what_it_works_out() {
     let (stole, befriended) = (story(20, 0, 8900), story(18, 0, 8990));
     // A theft of one with no role, too; and, after all, friends.
     director.hear(&hall.eyes(), &[stole, story(20, 4, 8980), befriended]);
-    let shots = aired(&hall, &mut director, 400);
+    let shots = aired(&hall, &mut director, 900);
     // The theft, with what moved it to it, and the thief's own card.
     let (_, told, card) = shots
         .iter()
@@ -490,14 +490,14 @@ fn the_channel_tells_why_and_what_was_before_and_shows_what_it_works_out() {
         told.map(|it| it.1.as_str()).collect::<Vec<_>>().join(" ")
     };
     assert!(words(&befriended).contains("stole from"), "{shots:?}");
-    // Why one that does its day's work is as it is: the sorry and the glad.
+    // Why whom it goes on to is as it is: the sorry and the glad.
     let analysis = &hall.eyes().cast.analysis;
     let starts = |lines: &[String]| {
         let firsts = lines.iter().map(|line| line.split('{').next().unwrap());
         let firsts: Vec<&str> = firsts.collect();
         shots
             .iter()
-            .filter(|it| matches!(it.0.of, Of::Scene(0)))
+            .filter(|it| it.0.of == Of::Insight(About::One))
             .any(|it| firsts.iter().any(|first| it.1.contains(first)))
     };
     assert!(
@@ -507,9 +507,12 @@ fn the_channel_tells_why_and_what_was_before_and_shows_what_it_works_out() {
     // What it works out, each with its picture, and not the same twice running.
     let insights: Vec<_> = shots
         .iter()
-        .filter(|it| matches!(it.0.of, Of::Insight(_)))
+        .filter(|it| matches!(it.0.of, Of::Insight(about) if about != About::One))
         .collect();
     assert!(insights.len() >= 2, "{shots:?}");
     assert!(insights.iter().all(|it| it.2.is_some()));
-    assert!(insights.windows(2).all(|two| two[0].0.of != two[1].0.of));
+    assert!(
+        insights.windows(2).all(|two| two[0].0.of != two[1].0.of),
+        "{insights:?}"
+    );
 }

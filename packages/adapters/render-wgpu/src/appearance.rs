@@ -949,6 +949,9 @@ pub struct Broadcast {
     pub opening: Vec<String>,
     /// How it goes from one thing to the next.
     pub links: ShowLinks,
+    /// How it opens a part with one it stays with (D-551).
+    #[serde(default)]
+    pub follow: Follows,
     /// Who the people it is about are, and what is between them (D-545).
     #[serde(default)]
     pub people: Option<People>,
@@ -1098,6 +1101,17 @@ pub struct ShowLinks {
     pub recall: Vec<String>,
     /// Before the story so far.
     pub recap: Vec<String>,
+}
+
+/// What the channel says as it begins to stay with one (D-551): whom it has not
+/// shown yet, `{role}` standing for what that one does, and whom it has; and,
+/// when it knows something is to come of it, a hint to stay.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Follows {
+    pub title: String,
+    pub meet: Vec<String>,
+    pub again: Vec<String>,
+    pub soon: Vec<String>,
 }
 
 /// The component what happened is written in, and its fields: to whom, what,

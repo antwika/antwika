@@ -6,6 +6,7 @@
 //! window, so all of it is tested headless.
 #![forbid(unsafe_code)]
 
+mod ahead;
 mod broadcast;
 mod card;
 mod controls;

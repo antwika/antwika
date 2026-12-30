@@ -1896,3 +1896,155 @@ fn an_engine_elsewhere_says_what_it_cannot_do() {
     assert!(failed.contains("run: 7") && failed.contains("plugin: "));
     assert!(told(&load("fixture")).contains("snapshot: "));
 }
+
+#[test]
+fn an_engine_ahead_of_what_is_shown_changes_nothing_of_it() {
+    // D-550: sixty ticks a second, drawn a tick a frame.
+    let dir = tempfile::tempdir().unwrap();
+    let (mut plain, mut session) = (session(dir.path()), session(dir.path()));
+    let frame = Duration::from_micros(16_667);
+    session.foresee(20);
+    let same = |session: &Session, plain: &mut Session| {
+        while plain.world().tick() < session.world().tick() {
+            plain.run(1).unwrap();
+        }
+        let hash = |world| antwika_domain::snapshot::encode(world);
+        assert_eq!(hash(session.world()), hash(plain.world()));
+    };
+    // It gets ahead little by little, twice as fast as it is shown.
+    let mut most = 0;
+    for _ in 0..60 {
+        session.advance(frame * 2 / 3).unwrap();
+        let ahead = session.ahead().unwrap().tick() - session.world().tick();
+        most = most.max(ahead);
+        same(&session, &mut plain);
+    }
+    assert!((8..=21).contains(&most), "{most} ahead");
+    assert!(session.world().tick() >= 35, "{}", session.world().tick());
+    assert!(
+        session
+            .status()
+            .contains(&format!("tick {}", session.world().tick()))
+    );
+    assert!((0.0..=1.0).contains(&session.blend()));
+    // All at once, as far ahead as it should be; saved, it is what is shown.
+    session.run(3).unwrap();
+    assert!(session.ahead().unwrap().tick() >= session.world().tick() + 19);
+    let shown = session.world().tick();
+    let saved = session.act(Action::Save).unwrap();
+    assert!(saved.starts_with(&format!("saved tick {shown} ")));
+    session.run(5).unwrap();
+    assert_eq!(
+        session.act(Action::Replay).unwrap(),
+        "replayed 5 ticks: same state"
+    );
+    // Paused, a step shows the next of them; halted, it is at what is shown.
+    session.act(Action::TogglePause).unwrap();
+    session.act(Action::Step).unwrap();
+    assert_eq!(session.world().tick(), shown + 6);
+    session.act(Action::TogglePause).unwrap();
+    session.halt_at(Some(shown + 8));
+    for _ in 0..10 {
+        session.advance(frame).unwrap();
+    }
+    assert!(session.paused() && session.world().tick() == shown + 8);
+    session.act(Action::TogglePause).unwrap();
+    same(&session, &mut plain);
+    // No longer wanted ahead, what it is is shown first, and then it goes on.
+    session.foresee(0);
+    let ahead = session.ahead().unwrap().tick();
+    while session.ahead().is_some() {
+        session.advance(frame).unwrap();
+    }
+    assert_eq!(session.world().tick(), ahead);
+    session.advance(frame * 2).unwrap();
+    assert!(session.world().tick() > ahead);
+    same(&session, &mut plain);
+    // What would change what is to come has it go back to what is shown.
+    let shown = |session: &mut Session| {
+        session.foresee(20);
+        session.run(1).unwrap();
+        (session.world().tick(), session.ahead().is_some())
+    };
+    let (tick, _) = shown(&mut session);
+    session.input(0, true);
+    assert!(session.ahead().is_none() && session.world().tick() == tick);
+    for action in [Action::Reload, Action::ReloadEngine] {
+        let (tick, ahead) = shown(&mut session);
+        session.act(action).unwrap();
+        assert!(ahead && session.ahead().is_none() && session.world().tick() == tick);
+    }
+    let (_, ahead) = shown(&mut session);
+    session.act(Action::Load).unwrap();
+    assert!(ahead && session.ahead().is_none());
+}
+
+#[test]
+fn an_engine_ahead_works_in_pieces_and_elsewhere_too() {
+    // D-550: at half the speed, two frames and more to a tick.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    session.act(Action::Slower).unwrap();
+    session.foresee(10);
+    let frame = Duration::from_micros(8_334);
+    for spare in [false, true] {
+        for _ in 0..80 {
+            session.advance_within(frame, &mut || spare).unwrap();
+        }
+    }
+    assert!(session.world().tick() >= 30);
+    let ahead = session.ahead().unwrap().tick() - session.world().tick();
+    assert!((9..=10).contains(&ahead), "{ahead}");
+    // Elsewhere, it is asked for a tick at a time, and gets as far ahead.
+    let state = elsewhere(&mut session, "this");
+    for _ in 0..80 {
+        session.advance_within(frame, &mut || true).unwrap();
+    }
+    assert!(session.runs_away());
+    let ahead = session.ahead().unwrap().tick() - session.world().tick();
+    assert!((8..=10).contains(&ahead), "{ahead}");
+    // Not in time, what is shown waits for it.
+    state.set((false, false));
+    for _ in 0..80 {
+        session.advance_within(frame, &mut || true).unwrap();
+    }
+    assert_eq!(session.ahead().unwrap().tick(), session.world().tick());
+    state.set((true, false));
+    for _ in 0..80 {
+        session.advance_within(frame, &mut || true).unwrap();
+    }
+    // Gone, the one here goes on from what is shown.
+    let shown = session.world().tick();
+    state.set((true, true));
+    assert!(session.advance_within(frame, &mut || true).is_err());
+    assert!(session.ahead().is_none() && session.world().tick() == shown);
+    session.advance_within(frame * 8, &mut || true).unwrap();
+    assert!(session.world().tick() > shown);
+}
+
+#[test]
+fn what_is_watched_for_is_looked_for_in_what_is_shown() {
+    // D-403, D-550: held at once as it is shown, not as the engine is there.
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let mut session = session_of(&Fifty, colony, dir.path(), host);
+    session.foresee(30);
+    session.run(1).unwrap();
+    let watches: Vec<antwika_shell::Watch> = ron::from_str(
+        r#"[(when: Appears(component: "Mind", is: [("working", 1)]), then: [Say(text: "At work", seconds: 30.0), Pause(seconds: 1.0)])]"#,
+    )
+    .unwrap();
+    session.watch(watches);
+    let mut frames = 0;
+    while session.sayings().is_empty() {
+        session.advance(Duration::from_millis(100)).unwrap();
+        frames += 1;
+        assert!(frames < 2000);
+    }
+    let held = session.world().tick();
+    assert_eq!(session.advance(Duration::from_millis(600)).unwrap(), 0);
+    assert!(session.world().tick() == held && session.ahead().unwrap().tick() > held);
+}

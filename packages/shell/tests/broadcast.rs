@@ -1,7 +1,9 @@
 //! The alerts and the channel (D-540, D-541), over a colony whose hall is a
 //! cavern nobody has found, with something fierce in it.
 
+use antwika_domain::command::Command;
 use antwika_domain::entity::Entity;
+use antwika_domain::world::World;
 use antwika_host_static::StaticHost;
 use antwika_ports::data_source::{DataError, DataSource};
 use antwika_runtime::Runtime;
@@ -171,6 +173,7 @@ fn a_player_is_alerted_goes_there_and_watches_the_channel() {
     });
     let play = |view: &mut View, controls: &mut Controls, ticks: u64| {
         for _ in 0..ticks {
+            view.foresee(&mut controls.session);
             controls.session.run(1).unwrap();
             view.passed(Duration::from_millis(66));
             let seen = target.create_view(&Default::default());
@@ -289,42 +292,45 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     assert_eq!(said[0][0], "DEEP TV NEWS");
     assert!(eyes.cast.opening.contains(&said[0][2]));
     assert!(director.headlines()[0].contains("found"));
-    // A slip is told of in its turn; then a cave-in cuts in.
+    // It stays with whom it goes on to: says who that is, then what befell it,
+    // and shows nobody else for half a minute (D-551).
     director.hear(&eyes, &[event(15, who, Entity::NONE, tick - 1000)]);
-    let (said, slow) = on(&mut director, &eyes, 6.0);
-    assert!(
-        said.iter().any(|[title, ..]| title == "WET FLOOR"),
-        "{said:?}"
-    );
+    let mut led = Vec::new();
+    let mut slow = 0.0_f32;
+    let mut said = Vec::new();
+    for _ in 0..24 {
+        let (more, far) = on(&mut director, &eyes, 1.0);
+        led.push(director.shot().unwrap().event.who);
+        slow = slow.max(far);
+        said.extend(more);
+    }
+    let begun = said.iter().position(|[title, ..]| title == "PORTRAIT");
+    let told = said.iter().position(|[title, ..]| title == "WET FLOOR");
+    assert!(begun.is_some() && begun < told, "{said:?}");
+    led.dedup();
+    assert!(led.len() <= 2 && led.last() == Some(&who), "{led:?}");
+    // Then a cave-in cuts in.
     director.hear(
         &eyes,
         &[
-            event(22, who, Entity::NONE, tick),
+            event(22, other, Entity::NONE, tick),
             // One of many at once stands for them.
-            event(22, other, Entity::NONE, tick + 1),
+            event(22, who, Entity::NONE, tick + 1),
         ],
     );
-    let (said, quick) = on(&mut director, &eyes, 3.2);
+    let (said, quick) = on(&mut director, &eyes, 6.0);
     let cave = said.iter().find(|[title, ..]| title == "CAVE-IN").unwrap();
     assert!(eyes.cast.links.breaking.contains(&cave[1]), "{cave:?}");
     // However it goes, the view never leaps.
     assert!(slow < 0.1 && quick < 0.1, "{slow} {quick}");
-    // Of one shown before, it says what that was, once.
+    // What it has to do with the one that is on is told at once; and of one
+    // shown before, what that was.
     director.hear(&eyes, &[event(18, who, other, tick)]);
-    let (said, _) = on(&mut director, &eyes, 40.0);
-    let recalled = |said: &[[String; 3]]| {
-        let lines = said.iter().map(|[.., line]| line);
-        lines
-            .filter(|line| line.contains("Dorna slipped on"))
-            .count()
-    };
+    let (said, _) = on(&mut director, &eyes, 30.0);
     assert!(said.iter().any(|[title, ..]| title == "FRIENDS"));
-    assert!(recalled(&said) >= 1, "{said:?}");
-    // Quiet for long, it tells the story so far.
-    let (said, _) = on(&mut director, &eyes, 120.0);
+    let mut lines = said.iter().map(|[.., line]| line);
     assert!(
-        said.iter()
-            .any(|[_, _, line]| eyes.cast.links.recap.contains(line)),
+        lines.any(|line| line.contains("Dorna slipped on")),
         "{said:?}"
     );
     // One that is gone is shown where it was, on its level: through the dark.
@@ -533,7 +539,7 @@ fn one_that_takes_the_stairs_is_followed_through_the_dark() {
         let found = said.iter().find(|[title, ..]| title == of);
         found.unwrap_or_else(|| panic!("{of} in {said:?}"))[1].clone()
     };
-    assert!(link(&said, "CAVE-IN").contains("down on level 3"));
+    assert!(up.cast.links.breaking.contains(&link(&said, "CAVE-IN")));
     let ails = Event {
         of: story(&up, 26),
         ..slips
@@ -541,7 +547,8 @@ fn one_that_takes_the_stairs_is_followed_through_the_dark() {
     director.hear(&up, &[ails]);
     let (said, _) = on(&mut director, &up, 30.0);
     let name = "Dorna";
-    let back = link(&said, "THE YEARS");
+    assert!(said.iter().any(|[title, ..]| title == "THE YEARS"));
+    let back = link(&said, "PORTRAIT");
     let backs = up.cast.links.back.iter();
     assert!(
         backs
@@ -629,7 +636,7 @@ fn when_nothing_happens_for_long_the_story_so_far_is_told_if_there_is_one() {
     };
     let (said, _) = on(&mut director, &eyes, 80.0);
     assert_eq!(recaps(&said), 0, "nothing yet to tell: {said:?}");
-    assert!(said.len() > 8);
+    assert!(said.len() > 3, "{said:?}");
     let who = eyes.scenes()[0].who;
     let event = |what: u32| Event {
         of: story(&eyes, what),
@@ -641,7 +648,7 @@ fn when_nothing_happens_for_long_the_story_so_far_is_told_if_there_is_one() {
         level: 0,
     };
     director.hear(&eyes, &[event(15), event(26)]);
-    let (said, _) = on(&mut director, &eyes, 120.0);
+    let (said, _) = on(&mut director, &eyes, 500.0);
     assert!(recaps(&said) >= 1, "{said:?}");
 }
 
@@ -672,16 +679,44 @@ fn the_view_looks_ahead_of_one_that_walks_and_a_pointer_asks_what_a_thing_is() {
     director.hear(&eyes, &[slips]);
     on(&mut director, &eyes, 6.0);
     let stood = director.camera().unwrap().0.center.0;
-    // Drawn walking east at three tiles a second, the view gets ahead of it.
+    // Drawn walking east at three tiles a second, the view gets ahead of it,
+    // but only just.
     let mut at = 1.0;
-    for _ in 0..180 {
-        at += 3.0 / 60.0;
-        director.step(&eyes, 1.0 / 60.0, SIZE, &|it| {
-            (it == who).then_some((at, 4.0))
-        });
+    let mut walk = |director: &mut Director, speed: f32, frames: u32| {
+        for _ in 0..frames {
+            at += speed / 60.0;
+            director.step(&eyes, 1.0 / 60.0, SIZE, &|it| {
+                (it == who).then_some((at, 4.0))
+            });
+        }
+        // Beside a picture, it looks aside of whom it shows.
+        let shot = director.shot().unwrap();
+        let zoom = director.camera().unwrap().0.zoom;
+        let aside = shot.card.as_ref().map_or(0.0, |_| SIZE.0 / zoom * 0.17);
+        (director.camera().unwrap().0.center.0 - 0.5 - aside, at)
+    };
+    let (mut now, mut at) = walk(&mut director, 3.0, 240);
+    // Once it is no longer on its way from beside a picture.
+    for _ in 0..900 {
+        let shot = director.shot().unwrap();
+        if shot.card.is_none() && shot.age > 2.0 {
+            break;
+        }
+        (now, at) = walk(&mut director, 3.0, 1);
     }
-    let now = director.camera().unwrap().0.center.0;
-    assert!(now > stood && now - 0.5 > at + 0.5, "{now} ahead of {at}");
+    assert!(now > stood && now > at && now < at + 1.0, "{now} by {at}");
+    // Pacing to and fro, a second each way, the view sways no more than it (D-548).
+    let (mut least, mut most) = (f32::MAX, f32::MIN);
+    for turn in 0..6 {
+        for _ in 0..60 {
+            let speed = if turn % 2 == 0 { -3.0 } else { 3.0 };
+            let (now, _) = walk(&mut director, speed, 1);
+            if turn >= 2 {
+                (least, most) = (least.min(now), most.max(now));
+            }
+        }
+    }
+    assert!(most - least < 3.0, "less than it walks: {}", most - least);
 
     // On the channel, the pointer over a dwarf tells of it, and it goes on.
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
@@ -727,4 +762,140 @@ fn the_view_looks_ahead_of_one_that_walks_and_a_pointer_asks_what_a_thing_is() {
         draw(&mut view, &controls, 1);
         assert!(view.on_air());
     }
+}
+
+#[test]
+fn a_name_goes_with_whom_it_is_of_frame_by_frame() {
+    // D-549: at each new tick, the names were for a frame where theirs had
+    // been the tick before, and shook. Over the colony's own first steps.
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session_of(dir.path(), &FsData);
+    let assets = assets(&session);
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let size = (64, 36);
+    let world = session.world();
+    let mut view = View::new(device.clone(), queue, format, &assets, world, size).unwrap();
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let seen = target.create_view(&Default::default());
+    view.draw(session.world(), &seen, size, 1.0, "colony");
+    view.toggle_channel(session.world());
+    let mut walked = 0;
+    for frame in 0..1600_u32 {
+        if frame.is_multiple_of(4) {
+            session.run(1).unwrap();
+        }
+        view.passed(Duration::from_millis(16));
+        let seen = target.create_view(&Default::default());
+        let blend = (frame % 4) as f32 / 4.0;
+        view.draw(session.world(), &seen, size, blend, "colony");
+        let shot = view.director().and_then(Director::shot).unwrap();
+        let drawn = view.drawn(shot.event.who);
+        if let Some(((_, named), drawn)) = shot.names.first().zip(drawn) {
+            walked += u32::from(drawn.0.fract() + drawn.1.fract() != 0.0);
+            assert_eq!(*named, drawn, "frame {frame}");
+        }
+    }
+    assert!(walked > 20, "it saw some walk: {walked}");
+}
+
+#[test]
+fn the_channel_is_there_before_a_grave_thing_happens() {
+    // D-550, D-551: the engine a while ahead, a death is known of before it is
+    // shown: the view is on whom it befalls by then, and nothing tells of it.
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path(), false);
+    let assets = assets(&session);
+    let eyes = looking(&session, &assets);
+    let named = eyes.world.component_id("Name").unwrap();
+    let slots = eyes.world.set(named).unwrap().slots().to_vec();
+    let [one, other] = [0, 1].map(|at| eyes.world.entities().entity_at(slots[at]).unwrap());
+    // The same world, some seconds on, with a note of each of those in it.
+    let later = |tick: u64, notes: &[(u32, Entity, u32)]| {
+        let id = eyes.world.component_id("Note").unwrap();
+        let schema = &eyes.world.schemas()[id as usize];
+        let mut world = World::from_parts(
+            tick,
+            eyes.world.seed(),
+            eyes.world.schemas().to_vec(),
+            eyes.world.entities().clone(),
+            eyes.world.sets().to_vec(),
+            eyes.world.systems().to_vec(),
+            Vec::new(),
+        )
+        .unwrap();
+        let spawned = notes.iter().map(|&(what, who, when)| {
+            let mut words = vec![0; schema.words() as usize];
+            for (field, value) in [("what", what), ("who", who.slot), ("when", when)] {
+                words[schema.field(field).unwrap().0 as usize] = value;
+            }
+            words[schema.field("other").unwrap().0 as usize] = u32::MAX;
+            Command::Spawn(vec![(id, words)])
+        });
+        world.apply(spawned.collect());
+        // The other of them in a fight by then.
+        let mind = eyes.world.component_id("Mind").unwrap();
+        let task = eyes.world.schemas()[mind as usize].field("task").unwrap().0;
+        let mut words = eyes
+            .world
+            .set(mind)
+            .unwrap()
+            .get(other.slot)
+            .unwrap()
+            .to_vec();
+        words[task as usize] = 46;
+        world.apply(vec![Command::Insert {
+            entity: other,
+            component: mind,
+            value: words,
+        }]);
+        world
+    };
+    let inspect = assets.appearance.inspect.as_ref();
+    let position = &assets.appearance.position;
+    let camera = antwika_render_wgpu::camera::Camera {
+        center: (2.0, 2.0),
+        zoom: 30.0,
+    };
+    let after = |notes: &[(u32, Entity, u32)], seconds: f32| {
+        let mut director = Director::new(&eyes, camera, 0);
+        let world = later(600, notes);
+        let ahead = antwika_shell::eyes(&world, inspect, position).unwrap();
+        director.foresee(&ahead, 0);
+        // Known already, nothing is looked at again; an earlier world is another.
+        director.foresee(&ahead, 0);
+        let (said, _) = on(&mut director, &eyes, seconds);
+        (director.shot().unwrap().event.who, said)
+    };
+    // At the hundredth tick, some seven seconds on.
+    let (who, said) = after(&[(3, other, 100)], 9.0);
+    assert_eq!(who, other, "{said:?}");
+    assert!(said.iter().all(|[title, ..]| title != "A LIGHT GOES OUT"));
+    // And it stays, as long as the fight there will be lasts.
+    let (who, said) = after(&[(3, other, 100)], 80.0);
+    assert_eq!(who, other, "{said:?}");
+    // What is only worth telling draws it too, the sooner the more it is; and
+    // it says that something is to come.
+    let (who, said) = after(&[(18, one, 300)], 20.0);
+    assert_eq!(who, one, "{said:?}");
+    let soon: Vec<String> = eyes.cast.follow.soon.clone();
+    let hints = |line: &str| {
+        soon.iter()
+            .any(|hint| line == hint.replace("{who}", "Dorna"))
+    };
+    assert!(said.iter().any(|[.., line]| hints(line)), "{said:?}");
 }

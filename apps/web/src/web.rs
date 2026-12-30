@@ -666,6 +666,9 @@ impl App {
         // As fast as the channel wants it, if that is on (D-544).
         let tempo = self.view.as_ref().map_or(1.0, View::tempo);
         let played = elapsed.mul_f32(tempo);
+        if let Some(view) = self.view.as_mut() {
+            view.foresee(&mut self.controls.session);
+        }
         match self.controls.session.advance_within(played, &mut spare) {
             Ok(done) => {
                 self.cost += now() - time;

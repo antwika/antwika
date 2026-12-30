@@ -6,6 +6,8 @@
 //! it has shown, goes back to them, and says what they have been through.
 //! Nothing here needs a window; it is told how much time has passed.
 
+mod plan;
+
 use crate::card::Card;
 use crate::insight::{About, Almanac, Insight};
 use crate::sheet::{column, locate, name, named, told};
@@ -293,12 +295,24 @@ fn whereabouts(level: i32) -> String {
     }
 }
 
-/// `text`, its first letter a capital.
+/// `recap` as it is said in the middle of a sentence.
+pub(crate) fn amid(recap: String) -> String {
+    match recap.strip_prefix("A ") {
+        Some(rest) => format!("a {rest}"),
+        None => recap,
+    }
+}
+
+/// `text`, each of its sentences with its first letter a capital.
 pub(crate) fn sentence(text: &str) -> String {
-    let mut characters = text.chars();
-    characters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(characters).collect()
-    })
+    let capital = |text: &str| {
+        let mut characters = text.chars();
+        characters.next().map_or_else(String::new, |first| {
+            first.to_uppercase().chain(characters).collect()
+        })
+    };
+    let parts: Vec<String> = text.split(". ").map(capital).collect();
+    parts.join(". ")
 }
 
 /// How long before `now` the tick `when` was, at `clock` ticks a second.
@@ -533,33 +547,25 @@ const SLOW: f32 = 0.3;
 const SLOWER_ACROSS: f32 = 0.55;
 const ACROSS: f32 = 9.0;
 const AT_A_BLOW: f32 = 0.4;
-/// How many shots there are at the least from one insight to the next.
-const INSIGHT_AFTER: usize = 3;
-/// What a scene weighs in which much is at stake, a fight or a flight.
-const STAKES: i32 = 70;
 /// For how many seconds of play the same of the same one is no news.
 const AGAIN: u64 = 300;
 /// How many insights it remembers, not to tell of the same again.
-const INSIGHTS: usize = 6;
+const INSIGHTS: usize = 12;
 /// For how many seconds of play what one's reasons are is not told again.
 const REASONED: u64 = 420;
 /// How far ahead of one that walks it looks, in seconds of its way, and the
-/// most, in tiles.
-const LEADS: f32 = 1.1;
-const LEAD_MOST: f32 = 3.2;
+/// most, in tiles: hardly more than it lags behind by its easing, some 0.3 s.
+/// And how fast it takes up a new way, as a share a second: slowly, or it
+/// sways at each turn, which made whoever watched sick (D-548).
+const LEADS: f32 = 0.45;
+const LEAD_MOST: f32 = 1.4;
+const TURNS: f32 = 1.0;
 
-/// How long, in seconds, the director waits before something weightier cuts in, how much
-/// weightier it must be, and how long a story waits to be told.
-const HOLD: f32 = 2.6;
-const CUTS_IN: i32 = 20;
-/// What a story weighs that cuts in on a sentence.
-const GRAVE: i32 = 90;
-const WAITS: f32 = 30.0;
-/// How often, in seconds, it looks at what goes on for something that would
-/// cut in.
-const LOOKS: f32 = 0.7;
-/// After how many things that just go on it tells the story so far.
-const RECAP_AFTER: usize = 7;
+/// How far the engine is ahead of what the channel shows, in seconds of play
+/// (D-550): as long as a part of the show is, and a little more.
+pub const DELAY: u32 = 45;
+/// How long a story waits to be told, in seconds: it may be a part's length.
+const WAITS: f32 = 60.0;
 /// How many shots it remembers, to vary what it shows; and how many
 /// stories, to go back to.
 const VARIES: usize = 6;
@@ -578,8 +584,13 @@ pub struct Director {
     log: Vec<Shown>,
     /// How many times each kind of text was used.
     used: BTreeMap<(u8, usize), usize>,
-    /// How many shots since the last story was told.
-    quiet: usize,
+    /// What it is on, and stays with; what is to come; those it stayed with,
+    /// the newest last; the last of them, and with whom; and how many.
+    part: Option<plan::Part>,
+    coming: plan::Coming,
+    led: VecDeque<Entity>,
+    last: (Entity, Entity),
+    parts: usize,
     looked: f32,
     camera: Option<(Camera, i32)>,
     glide: Option<Glide>,
@@ -587,9 +598,12 @@ pub struct Director {
     pub(crate) travel: Option<Travel>,
     /// The world counted over time, for what lies behind it (D-545).
     pub almanac: Almanac,
-    /// How many shots since the last insight, and those told lately.
+    /// The last thought told, not to tell of it again.
+    quoted: Option<String>,
+    /// How many shots there were, and the insights told lately, each with whom
+    /// it was of, if with one.
     plain: usize,
-    insights: VecDeque<About>,
+    insights: VecDeque<(About, Entity)>,
     /// Those shown already since the channel came on, and when whose reasons
     /// were told.
     met: BTreeSet<Entity>,
@@ -662,7 +676,9 @@ impl Director {
                     && shown.event.when >= since
                     && shown.event.when < event.when
             });
-            let grave = eyes.story(event).is_some_and(|story| story.weight >= GRAVE);
+            let grave = eyes
+                .story(event)
+                .is_some_and(|story| story.weight >= plan::GRAVE);
             if !alike && (grave || !again) {
                 self.waiting.push((*event, 0.0));
             }
@@ -676,7 +692,7 @@ impl Director {
         let recap = recap.and_then(|recap| eyes.fill(recap, event));
         self.log.push(Shown {
             event: *event,
-            recap: recap.unwrap_or_default(),
+            recap: recap.map(amid).unwrap_or_default(),
             recalled: false,
         });
         let over = self.log.len().saturating_sub(REMEMBERS);
@@ -701,14 +717,14 @@ impl Director {
 
     /// The story so far, over a wide view, after `opening`'s words or its
     /// own.
-    fn recap(&mut self, eyes: &Eyes<'_>, opening: Option<String>) {
+    fn recap(&mut self, eyes: &Eyes<'_>, opening: Option<String>) -> bool {
         let link = opening.is_none();
         let first = opening.or_else(|| self.turn(2, 6, &eyes.cast.links.recap).cloned());
         let told = self.headlines().into_iter().take(3);
         let mut told: Vec<String> = told.map(|recap| format!("{}.", sentence(recap))).collect();
         told.reverse();
         if link && told.len() < 2 {
-            return;
+            return false;
         }
         // Where most goes on.
         let scenes = eyes.scenes();
@@ -761,53 +777,7 @@ impl Director {
             age: 0.0,
             lasts,
         });
-        self.quiet = 0;
-    }
-
-    /// How much `event` would be worth showing next: what it weighs, less
-    /// what has been shown lately, more what it has to do with those shown.
-    fn worth(&self, eyes: &Eyes<'_>, event: &Event) -> i32 {
-        let scene = eyes.scene(event).map(|(_, it)| it.weight);
-        let weight = eyes.story(event).map(|it| it.weight).or(scene);
-        let (weight, scene) = (weight.unwrap_or(0), scene.is_some());
-        let about = |entity: Entity| {
-            entity != Entity::NONE && (entity == event.who || entity == event.other)
-        };
-        let again = self
-            .lately
-            .iter()
-            .filter(|(of, ..)| *of == event.of)
-            .count();
-        let seen = self
-            .lately
-            .iter()
-            .filter(|(_, who, _)| *who == event.who)
-            .count();
-        let many = |count: usize| i32::try_from(count).unwrap_or(i32::MAX);
-        // On from the one just shown to the other in it, or on with one who
-        // has just been through something.
-        let last = self.lately.back();
-        let on = last.is_some_and(|&(_, _, other)| about(other));
-        let still = last.is_some_and(|&(of, who, _)| about(who) && matches!(of, Of::Story(_)));
-        let known = self.log.iter().any(|shown| about(shown.event.who));
-        // A little by lot, so that it does not go down a list.
-        let lot = (event.who.slot.wrapping_mul(2_654_435_761) ^ (self.age.to_bits() >> 12))
-            .wrapping_mul(2_654_435_761)
-            >> 28;
-        let varied = if scene {
-            // What much is at stake in is stayed with.
-            many(again)
-                .saturating_mul(if weight >= STAKES { 6 } else { 18 })
-                .saturating_add(many(seen).saturating_mul(9))
-        } else {
-            many(again).saturating_mul(14)
-        };
-        weight
-            .saturating_sub(varied)
-            .saturating_add(if on { 14 } else { 0 })
-            .saturating_add(if still { 16 } else { 0 })
-            .saturating_add(if known { 7 } else { 0 })
-            .saturating_add(i32::try_from(lot).unwrap_or(0))
+        true
     }
 
     /// Puts `event` on, with what there is to say of it.
@@ -829,31 +799,11 @@ impl Director {
             .filter_map(|line| eyes.fill(line, &event))
             .collect();
         let mut lines: Vec<String> = self.turn(kind, at, &fits).cloned().into_iter().collect();
-        // How it comes to it.
-        let about = |entity: Entity| entity == event.who || entity == event.other;
-        let links = &eyes.cast.links;
+        // How it comes to it, if not from the same one.
+        let still = self.shot.as_ref().map(|shot| shot.event.who) == Some(event.who);
+        let link = self.link(eyes, &event, cut, still);
         let last = self.lately.back().copied();
-        let level = self.camera.map_or(event.level, |(_, level)| level);
-        let met = self.lately.iter().any(|&(_, who, _)| who == event.who)
-            || self
-                .log
-                .iter()
-                .any(|shown| shown.event.who == event.who && shown.event.when != event.when);
-        let (which, said) = if cut {
-            (0, &links.breaking)
-        } else if last.is_some_and(|(_, who, other)| about(who) || event.who == other) {
-            (1, &links.still)
-        } else if met {
-            (2, &links.back)
-        } else if event.level != level {
-            (3, &links.level)
-        } else {
-            (4, &links.else_)
-        };
-        let link = self.turn(2, which, said).cloned();
-        let link = link
-            .and_then(|link| eyes.fill(&link, &event))
-            .unwrap_or_default();
+        let links = &eyes.cast.links;
         // With no time to look back while something is at stake.
         let calm = tone != Tone::Tense;
         // What lies behind it (D-545): what the two have been through, what may
@@ -871,7 +821,7 @@ impl Director {
             .world
             .tick()
             .saturating_sub(u64::from(eyes.cast.clock) * 45);
-        let before = self.log.iter_mut().rev().find(|shown| {
+        let before = self.log.iter().rev().find(|shown| {
             shown.event.who == event.who
                 && shown.event.when <= since
                 && !shown.recap.is_empty()
@@ -879,11 +829,15 @@ impl Director {
                 && (shown.event.of, shown.event.when) != (event.of, event.when)
                 && last.is_none_or(|(of, who, _)| of != shown.event.of || who != event.who)
         });
-        let before = before.filter(|_| calm && !told).map(|shown| {
-            shown.recalled = true;
-            shown.clone()
-        });
+        // Once in a part (D-551).
+        let once = self.part.as_ref().is_none_or(|part| !part.recalled);
+        let before = before.filter(|_| calm && !told && once).cloned();
         if let Some(before) = before {
+            self.part.iter_mut().for_each(|part| part.recalled = true);
+            // Nor again, whatever else was the same.
+            let same = self.log.iter_mut();
+            same.filter(|shown| shown.recap == before.recap)
+                .for_each(|shown| shown.recalled = true);
             let recall = self.turn(2, 5, &links.recall).cloned().unwrap_or_default();
             let ago = ago(eyes.world.tick(), before.event.when, eyes.cast.clock);
             lines.push(sentence(
@@ -900,14 +854,10 @@ impl Director {
         lines.extend(
             calm.then_some(event.who)
                 .and_then(|who| eyes.quote(who, lately))
+                .filter(|quote| self.quoted.replace(quote.clone()).as_ref() != Some(quote))
                 .map(|quote| format!("\"{quote}\"")),
         );
         let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(4.0);
-        self.quiet = if kind == 0 {
-            0
-        } else {
-            self.quiet.saturating_add(1)
-        };
         self.shown(&event);
         self.plain = self.plain.saturating_add(1);
         let stamps = eyes.cast.stamps.iter().find(|stamps| stamps.0 == tone);
@@ -935,6 +885,28 @@ impl Director {
             lasts,
         });
         Some(())
+    }
+
+    /// How it comes to `event`: cutting in, on with the same one, back to one
+    /// it has been with, on another level, or elsewhere.
+    fn link(&mut self, eyes: &Eyes<'_>, event: &Event, cut: bool, still: bool) -> String {
+        let links = &eyes.cast.links;
+        let level = self.camera.map_or(event.level, |(_, level)| level);
+        let met = self.met.contains(&event.who);
+        let (which, said) = if cut {
+            (0, &links.breaking)
+        } else if still {
+            (1, &links.still)
+        } else if met {
+            (2, &links.back)
+        } else if event.level != level {
+            (3, &links.level)
+        } else {
+            (4, &links.else_)
+        };
+        let link = self.turn(2, which, said).cloned();
+        link.and_then(|link| eyes.fill(&link, event))
+            .unwrap_or_default()
     }
 
     /// Keeps in mind that `event` was shown.
@@ -999,14 +971,34 @@ impl Director {
 
     /// Tells of what was worked out of the world, if there is anything to: what
     /// was not told of lately, the weightiest first (D-545).
-    fn explain(&mut self, eyes: &Eyes<'_>) -> bool {
+    /// Of `whom`, if given: what is between it and others, its family, what the
+    /// court had to do with it.
+    fn explain(&mut self, eyes: &Eyes<'_>, whom: Option<Entity>) -> bool {
         let lot = self.used.values().sum::<usize>();
         let now = eyes.world.tick();
         let past = |one: Entity, other: Entity| self.past(eyes, (one, other), now);
-        let found = self.almanac.insights(eyes, &past, lot);
+        let found = match whom {
+            Some(whom) => self.almanac.insights_of(eyes, &past, lot, whom),
+            None => self.almanac.insights(eyes, &past, lot),
+        };
+        let of = whom.unwrap_or(Entity::NONE);
         let fresh = found
             .into_iter()
-            .filter(|it| !self.insights.contains(&it.about))
+            .filter(|it| !self.insights.contains(&(it.about, of)))
+            // Of one after another, not each time the same kind: they are of
+            // one family, as often as not.
+            .filter(|it| {
+                let mut lately = self.insights.iter().rev().take(2);
+                !lately.any(|(about, _)| *about == it.about)
+            })
+            // Over the one it is with; and what is of nobody, over whoever
+            // it was with last, so that the view need not go anywhere.
+            .map(|it| {
+                let last = Some(self.last.0).filter(|&last| eyes.find(last).is_some());
+                let ones = matches!(it.about, About::Ties | About::Family | About::Court);
+                let who = whom.or(last.filter(|_| !ones)).unwrap_or(it.who);
+                Insight { who, ..it }
+            })
             // One that is nowhere cannot be shown: the next is told of.
             .filter_map(|it| Some((eyes.find(it.who)?.1, it)))
             .max_by_key(|(_, it)| (it.weight, it.about));
@@ -1022,7 +1014,7 @@ impl Director {
             card,
             ..
         } = it;
-        self.insights.push_back(about);
+        self.insights.push_back((about, of));
         let over = self.insights.len().saturating_sub(INSIGHTS);
         self.insights.drain(..over);
         self.used
@@ -1040,7 +1032,6 @@ impl Director {
             level,
         };
         self.shown(&event);
-        self.plain = 0;
         self.air(Shot {
             event,
             title: title.to_uppercase(),
@@ -1094,8 +1085,11 @@ impl Director {
         self.tempo += (wanted - self.tempo) * (1.0 - (-7.0 * passed).exp());
     }
 
-    /// Goes over to `shot`.
-    fn air(&mut self, shot: Shot) {
+    /// Goes over to `shot`; in a part, as close as all of it is (D-551).
+    fn air(&mut self, mut shot: Shot) {
+        if let Some(part) = &self.part {
+            shot.tiles = part.tiles(shot.weight, shot.tiles);
+        }
         self.glide = self.camera.map(|(from, level)| {
             let (dx, dy) = (
                 shot.event.at.0 - from.center.0,
@@ -1119,74 +1113,6 @@ impl Director {
             }
         });
         self.shot = Some(shot);
-    }
-
-    /// What is next, once what is on is over, or something cuts in.
-    fn direct(&mut self, eyes: &Eyes<'_>, passed: f32) {
-        let on = self.shot.as_ref();
-        let over = on.is_none_or(|shot| shot.age >= shot.lasts);
-        let weight = on.map_or(0, |shot| shot.weight);
-        // What it began to say it says out, but for the gravest.
-        let weighs = |at: usize| eyes.cast.stories.get(at).map_or(0, |it| it.weight);
-        let mut waiting = self.waiting.iter();
-        let grave =
-            waiting.any(|(event, _)| matches!(event.of, Of::Story(at) if weighs(at) >= GRAVE));
-        let held = on.is_none_or(|shot| {
-            let said = shot.lines.first().map_or(0.0, |line| reading(line));
-            shot.age >= if grave { HOLD } else { HOLD.max(said) }
-        });
-        self.looked += passed;
-        if !over && (!held || self.looked < LOOKS) {
-            return;
-        }
-        self.looked = 0.0;
-        // Now and then, with nothing grave to tell, what lies behind it all.
-        let quiet = self
-            .waiting
-            .iter()
-            .all(|(event, _)| eyes.story(event).is_none_or(|story| story.weight < 60));
-        // Nor while much is at stake somewhere.
-        let scenes = eyes.scenes();
-        let stakes = |event: &Event| eyes.scene(event).is_some_and(|(_, it)| it.weight >= STAKES);
-        let quiet = quiet && !scenes.iter().any(stakes);
-        let wait = INSIGHT_AFTER + self.used.len() % 2;
-        if over && quiet && self.plain >= wait && self.explain(eyes) {
-            return;
-        }
-        let on = self.shot.as_ref();
-        let current = on.map(|shot| (shot.event.of, shot.event.who));
-        // Told where it is now, not where it was when it happened.
-        let waiting = self.waiting.iter().map(|&(event, _)| {
-            let now = eyes.find(event.who).map(|(_, at)| at);
-            let (at, level) = now.unwrap_or((event.at, event.level));
-            Event { at, level, ..event }
-        });
-        let going = scenes.into_iter();
-        let best = waiting
-            .chain(going.filter(|event| Some((event.of, event.who)) != current))
-            .map(|event| (self.worth(eyes, &event), event))
-            .max_by_key(|&(worth, event)| (worth, std::cmp::Reverse(event.who.slot)));
-        let Some((worth, event)) = best else {
-            // Nothing goes on at all: time to look back.
-            if over {
-                self.recap(eyes, None);
-            }
-            return;
-        };
-        let cuts = worth >= weight.saturating_add(CUTS_IN);
-        if !over && !cuts {
-            return;
-        }
-        if over && self.quiet >= RECAP_AFTER && matches!(event.of, Of::Scene(_)) {
-            self.recap(eyes, None);
-            // Nothing to recall: on with what goes on.
-            if self.quiet == 0 {
-                return;
-            }
-        }
-        self.waiting
-            .retain(|(other, _)| (other.of, other.when) != (event.of, event.when));
-        self.show(eyes, event, !over && matches!(event.of, Of::Story(_)));
     }
 
     /// Lets `passed` seconds go by: where the camera looks then, on a screen
@@ -1242,7 +1168,7 @@ impl Director {
             .map(|(_, was)| (at.0 - was.0, at.1 - was.1));
         let gone = gone.filter(|gone| gone.0.hypot(gone.1) < 1.5);
         self.seen = Some((who, at));
-        let share = 1.0 - (-3.0 * passed).exp();
+        let share = 1.0 - (-TURNS * passed).exp();
         let heads = gone.map_or((0.0, 0.0), |gone| {
             (gone.0 / passed.max(1e-3), gone.1 / passed.max(1e-3))
         });
@@ -1315,13 +1241,19 @@ impl Director {
             None => (toward(now, target, passed), on),
         };
         self.camera = Some((camera, shown));
-        Some((shaken(camera, shot.shake, shot.age), shown))
+        self.camera()
     }
 
-    /// Where it looks, and on which level.
+    /// Where it looks, and on which level: shaken by a blow, as all it shows
+    /// is, the names too.
     #[must_use]
     pub fn camera(&self) -> Option<(Camera, i32)> {
-        self.camera
+        let (camera, level) = self.camera?;
+        let (hard, age) = self
+            .shot
+            .as_ref()
+            .map_or((0.0, 0.0), |shot| (shot.shake, shot.age));
+        Some((shaken(camera, hard, age), level))
     }
 
     /// How dark the view is, from none to all: while it goes from one level

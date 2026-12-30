@@ -388,6 +388,7 @@ pub fn televised(
     let mut due = 0.0_f32;
     for at in 0..(seconds * clock as f32) as u32 {
         // As fast as the channel wants it (D-544).
+        session.foresee(crate::broadcast::DELAY as usize * clock as usize);
         let from = session.world().tick();
         due += director.tempo();
         if due >= 1.0 {
@@ -395,6 +396,11 @@ pub fn televised(
             due -= 1.0;
         }
         let world = session.world();
+        let ahead = session.ahead();
+        let ahead = ahead.and_then(|ahead| crate::eyes(ahead, inspect, position));
+        ahead
+            .iter()
+            .for_each(|ahead| director.foresee(ahead, world.tick()));
         let eyes = crate::eyes(world, inspect, position).ok_or(none)?;
         director.hear(&eyes, &eyes.events(from, world.tick()));
         let place = |_| None;
@@ -816,6 +822,23 @@ impl View {
         self.director.as_ref()
     }
 
+    /// Has `session` run ahead of what is shown while the channel is on, and
+    /// the channel take note of what comes (D-550): as a broadcast is some way
+    /// behind what it films, and knows where to be. To be called each frame.
+    pub fn foresee(&mut self, session: &mut crate::Session) {
+        let clock = self.inspect.as_ref().and_then(|it| it.broadcast.as_ref());
+        let clock = clock.map_or(0, |cast| cast.clock.max(1));
+        let Some(director) = self.director.as_mut() else {
+            return session.foresee(0);
+        };
+        session.foresee(crate::broadcast::DELAY as usize * clock as usize);
+        let now = session.world().tick();
+        let ahead = session
+            .ahead()
+            .and_then(|world| crate::eyes(world, self.inspect.as_ref(), &self.position));
+        ahead.iter().for_each(|ahead| director.foresee(ahead, now));
+    }
+
     /// The channel turned on, or off again, the view staying where it was
     /// (D-541): nothing, if the appearance has none.
     pub fn toggle_channel(&mut self, world: &World) {
@@ -945,6 +968,18 @@ impl View {
         )
     }
 
+    /// Draws the scene anew, only for another tick, world or level (D-455):
+    /// a world the session follows changes only with its ticks, and between
+    /// two what moves is placed by its sprite. The tiles that changed.
+    fn redrawn(&mut self, world: &World) -> Vec<usize> {
+        let stamp = Some((world.lineage(), world.tick(), self.level()));
+        if self.drawn_for == stamp {
+            return Vec::new();
+        }
+        self.drawn_for = stamp;
+        self.scene.update(world)
+    }
+
     /// Draws the current state of `world`, sending only the tiles that
     /// changed since the last frame, and what moves `blend` of the way
     /// from where it was at the tick before to where it is.
@@ -960,6 +995,11 @@ impl View {
         let passed = std::mem::take(&mut self.since);
         self.alerts.wait(passed);
         let size = (screen.0 as f32, screen.1 as f32);
+        // Drawn for this tick before the channel looks where all is: by the
+        // last one's places, those it shows were a step back for a frame at
+        // each tick, and their names shook (D-549).
+        self.blend = blend;
+        let mut changed = self.redrawn(world);
         // The channel's camera, while it is on (D-541).
         let shot = {
             let scene = &self.scene;
@@ -980,18 +1020,7 @@ impl View {
         {
             self.scene.show_level(level);
         }
-        self.blend = blend;
-        // Drawn anew only for another tick, world or level (D-455): a
-        // world the session follows changes only with its ticks, and
-        // between two what moves is placed by its sprite. Before, every
-        // frame drew every tile and entity again.
-        let stamp = (world.lineage(), world.tick(), self.level());
-        let changed = if self.drawn_for == Some(stamp) {
-            Vec::new()
-        } else {
-            self.drawn_for = Some(stamp);
-            self.scene.update(world)
-        };
+        changed.extend(self.redrawn(world));
         // Where it is drawn between the ticks, not where it was at the
         // last: a camera at the tick's place stepped once a tick while
         // what it followed slid, and shook (D-289).
