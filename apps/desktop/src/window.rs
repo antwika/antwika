@@ -171,7 +171,10 @@ impl App {
     fn frame(&mut self, event_loop: &ActiveEventLoop) {
         let elapsed = self.last.elapsed();
         self.last = Instant::now();
-        if let Err(error) = self.controls.session.advance(elapsed) {
+        // As fast as the channel wants it, if that is on (D-544).
+        let tempo = self.gpu.as_ref().map_or(1.0, |gpu| gpu.view.tempo());
+        let played = elapsed.mul_f32(tempo);
+        if let Err(error) = self.controls.session.advance(played) {
             self.error = Some(error);
             return event_loop.exit();
         }

@@ -286,7 +286,7 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     let mut director = Director::new(&eyes, camera, 0);
     // It opens with a word of its own, and says what there was before.
     let (said, _) = on(&mut director, &eyes, 2.0);
-    assert_eq!(said[0][0], "DEEP TV");
+    assert_eq!(said[0][0], "DEEP TV NEWS");
     assert!(eyes.cast.opening.contains(&said[0][2]));
     assert!(director.headlines()[0].contains("found"));
     // A slip is told of in its turn; then a cave-in cuts in.
@@ -427,7 +427,7 @@ fn the_channel_plays_without_a_window_and_says_what_it_said() {
     assert_eq!(pictures, [(0, 180, 320), (1, 180, 320), (2, 180, 320)]);
     let all = said.join("\n");
     assert!(
-        all.contains("[DEEP TV]") && all.contains("[DISCOVERY]"),
+        all.contains("[DEEP TV NEWS]") && all.contains("[DISCOVERY]"),
         "{all}"
     );
     // No braces left unfilled, and nothing said of nobody.
@@ -507,8 +507,16 @@ fn one_that_takes_the_stairs_is_followed_through_the_dark() {
     on(&mut director, &up, 7.0);
     assert_eq!(director.shot().unwrap().event.who, who);
     assert_eq!(director.camera().unwrap().1, 0);
+    assert!(director.tempo() > 0.9, "the world at its own pace");
     on(&mut director, &down, 1.0);
+    // On its way, closer than before, the world slowed, and told of (D-544).
+    let travel = director.travel().unwrap();
+    assert_eq!((travel.from, travel.to), (0, 1));
+    assert!(director.tempo() < 0.5, "{}", director.tempo());
+    on(&mut director, &down, 0.6);
     assert_eq!(director.camera().unwrap().1, 1);
+    on(&mut director, &down, 4.0);
+    assert!(director.travel().is_none());
     // Another, on another level than the view, is told of as that; one shown
     // a while ago, as gone back to.
     let far = Entity::new(1_000_000, 0);
@@ -635,4 +643,88 @@ fn when_nothing_happens_for_long_the_story_so_far_is_told_if_there_is_one() {
     director.hear(&eyes, &[event(15), event(26)]);
     let (said, _) = on(&mut director, &eyes, 120.0);
     assert!(recaps(&said) >= 1, "{said:?}");
+}
+
+#[test]
+fn the_view_looks_ahead_of_one_that_walks_and_a_pointer_asks_what_a_thing_is() {
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let hall = session(dir.path(), false);
+    let assets = assets(&hall);
+    let eyes = looking(&hall, &assets);
+    let named = eyes.world.component_id("Name").unwrap();
+    let slot = eyes.world.set(named).unwrap().slots()[0];
+    let who = eyes.world.entities().entity_at(slot).unwrap();
+    let camera = antwika_render_wgpu::camera::Camera {
+        center: (2.0, 2.0),
+        zoom: 30.0,
+    };
+    let mut director = Director::new(&eyes, camera, 0);
+    let slips = Event {
+        of: story(&eyes, 15),
+        who,
+        other: Entity::NONE,
+        when: 0,
+        amount: 0,
+        at: (1.0, 4.0),
+        level: 0,
+    };
+    director.hear(&eyes, &[slips]);
+    on(&mut director, &eyes, 6.0);
+    let stood = director.camera().unwrap().0.center.0;
+    // Drawn walking east at three tiles a second, the view gets ahead of it.
+    let mut at = 1.0;
+    for _ in 0..180 {
+        at += 3.0 / 60.0;
+        director.step(&eyes, 1.0 / 60.0, SIZE, &|it| {
+            (it == who).then_some((at, 4.0))
+        });
+    }
+    let now = director.camera().unwrap().0.center.0;
+    assert!(now > stood && now - 0.5 > at + 0.5, "{now} ahead of {at}");
+
+    // On the channel, the pointer over a dwarf tells of it, and it goes on.
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut view = View::new(device.clone(), queue, format, &assets, hall.world(), SCREEN).unwrap();
+    assert!(
+        (view.tempo() - 1.0).abs() < 1e-6,
+        "off, the world goes as it goes"
+    );
+    let mut controls = Controls::new(hall);
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: SCREEN.0,
+            height: SCREEN.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let draw = |view: &mut View, controls: &Controls, frames: usize| {
+        for _ in 0..frames {
+            view.passed(Duration::from_millis(33));
+            let seen = target.create_view(&Default::default());
+            view.draw(controls.session.world(), &seen, SCREEN, 1.0, "lair");
+        }
+    };
+    draw(&mut view, &controls, 1);
+    view.toggle_channel(controls.session.world());
+    draw(&mut view, &controls, 90);
+    let camera = view.shown();
+    let tile = view.drawn(who).unwrap();
+    let over = (
+        (tile.0 + 0.5 - camera.center.0) * camera.zoom + SIZE.0 / 2.0,
+        (tile.1 + 0.5 - camera.center.1) * camera.zoom + SIZE.1 / 2.0,
+    );
+    for at in [over, (over.0 + camera.zoom * 3.0, over.1), (-900.0, -900.0)] {
+        controls.handle(Input::Hover(at), &mut view, SCREEN);
+        draw(&mut view, &controls, 1);
+        assert!(view.on_air());
+    }
 }

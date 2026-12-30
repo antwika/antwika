@@ -320,7 +320,8 @@ fn a_dwarf_dresses_stone_into_blocks_the_masons_store_holding_any_number() {
     // began on out before it dresses the stones it has (D-482). Sixteen since
     // its pick goes in its pack while its hands are busy (D-516). Fifteen
     // and one in hand since it makes itself trousers to work in (D-526).
-    assert_eq!(dressed(&scene, 2400), (15, 1));
+    // Sixteen, none in hand, since it stands a breath between two (D-544).
+    assert_eq!(dressed(&scene, 2400), (16, 0));
     // B: twenty blocks stored, past the ten that crowd it (D-413). The
     // bench works them too, into stone beds, so they are not carried out
     // but kept for that and for builders, who fetch them from its store;
@@ -567,8 +568,9 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // of the pace, D-401; three before a store's fullness slowed its work,
     // D-413; one since it eats and drinks its fill, D-482;
     // two again since its pick slips a third as often, D-484; four since
-    // what it left half dug it digs on at, D-520.)
-    assert_eq!(cut(&scene), ((0, 0), 4));
+    // what it left half dug it digs on at, D-520; two since it stands a
+    // breath between tasks, and digs elsewhere, D-544.)
+    assert_eq!(cut(&scene), ((0, 0), 2));
     // B: the bench a forge: the gems lie where they turned up, two of them
     // since it digs more between its needs (D-401), one since it eats and
     // drinks its fill (D-482).
@@ -613,8 +615,9 @@ fn with_fewer_beds_than_dwarves_a_dwarf_makes_a_stone_bed_and_sets_it_down() {
     // A: one bed for two: it makes a stone bed and sets it down. The two
     // take turns at the bench (D-406): a block fewer dressed than when
     // both worked it at once. And another fewer since each finishes what
-    // it is at first (D-482).
-    assert_eq!(beds(&scene), ((1, 1), 5));
+    // it is at first (D-482); one more since it stands a breath between two
+    // tasks, and the other has the bench meanwhile (D-544).
+    assert_eq!(beds(&scene), ((1, 1), 6));
     // B: a bed each: it dresses its stones into blocks instead, one fewer
     // since the two step round each other at the bench (D-427).
     let second = format!(
@@ -1668,7 +1671,7 @@ fn a_miner_in_a_pocket_with_no_rock_it_may_dig_on_any_level_reached_does_not_min
     };
     let mining = |scene: &Scene| {
         let world = scene.play_with(300, &["tasks", "think", "walk", "place", "grasp"]);
-        value(&world, "Mind", scene.slot("dwarf-1")).unwrap()[0] == 0
+        at_mining(&world, scene.slot("dwarf-1"))
     };
     assert!(!mining(&scene(false)), "nothing to mine");
     assert!(mining(&scene(true)), "the cave's rock");
@@ -1763,7 +1766,7 @@ fn a_miner_goes_below_only_to_rock_the_stairs_lead_to() {
         let miner = scene.slot("dwarf-1");
         let world = scene.play_with(600, &["tasks", "think", "walk", "place", "grasp"]);
         let walker = value(&world, "Walker", miner).unwrap();
-        let mining = value(&world, "Mind", miner).unwrap()[0] == 0;
+        let mining = at_mining(&world, miner);
         (walker[6], walker[0] as i32 >= pocket[0].0, mining)
     };
     assert_eq!(
@@ -2647,4 +2650,11 @@ fn a_hauler_takes_a_second_load_in_its_other_hand() {
         slots.into_iter().all(inside)
     });
     assert!(down);
+}
+
+/// Whether `dwarf` is mining, not only standing a breath between two tasks, at
+/// none (D-544).
+fn at_mining(world: &World, dwarf: u32) -> bool {
+    let hold = value(world, "Destination", dwarf).unwrap()[4];
+    value(world, "Mind", dwarf).unwrap()[0] == 0 && world.tick() > u64::from(hold)
 }

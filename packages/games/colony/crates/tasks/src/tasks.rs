@@ -241,6 +241,8 @@ fn mind<'a>(
         // How long it stands with something new in mind, and with a thing
         // it has picked up, and how long at the least from one such to the
         // next (D-476).
+        let done_pause = tuned_u32("done_pause")?;
+        let chat_fill = tuned_u32("chat_fill")?;
         let (muse, muse_rest, take_pause) = (
             tuned_u32("muse")?,
             tuned_u32("muse_rest")?,
@@ -3741,7 +3743,9 @@ fn mind<'a>(
                     courted: !asleep && !kept,
                     awake: !asleep,
                     lonely,
-                    full: company.is_none_or(|it| it.company >= it.most),
+                    full: company.is_none_or(|it| {
+                        it.company.saturating_mul(1000) >= it.most.saturating_mul(chat_fill)
+                    }),
                 };
                 (slot, talker)
             })
@@ -4371,7 +4375,7 @@ fn mind<'a>(
                 .get(&slot)
                 .map_or(Errand::default(), |words| Errand::read(words));
             let mut target = Destination::read(target_words);
-            let (was_at, held_till) = (dwarf.task, target.hold);
+            let (was_at, held_till, worked) = (dwarf.task, target.hold, dwarf.working);
             // The tile it is headed for, if it is the first headed there:
             // rock it would find free, though claimed (D-455).
             // Its share comes first (D-490): with one, it has no rock, and
@@ -8105,9 +8109,12 @@ fn mind<'a>(
                 // To eat, drink or lie down it goes only for what is worth
                 // the walk. Before, those with nothing to do, children
                 // most, made for a bed not tired, and turned round as
-                // another took it.
+                // another took it. Nor does it talk on with one it has nothing
+                // more to say to (D-544): two stood so for good.
                 let worth = |choice: &Choice| {
-                    choice.score > 0 || !matches!(choice.task, DRINK | EAT | SLEEP | ROUGH)
+                    choice.score > 0
+                        || !(matches!(choice.task, DRINK | EAT | SLEEP | ROUGH)
+                            || (choice.task == CHAT && choice.same(&doing) && dwarf.working))
                 };
                 // All it weighs, its sheet tells of still.
                 let mut may: Vec<Choice> = choices.clone();
@@ -8172,6 +8179,34 @@ fn mind<'a>(
                         })
                 });
             let chosen = if outrun { doing } else { chosen };
+            // Done with what it was at, it stands a breath, and only then takes up
+            // what it wants most by then (D-544): chosen before, that was often
+            // gone, and it was drawn off by every rock at hand. Not for what
+            // cannot wait.
+            let can_wait = !chosen.same(&doing)
+                && !pressed
+                && !words::tasks::URGENT.contains(&chosen.task)
+                && reading.species.get(slot).is_none();
+            let idle = doing.task == MINE && doing.at.is_none();
+            let breath = can_wait
+                && worked
+                && !idle
+                && done_pause > 0
+                && now >= held_till.saturating_add(muse_rest);
+            if breath {
+                target.hold = now.saturating_add(done_pause);
+            }
+            let held_till = target.hold;
+            // At nothing meanwhile: at what it was, it did it once more.
+            let chosen = if breath || (can_wait && idle && now < held_till) {
+                Choice {
+                    score: chosen.score,
+                    rule: chosen.rule,
+                    ..Choice::WORK
+                }
+            } else {
+                chosen
+            };
             // The errand that carries the load `item` to where it goes: to a
             // site that lacks it, a workshop that takes it, or a stockpile.
             let errand_for = |item: u32| -> Errand {
@@ -10094,7 +10129,11 @@ fn mind<'a>(
             } else {
                 held_till
             };
-            target.hold = if reading.species.get(slot).is_some() || pressed || now < held_till {
+            // Nor does one stop to think with a creature after it, or another
+            // in need (D-544).
+            let urgent = words::tasks::URGENT.contains(&dwarf.task);
+            let at_once = reading.species.get(slot).is_some() || pressed || urgent;
+            target.hold = if at_once || now < held_till {
                 held_till
             } else if off && now >= held_till.saturating_add(muse_rest) {
                 now.saturating_add(muse)
@@ -10552,7 +10591,7 @@ const HAUNT_DRAWS: u32 = 12;
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 109] = [
+const MIND_SETTINGS: [&str; 111] = [
     "commit",
     "pressing",
     "grove_share",
@@ -10609,6 +10648,8 @@ const MIND_SETTINGS: [&str; 109] = [
     "muse",
     "muse_rest",
     "take_pause",
+    "done_pause",
+    "chat_fill",
     "set_aside",
     "wild",
     "glut",

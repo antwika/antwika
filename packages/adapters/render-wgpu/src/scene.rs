@@ -1855,6 +1855,22 @@ impl Scene {
     /// shows of it. None if no rule draws it so.
     #[must_use]
     pub fn icon(&self, world: &World, slot: u32) -> Option<u16> {
+        let rule = self.own_rule(world, slot)?;
+        Some(self.tile_of(world, slot, rule))
+    }
+
+    /// `slot` as it looks standing, wherever it is and whatever it is at: its
+    /// own of the looks there are, a portrait (D-546). None if no rule draws it.
+    #[must_use]
+    pub fn face(&self, world: &World, slot: u32) -> Option<u16> {
+        let rule = self.own_rule(world, slot)?;
+        let [.., south] = self.rules[rule].facing;
+        let tile = south.unwrap_or_else(|| self.tile_of(world, slot, rule));
+        Some(self.look(world, rule, slot, tile))
+    }
+
+    /// The first rule that draws `slot` on its own.
+    fn own_rule(&self, world: &World, slot: u32) -> Option<usize> {
         let has = |component: u32| world.set(component).is_some_and(|set| set.contains(slot));
         let word = |component: u32, at: usize| {
             world
@@ -1862,7 +1878,7 @@ impl Scene {
                 .and_then(|set| set.get(slot))
                 .and_then(|words| words.get(at).copied())
         };
-        let rule = self.rules.iter().position(|rule| {
+        self.rules.iter().position(|rule| {
             rule.follow.is_none()
                 && rule.through.is_none()
                 && has(rule.component)
@@ -1870,8 +1886,7 @@ impl Scene {
                 && rule.only.as_ref().is_none_or(|(at, values)| {
                     word(rule.component, *at).is_some_and(|value| values.contains(&value))
                 })
-        })?;
-        Some(self.tile_of(world, slot, rule))
+        })
     }
 
     /// Where in its tile the picture of `tile` is: its left and top, and
@@ -2194,6 +2209,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2314,6 +2330,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2416,6 +2433,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2548,6 +2566,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2693,6 +2712,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2791,6 +2811,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2904,6 +2925,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3052,6 +3074,7 @@ mod tests {
             }),
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3136,6 +3159,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3254,6 +3278,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3394,6 +3419,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3580,6 +3606,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3694,6 +3721,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3788,6 +3816,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3870,6 +3899,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3980,6 +4010,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,
@@ -4088,6 +4119,7 @@ mod tests {
             fog: None,
             wires: None,
             background: (0, 0, 0),
+            brighten: 0,
             dynamic: true,
             inspect: None,
             sized: None,

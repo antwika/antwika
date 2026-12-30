@@ -191,7 +191,7 @@ fn a_builder_fetches_blocks_lying_loose_where_no_store_has_any() {
         .with("workshop-2", "Workshop", "number", "Int(0)")
         .housed(2);
     let scene = none.clone().work_add(&blocks);
-    let shops = |scene: &Scene| built_of_blocks(&scene.play(1000));
+    let shops = |scene: &Scene| built_of_blocks(&scene.play(1300));
     // One thing of them, or more: a workshop, or a stretch of paving
     // (D-460); the mason's bench, which the colony lacks and has a
     // blueprint of, built of them makes blocks of its own (D-297).
@@ -206,7 +206,7 @@ fn short_of_rooms_the_plan_keeps_its_blocks_from_a_workshop_nobody_asks_for() {
     let scene = Scene::new("plan-pair")
         .with("workshop-2", "Workshop", "number", "Int(0)")
         .work_add(&blocks);
-    let shops = |scene: &Scene| built_of_blocks(&scene.play(1000));
+    let shops = |scene: &Scene| built_of_blocks(&scene.play(1300));
     let before = built_of_blocks(&scene.play(0));
     // A: a door each: housed, it builds of them, a workshop or paving.
     assert!(shops(&scene.clone().housed(2)) > before);
@@ -231,7 +231,7 @@ fn the_blocks_a_door_marked_takes_are_kept_from_a_workshop_nobody_asks_for() {
     let marked = scene.clone().work_add(
         r#"(id: "door-mark", at: (30, 20), components: {"Mark": {"kind": Int(5), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#,
     );
-    let shops = |scene: &Scene| built_of_blocks(&scene.play(1000));
+    let shops = |scene: &Scene| built_of_blocks(&scene.play(1300));
     let before = built_of_blocks(&scene.play(0));
     assert_eq!(shops(&marked), before, "kept for the door");
     assert!(shops(&scene) > before, "built");
@@ -247,12 +247,10 @@ fn two_builders_never_hold_one_site_and_share_the_blocks_in_store() {
         let scene = scene
             .clone()
             .work_stack("blocks", "stone-block", blocks, "workshop-2");
-        plan_built(&scene.play(800)).0
+        plan_built(&scene.play(950)).0
     };
-    // Played 800 ticks: the two are done about the 700th. By the 950th,
-    // with the hearth sited by the dwarves' traffic at the hall's east end
-    // (D-246), the room the plan digs for stone meanwhile has given the
-    // mason the still's blocks.
+    // Played 950 ticks: the two are done by the 850th, with a breath between
+    // their tasks (D-544), and it stays so to the 1,300th.
     // A: three blocks, a workshop's worth: the hearth, built once.
     // (The anvil, which the hall lacks, before the hearth, D-297.)
     assert_eq!(built(3), vec![1, 2, 6]);
@@ -279,6 +277,8 @@ fn a_loose_stone_is_hauled_to_the_workshop_that_takes_it_or_else_the_stockpile()
         // stockpile.
         let lying = value(&world, "Attached", slot)
             .filter(|link| link[2] == 0)
+            // The stone still, not something that has its slot since.
+            .filter(|_| value(&world, "Stack", slot).is_some_and(|it| it[0] == 6))
             .and_then(|_| value(&world, "Tile", slot));
         let piled = lying.as_ref().is_some_and(|at| {
             values(&world, "Mark").iter().any(|(mark, kind)| {

@@ -555,12 +555,13 @@ impl Terrain {
     }
 
     /// Whether a body moving by `gait` can stop on `at`: on foot, an
-    /// open tile with a floor, or with something solid just below; on
-    /// wings, any open tile.
+    /// open tile with a floor, or one opened over rock not dug yet, not one
+    /// over a pool or a tree, which it falls beside (D-547); on wings, any
+    /// open tile.
     #[must_use]
     pub fn passable(&self, at: Spot, gait: Gait) -> bool {
         let below = (at.0, at.1, at.2.saturating_add(1));
-        self.open(at) && (gait == FLY || !self.air(at) || !self.open(below))
+        self.open(at) && (gait == FLY || !self.air(at) || self.rock(below))
     }
 
     /// The version of the chunk `at` is in, if there is one.

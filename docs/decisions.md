@@ -12274,6 +12274,57 @@ simulated.
   - One dead on a level nobody was on: each who would lay it to rest set out and
     stopped, every tick, and the colony stood still for good. They go down to it.
 
+- **D-543: a run stops itself, and can be gone back into.** The owner asked for
+  faster iterations. Most of a round went on waiting to learn whether a change
+  worked. In the viewer (`apps/cli/examples/look/`):
+  - `guard` stops a run at the first plain sign of trouble (`watch.rs`), and the
+    whole runs are played so.
+  - `tape` keeps a run, a frame a minute of play written as what differs from
+    the one before, some 100 KB (`tape.rs`): the simulation being the same each
+    time, `at` is at any tick in seconds. `versus` plays on against it.
+  - `branch` plays a moment as it is and changed, side by side, each with other
+    luck too (`branch.rs`), since one small change moves all later chance.
+  - Colonies at moments worth having are made by `situations.sh`; `check.sh`
+    checks what a branch changes. `CLAUDE.md` says how to work with them.
+
+- **D-544: a breath between tasks, a larger desk screen, and a view one can
+  follow.** The owner's asks.
+  - One done with something stands `done_pause` ticks, near a second, and only
+    then chooses what next: chosen before, what it chose was often gone by the
+    end of the pause. What is urgent never waits. Played both ways with four
+    lucks (`branch`), no cost in mood or digging shows beyond luck; two
+    builders in a scene are done some 50 ticks later.
+  - A talk ends at `chat_fill` of the company one wants: the last of it came
+    so slowly that talks went on without end.
+  - On a screen wider than high all is drawn 1.3 times as large; the alerts
+    stand between the open panels. The tiles are drawn a little brighter
+    (`brighten`), and the dark below is less deep.
+  - On the channel the way to another level goes closer, not farther, takes two
+    seconds, and shows which it leaves and comes to in large, how many up or
+    down, and a scale of the levels at the side. The world goes at a third of
+    its pace meanwhile, and slower too while the view goes far, or at a blow.
+  - The view looks ahead of one that walks, by its own pace. The pointer tells of
+    what it is over, and the channel goes on.
+- **D-545: the channel knows why.** `insight.rs` counts the world each ten
+  seconds of play and works out what follows, from data in the appearance:
+  - **Reasons** (`sorrows`, `joys`): signs seen on one now, a parching thirst, one
+    it cannot stand, a child. Why somebody is glad or grim, or what may have moved
+    it to steal or smash, is told by them; never made up.
+  - **Turns**: a measure that rose or fell, with the sorrows more of them have
+    than before, and the gravest thing that happened since. What runs out, and
+    when. Feuds, by both sides, and what the two have been through. Families, the
+    court's book, and how trades, ages, wealth and mood are spread.
+  - Each comes with its picture (`card.rs`): a graph, bars, a family tree, a web
+    of who feels what for whom, a list, or one's own card.
+- **D-546: a news channel, with the manners of a variety show.** Strips along the
+  foot with the face of whom it is about, names in colour, `BREAKING` when
+  something cuts in; large words popping up over heads, lines rushing in at
+  danger, bands sweeping by, a sudden jump closer. Nothing at stake is left
+  for a graph, and the same of the same one is no news for five minutes.
+- **D-547: air over a lake is no floor.** The channel showed the same dwarf fall
+  again and again: air with something solid under it could be walked on. A
+  dwarf that falls again and again is a sign the watch stops at.
+
 ## Open questions
 
 - **The license** (D-33).

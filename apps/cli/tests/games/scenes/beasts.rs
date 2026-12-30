@@ -139,19 +139,23 @@ fn a_dwarf_with_no_pick_runs_from_a_creature_down_the_stairs() {
                 .with(dwarf, "Temper", "work", "Int(0)")
                 .with(dwarf, "Temper", "care", "Int(0)")
         });
-    let below = |world: &World| {
-        ["dwarf-0", "dwarf-1"].iter().any(|dwarf| {
-            let dwarf = value(world, "Walker", scene.slot(dwarf)).unwrap();
-            dwarf[6] == 1
+    // It runs, and is below soon after: it need not run on once there.
+    let dwarves = ["dwarf-0", "dwarf-1"].map(|dwarf| scene.slot(dwarf));
+    let flee = word("tasks", "flee");
+    let ran_from = std::cell::Cell::new(None);
+    let ran = |world: &World| {
+        let tick = world.tick();
+        dwarves.iter().any(|&dwarf| {
+            let mind = value(world, "Mind", dwarf).unwrap();
+            if mind[0] == flee && value(world, "Walker", dwarf).unwrap()[6] == 0 {
+                ran_from.set(Some((dwarf, tick)));
+            }
+            let level = value(world, "Walker", dwarf).unwrap()[6];
+            let ran = ran_from.get();
+            level == 1 && ran.is_some_and(|(who, since)| who == dwarf && tick < since + 60)
         })
     };
-    let fled = |world: &World| {
-        let flee = word("tasks", "flee");
-        ["dwarf-0", "dwarf-1"]
-            .iter()
-            .any(|dwarf| value(world, "Mind", scene.slot(dwarf)).unwrap()[0] == flee)
-    };
-    let (_, ran) = scene.play_until(2000, |world| fled(world) && below(world));
+    let (_, ran) = scene.play_until(4000, ran);
     assert!(ran, "one of them went down the stair from it");
 }
 

@@ -2,7 +2,8 @@
 //! below, as a film has them, the words along the foot, what has been in a
 //! line that runs by, and each alert in a box, with a ring where it is.
 
-use crate::broadcast::{ALERT_LASTS, Alert, Director};
+use crate::broadcast::{ALERT_LASTS, Alert, Director, Shot, Travel};
+use crate::card::{self, Faces, eased_in, popped, rimmed};
 use antwika_gui::{CELL, FONT, Rect, unit, wrap};
 use antwika_render_wgpu::appearance::Tone;
 use antwika_render_wgpu::camera::Camera;
@@ -31,11 +32,13 @@ fn opaque([r, g, b]: [u8; 3], share: f32) -> [u8; 4] {
 
 /// How wide `text` is drawn at `scale`.
 fn wide(text: &str, scale: f32) -> f32 {
-    text.chars().count() as f32 * CELL.0 * scale
+    card::wide(text, scale)
 }
 
-/// The channel as `director` has it, over a screen of `size` pixels: the
-/// words of what is on, the `clock` of the world and `place`, where it looks.
+/// The channel as `director` has it, over a screen of `size` pixels: a news
+/// channel's bars and strips, the words of what is on with the face of whom it
+/// is about, its picture if it has one, and what pops up over it; `clock` is
+/// the world's and `place` where it looks; `faces` the tile each is drawn as.
 pub fn channel(
     overlay: &mut Overlay,
     director: &Director,
@@ -43,18 +46,21 @@ pub fn channel(
     name: &str,
     clock: &str,
     place: &str,
+    faces: Faces<'_>,
 ) {
     let k = unit(size) * FONT;
     let on = (director.age / 0.8).clamp(0.0, 1.0);
-    overlay.fill((0.0, 0.0), size, [0, 0, 0, (director.dark() * 255.0) as u8]);
     let shot = director.shot();
     let tone = shot.map_or(Tone::Plain, |shot| shot.tone);
-    // A flash as something tense comes on.
-    if let Some(shot) = shot.filter(|shot| shot.tone == Tone::Tense && shot.age < 0.5) {
-        let flash = (0.5 - shot.age) * 0.6;
-        overlay.fill((0.0, 0.0), size, opaque(color(shot.tone), flash));
-    }
-    // The bars, sliding in, with what has been running along the lower.
+    let seen = director.camera().filter(|_| director.dark() <= 0.0);
+    shot.zip(seen)
+        .into_iter()
+        .for_each(|(shot, (camera, _))| about(overlay, shot, &camera, (size, k)));
+    let dark = (director.dark() * 235.0) as u8;
+    overlay.fill((0.0, 0.0), size, [10, 8, 16, dark]);
+    shot.into_iter()
+        .for_each(|shot| struck(overlay, shot, size, k));
+    // The bars, sliding in: the channel's above, what has been along the lower.
     let bar = (18.0 * k * on).round();
     let black = [6, 6, 10, 255];
     overlay.fill((0.0, 0.0), (size.0, bar), black);
@@ -62,31 +68,58 @@ pub fn channel(
     if on < 1.0 {
         return;
     }
-    let (pad, letter) = (6.0 * k, CELL.0 * k);
+    header(overlay, director, (size, bar, k), name, clock, place);
+    ticker(overlay, director, (size, bar, k));
+    shot.into_iter()
+        .for_each(|shot| pictured(overlay, shot, (size, bar, k), color(tone), faces));
+    shot.into_iter()
+        .for_each(|shot| words(overlay, shot, (size, bar, k), color(tone), faces));
+    director
+        .travel()
+        .into_iter()
+        .for_each(|travel| dive(overlay, travel, (size, bar, k)));
+}
+
+/// Along the top: on air, blinking, whose channel, and where and when it is.
+fn header(
+    overlay: &mut Overlay,
+    director: &Director,
+    (size, bar, k): ((f32, f32), f32, f32),
+    name: &str,
+    clock: &str,
+    place: &str,
+) {
+    let pad = 6.0 * k;
     let row = (bar - 7.0 * k) / 2.0;
-    // On air, blinking.
     let lit = director.age.fract() < 0.6;
     let red = if lit {
-        [230, 50, 50, 255]
+        [214, 36, 40, 255]
     } else {
-        [110, 30, 30, 255]
+        [140, 26, 30, 255]
     };
-    overlay.fill((pad, row), (7.0 * k, 7.0 * k), red);
-    let live = format!("LIVE  {name}");
-    overlay.text((pad + 11.0 * k, row), k, [235, 235, 235, 255], &live);
-    let right = [place, clock].join("   ");
+    let live = "LIVE";
+    let badge = wide(live, k) + 8.0 * k;
+    overlay.fill((0.0, 0.0), (badge, bar), red);
+    overlay.text((4.0 * k, row), k, [255, 255, 255, 255], live);
+    let channel = name.to_uppercase();
+    overlay.text((badge + pad, row), k, [245, 225, 170, 255], &channel);
+    let left = badge + pad * 2.0 + wide(&channel, k);
+    let right = format!("{place}   {clock}");
     let from = size.0 - pad - wide(&right, k);
-    // As much of it as there is room for: on a phone, where it is.
-    let from = if from < pad + 15.0 * k + wide(&live, k) {
+    // On a phone, under it, where there is no room beside.
+    let at = if from < left {
         overlay.fill((0.0, bar), (size.0, bar), [6, 6, 10, 170]);
-        overlay.text((pad, bar + row), k, [190, 190, 200, 255], &right);
-        None
+        (pad, bar + row)
     } else {
-        Some(from)
+        (from, row)
     };
-    if let Some(from) = from {
-        overlay.text((from, row), k, [190, 190, 200, 255], &right);
-    }
+    overlay.text(at, k, [210, 210, 222, 255], &right);
+}
+
+/// Along the foot: what has been, running by.
+fn ticker(overlay: &mut Overlay, director: &Director, (size, bar, k): ((f32, f32), f32, f32)) {
+    let letter = CELL.0 * k;
+    let row = size.1 - bar + (bar - 7.0 * k) / 2.0;
     let mut headlines = director.headlines();
     headlines.truncate(8);
     if !headlines.is_empty() {
@@ -97,37 +130,75 @@ pub fn channel(
         let first = gone.floor() as usize;
         let shown: String = line.chars().cycle().skip(first).take(across).collect();
         overlay.text(
-            (-gone.fract() * letter, size.1 - bar + row),
+            (-gone.fract() * letter, row),
             k,
-            [150, 150, 165, 255],
+            [165, 165, 180, 255],
             &shown,
         );
     }
-    let seen = director.camera().filter(|_| director.dark() <= 0.0);
-    shot.zip(seen)
-        .into_iter()
-        .for_each(|(shot, (camera, _))| names(overlay, shot, &camera, (size, k)));
-    shot.into_iter()
-        .for_each(|shot| words(overlay, shot, (size, bar, k), color(tone)));
+    let news = "NEWS";
+    let badge = wide(news, k) + 8.0 * k;
+    overlay.fill((0.0, size.1 - bar), (badge, bar), [32, 58, 120, 255]);
+    overlay.text((4.0 * k, row), k, [255, 255, 255, 255], news);
 }
 
-/// The names of those `shot` is about, each under its feet, for the first
-/// seconds: so that it is plain who is who.
-fn names(
-    overlay: &mut Overlay,
-    shot: &crate::broadcast::Shot,
-    camera: &Camera,
-    (size, k): ((f32, f32), f32),
-) {
-    let share = ((shot.age - 0.8) / 0.4)
-        .min((7.0 - shot.age) / 0.8)
-        .clamp(0.0, 1.0);
-    if share <= 0.0 {
-        return;
+/// What strikes as `shot` begins: a flash and lines rushing in at something
+/// tense, and bands sweeping by before a picture or what cuts in (D-546).
+fn struck(overlay: &mut Overlay, shot: &Shot, size: (f32, f32), k: f32) {
+    let tint = color(shot.tone);
+    if shot.tone == Tone::Tense && shot.age < 1.1 {
+        let flash = (0.5 - shot.age).max(0.0) * 0.6;
+        overlay.fill((0.0, 0.0), size, opaque(tint, flash));
+        let share = 1.0 - (shot.age / 1.1);
+        let middle = (size.0 / 2.0, size.1 / 2.0);
+        for ray in 0..28_u8 {
+            // Uneven, and another way each few frames, as if drawn by hand.
+            let beat = (shot.age * 14.0) as u32;
+            let odd = (u32::from(ray) * 73 + beat * 31) % 17;
+            let turn = (f32::from(ray) + odd as f32 / 17.0) / 28.0 * std::f32::consts::TAU;
+            let (dx, dy) = (turn.cos() * size.0 * 0.75, turn.sin() * size.1 * 0.75);
+            let inner = 0.62 + odd as f32 / 90.0;
+            let from = (middle.0 + dx, middle.1 + dy);
+            let to = (middle.0 + dx * inner, middle.1 + dy * inner);
+            let ink = [255, 255, 255, (share * 190.0) as u8];
+            card::line(overlay, from, to, (1.0 + odd as f32 / 8.0) * k, 1.0, ink);
+        }
     }
-    for (name, at) in &shot.names {
-        let x = (at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0;
-        let y = (at.1 + 1.08 - camera.center.1) * camera.zoom + size.1 / 2.0;
+    let swept = shot.card.is_some() || shot.breaking;
+    if swept && shot.age < 0.6 {
+        const BANDS: usize = 7;
+        let high = size.1 / BANDS as f32;
+        for band in 0..BANDS {
+            let along = (shot.age - band as f32 * 0.03) / 0.36;
+            let from = (along - 0.5).max(0.0) * 2.0 * size.0;
+            let to = (along * 2.0).clamp(0.0, 1.0) * size.0;
+            if to > from {
+                let ink = if band % 2 == 0 {
+                    opaque(tint, 1.0)
+                } else {
+                    [22, 20, 34, 255]
+                };
+                overlay.fill((from, band as f32 * high), (to - from, high + 1.0), ink);
+            }
+        }
+    }
+}
+
+/// Over those `shot` is about: their names under their feet, and what pops up
+/// over the first.
+fn about(overlay: &mut Overlay, shot: &Shot, camera: &Camera, (size, k): ((f32, f32), f32)) {
+    let since = shot.age - shot.lands;
+    let share = ((since - 0.8) / 0.4)
+        .min((7.0 - since) / 0.8)
+        .clamp(0.0, 1.0);
+    let on_screen = |at: (f32, f32), down: f32| {
+        (
+            (at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0,
+            (at.1 + down - camera.center.1) * camera.zoom + size.1 / 2.0,
+        )
+    };
+    for (name, at) in shot.names.iter().filter(|_| share > 0.0) {
+        let (x, y) = on_screen(*at, 1.08);
         let w = wide(name, k) + 6.0 * k;
         let ink = |color: [u8; 3]| opaque(color, share);
         overlay.fill(
@@ -142,91 +213,283 @@ fn names(
             name,
         );
     }
+    let stamp = shot.stamp.as_ref().zip(shot.names.first());
+    if let Some((stamp, (_, at))) = stamp.filter(|_| (1.0..3.4).contains(&since)) {
+        // Out of the head, too large, trembling, and settled.
+        let grown = popped(since, 1.0).max(0.05);
+        let shiver = (since * 38.0).sin() * (1.6 - since).max(0.0) * 4.0 * k;
+        let gone = ((3.4 - since) / 0.3).clamp(0.0, 1.0);
+        let (x, y) = on_screen(*at, -0.35);
+        let large = 3.0 * k * grown;
+        let [r, g, b] = color(shot.tone);
+        let bright = |value: u8| value.saturating_add(40);
+        rimmed(
+            overlay,
+            (x + shiver, y - CELL.1 * large),
+            large,
+            [bright(r), bright(g), bright(b), (gone * 255.0) as u8],
+            stamp,
+        );
+    }
+}
+
+/// The picture of `shot`, if it has one: at the right of a wide screen, along
+/// the top of a tall one.
+fn pictured(
+    overlay: &mut Overlay,
+    shot: &Shot,
+    (size, bar, k): ((f32, f32), f32, f32),
+    tint: [u8; 3],
+    faces: Faces<'_>,
+) {
+    let Some(card) = &shot.card else { return };
+    let pad = 8.0 * k;
+    // One's own is small, as high as it has reasons.
+    let own = matches!(card, card::Card::Profile { .. });
+    let reasons = match card {
+        card::Card::Profile { lines, .. } => lines.len().max(1),
+        _ => 0,
+    };
+    let small = (82.0 + 20.0 * reasons as f32) * k;
+    let area = if size.0 > size.1 {
+        let w = size.0 * if own { 0.3 } else { 0.44 };
+        let h = if own { small } else { size.1 * 0.62 };
+        Rect {
+            x: size.0 - w - pad * 1.5,
+            y: bar + pad * 1.5,
+            w,
+            h,
+        }
+    } else {
+        Rect {
+            x: pad,
+            y: bar * 2.0 + pad,
+            w: size.0 - pad * 2.0,
+            h: if own { small } else { size.1 * 0.38 },
+        }
+    };
+    card::draw(
+        overlay,
+        card,
+        area,
+        k,
+        shot.age - shot.lands - 0.45,
+        tint,
+        faces,
+    );
+}
+
+/// The view on its way to another level (D-544): which it leaves and which it
+/// comes to, in large, how far down each is on a scale at the side, and, there,
+/// what the place is called.
+fn dive(overlay: &mut Overlay, travel: &Travel, (size, bar, k): ((f32, f32), f32, f32)) {
+    let along = (travel.age / travel.lasts).clamp(0.0, 1.0);
+    let after = travel.age - travel.lasts;
+    let share = (travel.age / 0.25).min((1.5 - after) / 0.4).clamp(0.0, 1.0);
+    let s = along * along * (3.0 - 2.0 * along);
+    let down = travel.to > travel.from;
+    let gold = [250, 215, 120];
+    // The scale: a mark for each level, the ones between it goes by.
+    let (first, last) = (travel.from.min(travel.to), travel.from.max(travel.to));
+    let (first, last) = ((first - 1).max(0), last + 1);
+    let top = bar + 24.0 * k;
+    let high = size.1 - bar * 2.0 - 48.0 * k;
+    let step = high / (last - first).max(1) as f32;
+    let x = 16.0 * k;
+    overlay.fill(
+        (0.0, bar),
+        (52.0 * k, size.1 - bar * 2.0),
+        opaque([10, 10, 18], share * 0.72),
+    );
+    overlay.fill((x, top), (2.0 * k, high), opaque([120, 120, 140], share));
+    let every = ((9.0 * k) / step).ceil().max(1.0) as i32;
+    for level in first..=last {
+        let y = top + (level - first) as f32 * step;
+        let named = level == travel.from || level == travel.to;
+        let long = if named { 8.0 } else { 4.0 };
+        let ink = if level == travel.to {
+            gold
+        } else {
+            [190, 190, 205]
+        };
+        overlay.fill((x, y), (long * k, 1.5 * k), opaque(ink, share));
+        if named || (level - first) % every == 0 {
+            let told = if level == 0 {
+                "sky".to_string()
+            } else {
+                level.to_string()
+            };
+            overlay.text((x + 11.0 * k, y - 3.0 * k), k, opaque(ink, share), &told);
+        }
+    }
+    let here = travel.from as f32 + (travel.to - travel.from) as f32 * s;
+    let y = top + (here - first as f32) * step;
+    let dot = 7.0 * k;
+    overlay.fill(
+        (x - dot / 2.0 + k, y - dot / 2.0),
+        (dot, dot),
+        opaque([255, 90, 70], share),
+    );
+    // The number, large: rolling by on the way, and settled there.
+    let level = here.round() as i32;
+    let called = |level: i32| {
+        if level == 0 {
+            "SURFACE".to_string()
+        } else {
+            format!("LEVEL {level}")
+        }
+    };
+    let settled = popped(travel.age, travel.lasts * 0.5).max(0.0);
+    let most = (size.0 / (10.0 * CELL.0)).min(6.5 * k);
+    let large = if along < 0.5 {
+        most * 0.8
+    } else {
+        most * settled.clamp(0.6, 1.25)
+    };
+    let middle = (size.0 / 2.0 + 14.0 * k, size.1 * 0.36);
+    let told = called(if along < 0.5 { level } else { travel.to });
+    rimmed(overlay, middle, large, opaque(gold, share), &told);
+    let arrows = if down { "v" } else { "^" };
+    let beat = (travel.age * 9.0) as usize % 3 + 1;
+    let by = (travel.to - travel.from).abs();
+    let way = format!(
+        "{0} {1} {by} level{2} {0}",
+        arrows.repeat(beat),
+        if down { "down" } else { "up" },
+        if by == 1 { "" } else { "s" }
+    );
+    let under = middle.1 + CELL.1 * large + 5.0 * k;
+    if along < 1.0 {
+        let ink = opaque([235, 235, 245], share);
+        rimmed(overlay, (middle.0, middle.1 - 14.0 * k), 1.5 * k, ink, &way);
+    }
+    if along >= 0.5 && !travel.place.is_empty() {
+        let ink = opaque([170, 215, 235], share);
+        let most = (size.0 * 0.8 / wide(&travel.place, 1.0)).min(2.2 * k);
+        rimmed(overlay, (middle.0, under), most, ink, &travel.place);
+    }
 }
 
 /// The words of `shot` along the foot of a screen: what it is, how it came
-/// to it, and what is said now, written letter by letter.
+/// to it, and what is said now, written letter by letter, beside the face of
+/// whom it is about; names in another colour.
 fn words(
     overlay: &mut Overlay,
-    shot: &crate::broadcast::Shot,
+    shot: &Shot,
     (size, bar, k): ((f32, f32), f32, f32),
     tint: [u8; 3],
+    faces: Faces<'_>,
 ) {
     let since = shot.age - 0.35;
     if since <= 0.0 {
         return;
     }
-    let slid = (since / 0.3).clamp(0.0, 1.0);
+    let slid = eased_in(since, 0.0, 0.35);
     let (pad, large) = (6.0 * k, 1.5 * k);
     let most = if size.1 > size.0 {
         size.0 - pad * 2.0
     } else {
-        size.0 * 0.62
+        size.0 * 0.66
     };
-    let columns = ((most - pad * 3.0) / (CELL.0 * large)).floor().max(8.0) as usize;
+    let known = shot.event.who != antwika_domain::entity::Entity::NONE && !shot.names.is_empty();
+    let step = (CELL.1 + 2.0) * large;
+    let portrait = if known { step * 2.0 + pad * 1.6 } else { 0.0 };
+    let columns = ((most - portrait - pad * 3.0) / (CELL.0 * large)).floor();
+    let columns = columns.max(8.0) as usize;
     let (line, age) = shot.line();
     let lines = wrap(line, columns);
-    let step = (CELL.1 + 2.0) * large;
     // As high as the longest of its lines asks for, all the while.
     let rows = shot.lines.iter().map(|line| wrap(line, columns).len());
-    let rows = rows.max().unwrap_or(1);
+    let rows = rows.max().unwrap_or(1).max(if known { 2 } else { 1 });
     let (w, h) = (most, rows as f32 * step + pad * 1.6);
-    let left = (size.0 - w) / 2.0 - (1.0 - slid) * w * 0.15;
+    let left = (size.0 - w) / 2.0 - (1.0 - slid) * w * 0.4;
     let top = size.1 - bar - pad * 2.0 - h;
-    overlay.fill((left, top), (w, h), [14, 14, 22, (235.0 * slid) as u8]);
-    overlay.fill((left, top), (2.0 * k, h), opaque(tint, slid));
-    // What it is, on its own colour, and how it came to it beside that.
-    let tag = 11.0 * k;
-    let tagged = wide(&shot.title, k) + pad * 1.6;
-    overlay.fill((left, top - tag), (tagged, tag), opaque(tint, slid));
-    overlay.text(
-        (left + pad * 0.8, top - tag + 2.0 * k),
-        k,
-        [14, 14, 22, (255.0 * slid) as u8],
-        &shot.title,
-    );
-    if !shot.link.is_empty() && tagged + wide(&shot.link, k) + pad < w {
-        let from = left + tagged;
-        overlay.fill(
-            (from, top - tag),
-            (wide(&shot.link, k) + pad * 1.6, tag),
-            [14, 14, 22, (170.0 * slid) as u8],
-        );
-        overlay.text(
-            (from + pad * 0.8, top - tag + 2.0 * k),
-            k,
-            [215, 215, 225, (255.0 * slid) as u8],
-            &shot.link,
-        );
+    overlay.fill((left, top), (w, h), [14, 14, 24, (238.0 * slid) as u8]);
+    overlay.fill((left, top + h - 2.0 * k), (w, 2.0 * k), opaque(tint, slid));
+    if known {
+        let speaks = line.starts_with('"');
+        // It bobs while it speaks, and nods as something new is said.
+        let bob = if speaks {
+            (since * 11.0).sin().abs() * 2.0 * k
+        } else {
+            (1.0 - (age / 0.25).clamp(0.0, 1.0)) * 3.0 * k
+        };
+        overlay.fill((left, top), (portrait, h), opaque(tint, slid * 0.55));
+        let side = portrait.min(h);
+        let who = shot.event.who.slot;
+        faces(who).into_iter().for_each(|tile| {
+            overlay.icon((left, top + h - side - bob), (side, side), tile);
+        });
     }
-    // What it says itself, in another colour.
+    // Over it, strips as a news channel has them: that it cuts in, what it is,
+    // and how it came to it.
+    let tag = 13.0 * k;
+    let mut from = left;
+    let mut strip = |told: &str, back: [u8; 4], ink: [u8; 4], scale: f32| {
+        let across = wide(told, scale) + pad * 1.6;
+        if told.is_empty() || from + across > left + w + 1.0 {
+            return;
+        }
+        overlay.fill((from, top - tag), (across, tag), back);
+        let row = (tag - 7.0 * scale) / 2.0;
+        overlay.text((from + pad * 0.8, top - tag + row), scale, ink, told);
+        from += across;
+    };
+    let shown = (255.0 * slid) as u8;
+    let white = [255, 255, 255, shown];
+    let breaking = if shot.breaking { "BREAKING" } else { "" };
+    strip(breaking, [204, 30, 36, shown], white, 1.2 * k);
+    strip(
+        &shot.title,
+        opaque(tint, slid),
+        [14, 14, 22, shown],
+        1.2 * k,
+    );
+    strip(
+        &shot.link,
+        [14, 14, 24, (205.0 * slid) as u8],
+        [215, 215, 225, shown],
+        k,
+    );
+    // What it says itself, in another colour; and names, in the tone's.
     let ink = if line.starts_with('"') {
         [250, 225, 160, 255]
     } else {
         [240, 240, 240, 255]
     };
+    let bright = |value: u8| value.saturating_add(50);
+    let named = [bright(tint[0]), bright(tint[1]), bright(tint[2]), 255];
+    let is_name = |word: &str| {
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+        let word = word.strip_suffix("'s").unwrap_or(word);
+        shot.names.iter().any(|(name, _)| name == word)
+    };
     let mut left_to_write = (age.min(since).max(0.0) * WRITES) as usize;
     for (at, line) in lines.iter().enumerate() {
-        let written: String = line.chars().take(left_to_write).collect();
-        left_to_write = left_to_write.saturating_sub(line.chars().count());
         let y = top + pad * 0.9 + at as f32 * step;
-        overlay.text((left + pad * 1.6, y), large, ink, &written);
+        let mut x = left + portrait + pad * 1.4;
+        for word in line.split_inclusive(' ') {
+            let written: String = word.chars().take(left_to_write).collect();
+            left_to_write = left_to_write.saturating_sub(word.chars().count());
+            let ink = if is_name(word) { named } else { ink };
+            x += overlay.text((x, y), large, ink, &written);
+        }
     }
 }
 
 /// The alerts `shown`, in boxes under one another from `top` down, in the
-/// middle of a screen of `size` pixels; `key` goes to them. Where each box
-/// is, with its place among them.
+/// middle of what is left between `sides` of a screen of `size` pixels (D-544);
+/// `key` goes to them. Where each box is, with its place among them.
 pub fn alerts(
     overlay: &mut Overlay,
     shown: &[&Alert],
     size: (f32, f32),
-    top: f32,
+    (sides, top): ((f32, f32), f32),
     key: &str,
 ) -> Vec<Rect> {
     let k = unit(size) * FONT;
     let pad = 5.0 * k;
-    let most = (size.0 - pad * 2.0).min(320.0 * k);
+    let most = (sides.1 - sides.0 - pad * 2.0).min(320.0 * k);
     let columns = ((most - pad * 3.0) / (CELL.0 * k)).floor().max(8.0) as usize;
     let mut y = top + pad;
     let mut boxes = Vec::new();
@@ -248,7 +511,7 @@ pub fn alerts(
         text.insert(0, title);
         let row = (CELL.1 + 2.0) * k;
         let h = text.len() as f32 * row + pad;
-        let left = (size.0 - w) / 2.0;
+        let left = (sides.0 + sides.1 - w) / 2.0;
         // Lit as it comes, to be noticed.
         let lit = (1.0 - alert.age).clamp(0.0, 1.0) * 0.5;
         let tint = color(alert.tone);
@@ -350,7 +613,15 @@ mod tests {
         let inked = |line: &str, ink: [u8; 4]| {
             let mut overlay = Overlay::default();
             let director = Director::airing(Shot::of(Tone::Warm, &[line], 2.0));
-            channel(&mut overlay, &director, size, "TV", "1:00", "level 1");
+            channel(
+                &mut overlay,
+                &director,
+                size,
+                "TV",
+                "1:00",
+                "level 1",
+                &|_| None,
+            );
             overlay.quads().iter().any(|quad| quad.color == ink)
         };
         let (thought, told) = ([250, 225, 160, 255], [240, 240, 240, 255]);
@@ -360,7 +631,54 @@ mod tests {
         let mut overlay = Overlay::default();
         let mut director = Director::default();
         director.age = 5.0;
-        channel(&mut overlay, &director, size, "TV", "1:00", "");
+        channel(&mut overlay, &director, size, "TV", "1:00", "", &|_| None);
         assert!(!overlay.quads().is_empty());
+    }
+
+    #[test]
+    fn a_picture_a_face_and_the_way_to_a_level_are_drawn_wide_and_tall() {
+        let drawn = |size: (f32, f32), shot: Shot, travel: Option<Travel>| {
+            let mut director = Director::airing(shot);
+            director.travel = travel;
+            let mut overlay = Overlay::default();
+            let faces = |_: u32| Some(7);
+            channel(&mut overlay, &director, size, "TV", "1:00", "", &faces);
+            overlay.quads().len()
+        };
+        let who = antwika_domain::entity::Entity::new(3, 0);
+        let shot = |card: Option<card::Card>| {
+            let mut shot = Shot::of(Tone::Warm, &["\"Hm.\""], 4.0);
+            shot.event.who = who;
+            shot.card = card;
+            shot
+        };
+        let own = card::Card::Profile {
+            who: 3,
+            name: "Dorna".into(),
+            role: "miner".into(),
+            fares: 500,
+            lines: vec![(true, "has a friend".into())],
+        };
+        let list = card::Card::List {
+            title: "LIST".into(),
+            rows: vec![("now".into(), "a deed".into())],
+        };
+        let way = |from: i32, to: i32, age: f32| Travel {
+            from,
+            to,
+            age,
+            lasts: 2.0,
+            place: "The Old Hall".into(),
+        };
+        for size in [(1280.0, 720.0), (360.0, 640.0)] {
+            let bare = drawn(size, shot(None), None);
+            for card in [&own, &list] {
+                assert!(drawn(size, shot(Some(card.clone())), None) > bare);
+            }
+            // Under way, down over many levels, and up to the surface; there.
+            for travel in [way(0, 90, 0.5), way(3, 0, 1.6), way(1, 2, 2.4)] {
+                assert!(drawn(size, shot(None), Some(travel)) > bare);
+            }
+        }
     }
 }

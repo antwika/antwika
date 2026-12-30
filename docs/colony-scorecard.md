@@ -6107,3 +6107,26 @@ cavern where rooms were dug.
 
 **Next:** colonies whose founders never pair off; rooms on the levels a cavern
 takes up; money late.
+
+### Iteration 189: a breath between tasks, and a channel that knows why
+
+The owner's 10 asks on the look of it and on Deep TV (D-544 to D-547), with
+the fast tools (D-543). Fresh seeds 1, 3, 5 to 54,000 (`eb`).
+
+| Tick 54,000 | seed 1 | seed 3 | seed 5 |
+|---|---|---|---|
+| alive, dead | 8, 0 | 7, 0 | 8, 0 |
+| mood | 972 | 798 | 349 |
+| tiles mined | 320 | 347 | 310 |
+| rooms | 6 | 6 | 4 |
+
+```
+[1 scenes] FAIL  the pause after choosing let the task slip away: crafting halved
+[1 scenes] FAIL  talks at 99% of company never ended
+[1 scenes] FAIL  dwarves fell again and again: air over a lake was taken for a floor
+[2 seeds]  FAIL  both stopped as miserable by tick 12,000: a false alarm, every
+                 young colony is; misery counts from tick 21,600 on
+[2 seeds]  PASS  nobody dead in 3 seeds
+```
+
+**Next:** as after 188; seed 5's mood.
