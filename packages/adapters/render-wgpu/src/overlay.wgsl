@@ -11,6 +11,8 @@ struct View {
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var font: texture_2d<f32>;
 @group(0) @binding(2) var tiles: texture_2d<f32>;
+// The pictures of creatures (D-559), sixteen cells of sixty-four pixels across.
+@group(0) @binding(3) var figures: texture_2d<f32>;
 
 struct Out {
     @builtin(position) position: vec4<f32>,
@@ -45,6 +47,14 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     // A tile of the tileset, as the sprites draw it (D-427).
     if (in.glyph != 0xffffffffu && (in.glyph & 0x80000000u) != 0u) {
         let tile = in.glyph & 0x7fffffffu;
+        if ((tile & 0x8000u) != 0u) {
+            let cell = tile & 0x7fffu;
+            let corner = vec2<i32>(vec2<u32>(cell % 16u, cell / 16u) * 64u);
+            let within = clamp(in.local, vec2<f32>(0.0), vec2<f32>(1.0));
+            let at = vec2<i32>(min(floor(within * 64.0), vec2<f32>(63.0)));
+            let color = textureLoad(figures, corner + at, 0);
+            return vec4<f32>(color.rgb * color.a, color.a);
+        }
         let size = view.atlas.y;
         let columns = u32(view.atlas.x);
         let origin = vec2<u32>(tile % columns, tile / columns) * u32(size);

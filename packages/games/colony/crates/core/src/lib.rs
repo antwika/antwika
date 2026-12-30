@@ -85,6 +85,8 @@ pub mod appeal;
 pub mod arrive;
 /// What lies between two dwarves (D-552).
 pub mod bond;
+/// Fights between bodies (D-539).
+pub mod brawl;
 pub mod burn;
 /// How calm a place is to sleep in (D-502).
 pub mod calm;
@@ -102,7 +104,6 @@ pub mod faces;
 pub mod feel;
 /// Furniture put where it serves (D-498).
 pub mod fittings;
-/// Fights between bodies (D-539).
 pub mod fray;
 /// Trees on the surface, growing and sowing (D-153).
 pub mod grove;
@@ -233,10 +234,10 @@ pub use common_components::{
 };
 pub use components::{
     Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Beast, Bed, Begun, Blood, Blueprint,
-    Branch, Breed, Buried, Calling, Cavern, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Dead,
-    Decor, Dent, Digs, District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fits, Fitted,
-    Flora, Fond, Footfall, Garb, Grave, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known,
-    Lease, Leisure, Light, Load, Lode, Loss, Mark, Market, Mind, Mood, Musing, Name, Nature,
+    Branch, Brawl, Breed, Buried, Calling, Cavern, Chatter, Cheer, Coffer, Colony, Crafting, Crime,
+    Dead, Decor, Dent, Digs, District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fits,
+    Fitted, Flora, Fond, Footfall, Garb, Grave, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin,
+    Known, Lease, Leisure, Light, Load, Lode, Loss, Mark, Market, Mind, Mood, Musing, Name, Nature,
     Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity,
     Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Smell, Soaks, Soil, Sort,
     Species, Sprouts, Stored, Stows, Strain, Stratum, Temper, Thought, Timber, Toil, Tool, Torch,
@@ -563,7 +564,7 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 123] = [
+pub static SCHEMAS: [SchemaEntry; 124] = [
     District::SCHEMA,
     Venture::SCHEMA,
     Age::SCHEMA,
@@ -573,6 +574,7 @@ pub static SCHEMAS: [SchemaEntry; 123] = [
     Musing::SCHEMA,
     Cavern::SCHEMA,
     Beast::SCHEMA,
+    Brawl::SCHEMA,
     Breed::SCHEMA,
     Flora::SCHEMA,
     Dead::SCHEMA,

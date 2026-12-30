@@ -55,7 +55,7 @@ pub fn channel(
     let seen = director.camera().filter(|_| director.dark() <= 0.0);
     shot.zip(seen)
         .into_iter()
-        .for_each(|(shot, (camera, _))| about(overlay, shot, &camera, (size, k)));
+        .for_each(|(shot, (camera, _))| about(overlay, shot, &camera, (size, k), faces));
     let dark = (director.dark() * 235.0) as u8;
     overlay.fill((0.0, 0.0), size, [10, 8, 16, dark]);
     shot.into_iter()
@@ -186,9 +186,52 @@ fn struck(overlay: &mut Overlay, shot: &Shot, size: (f32, f32), k: f32) {
     }
 }
 
+/// A sign of warning over whom something is about, its foot at `at` in pixels: it
+/// hops, and rings go out from it (D-563).
+fn warn(overlay: &mut Overlay, at: (f32, f32), tone: Tone, age: f32, (zoom, k): (f32, f32)) {
+    let side = (zoom * 0.62).clamp(12.0 * k, 30.0 * k) * popped(age, 0.0).max(0.05);
+    let hop = (age * 7.0).sin().abs() * 3.0 * k;
+    let foot = at.1 - hop;
+    let tint = color(tone);
+    // A triangle, row by row, in a dark rim.
+    let rows = 11_u8;
+    let step = side / f32::from(rows);
+    for (grow, ink) in [(1.5 * k, [16, 12, 18, 255]), (0.0, [255, 208, 64, 255])] {
+        for row in 0..rows {
+            let share = (f32::from(row) + 1.0) / f32::from(rows);
+            let w = side * 1.1 * share + grow * 2.0;
+            let y = foot - side + f32::from(row) * step - grow;
+            overlay.fill((at.0 - w / 2.0, y), (w, step + grow * 2.0), ink);
+        }
+    }
+    let ink = [40, 16, 20, 255];
+    let w = side * 0.15;
+    overlay.fill((at.0 - w / 2.0, foot - side * 0.64), (w, side * 0.34), ink);
+    overlay.fill((at.0 - w / 2.0, foot - side * 0.2), (w, side * 0.13), ink);
+    // The ring about the one itself.
+    let along = (age * 1.1).fract();
+    let half = zoom * (0.55 + 0.75 * along);
+    let middle = at.1 + zoom * 0.62;
+    let thick = 1.5 * k;
+    let ink = opaque(tint, 1.0 - along);
+    let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0_f32)];
+    for (dx, dy) in corners {
+        let (x, y) = (at.0 + dx * half, middle + dy * half);
+        let long = half * 0.5;
+        overlay.fill((x.min(x - dx * long), y), (long, thick), ink);
+        overlay.fill((x, y.min(y - dy * long)), (thick, long), ink);
+    }
+}
+
 /// Over those `shot` is about: their names under their feet, and what pops up
 /// over the first.
-fn about(overlay: &mut Overlay, shot: &Shot, camera: &Camera, (size, k): ((f32, f32), f32)) {
+fn about(
+    overlay: &mut Overlay,
+    shot: &Shot,
+    camera: &Camera,
+    (size, k): ((f32, f32), f32),
+    faces: Faces<'_>,
+) {
     let since = shot.age - shot.lands;
     let share = ((since - 0.8) / 0.4)
         .min((7.0 - since) / 0.8)
@@ -215,13 +258,44 @@ fn about(overlay: &mut Overlay, shot: &Shot, camera: &Camera, (size, k): ((f32, 
             name,
         );
     }
+    // Whom something that cannot wait is about (D-563), till all have seen it.
+    let alarmed = shot.tone == Tone::Tense || shot.breaking;
+    let first = shot.names.first().filter(|_| alarmed && since < 6.0);
+    if let Some((_, at)) = first.filter(|_| since > 0.0) {
+        warn(
+            overlay,
+            on_screen(*at, -0.2),
+            shot.tone,
+            since,
+            (camera.zoom, k),
+        );
+    }
+    // What it has made, held up, in rays (D-563).
+    if let Some((tile, (_, at))) = shot
+        .gift
+        .and_then(|kind| faces(card::Look::Kind(kind)))
+        .zip(shot.names.first())
+    {
+        let grown = popped(since, 0.5).max(0.0);
+        let (x, y) = on_screen(*at, -0.7 - 0.06 * (since * 3.0).sin());
+        let side = (camera.zoom * 1.1).min(60.0 * k) * grown;
+        for ray in 0..10_u8 {
+            let turn = f32::from(ray) / 10.0 * std::f32::consts::TAU + since * 0.8;
+            let (dx, dy) = (turn.cos() * side, turn.sin() * side);
+            let from = (x + dx * 0.62, y + dy * 0.62);
+            let ink = opaque([255, 226, 120], 0.75 * grown);
+            card::line(overlay, from, (x + dx, y + dy), 1.6 * k, 1.0, ink);
+        }
+        overlay.icon((x - side / 2.0, y - side / 2.0), (side, side), tile);
+    }
     let stamp = shot.stamp.as_ref().zip(shot.names.first());
     if let Some((stamp, (_, at))) = stamp.filter(|_| (1.0..3.4).contains(&since)) {
         // Out of the head, too large, trembling, and settled.
         let grown = popped(since, 1.0).max(0.05);
         let shiver = (since * 38.0).sin() * (1.6 - since).max(0.0) * 4.0 * k;
         let gone = ((3.4 - since) / 0.3).clamp(0.0, 1.0);
-        let (x, y) = on_screen(*at, -0.35);
+        // Over the sign of warning, if there is one.
+        let (x, y) = on_screen(*at, if alarmed { -1.0 } else { -0.35 });
         let large = 3.0 * k * grown;
         let [r, g, b] = color(shot.tone);
         let bright = |value: u8| value.saturating_add(40);
@@ -244,7 +318,7 @@ fn pictured(
     tint: [u8; 3],
     faces: Faces<'_>,
 ) {
-    let Some((card, on, _)) = shot.page().filter(|_| !shot.studio) else {
+    let Some((card, on, (page, _))) = shot.page().filter(|_| !shot.studio) else {
         return;
     };
     let pad = 8.0 * k;
@@ -272,7 +346,13 @@ fn pictured(
             h: if own { small } else { size.1 * 0.38 },
         }
     };
-    card::draw(overlay, card, area, k, on - shot.lands - 0.45, tint, faces);
+    let age = on - shot.lands - 0.45;
+    // What changed since it was last shown, along its foot (D-565).
+    let area = match shot.since.get(page) {
+        Some(since) => card::since(overlay, since, area, k, age),
+        None => area,
+    };
+    card::draw(overlay, card, area, k, age, tint, faces);
 }
 
 /// What is told away from the colony (D-554): a wall slides in over it, with a
@@ -328,15 +408,12 @@ fn studio(
         h: high * (1.0 - foot) - 16.0 * k,
     };
     let since = if at == 0 { on - 0.7 } else { on - 0.1 };
-    card::draw(
-        overlay,
-        card,
-        area,
-        k * if tall { 1.0 } else { 1.2 },
-        since,
-        tint,
-        faces,
-    );
+    let k = k * if tall { 1.0 } else { 1.2 };
+    let area = match shot.since.get(at) {
+        Some(changed) => card::since(overlay, changed, area, k, since),
+        None => area,
+    };
+    card::draw(overlay, card, area, k, since, tint, faces);
 }
 
 /// The view on its way to another level (D-544): which it leaves and which it
@@ -546,6 +623,7 @@ pub fn alerts(
     size: (f32, f32),
     (sides, top): ((f32, f32), f32),
     key: &str,
+    faces: Faces<'_>,
 ) -> Vec<Rect> {
     let k = unit(size) * FONT;
     let pad = 5.0 * k;
@@ -567,10 +645,13 @@ pub fn alerts(
         let title = alert.title.to_uppercase();
         let across = text.iter().map(|line| wide(line, k)).fold(0.0, f32::max);
         let head = wide(&title, k) + hint.as_ref().map_or(0.0, |hint| wide(hint, k) + pad * 2.0);
-        let w = across.max(head) + pad * 3.0;
         text.insert(0, title);
         let row = (CELL.1 + 2.0) * k;
-        let h = text.len() as f32 * row + pad;
+        // Beside the face of whom it is about (D-563).
+        let who = faces(card::Look::One(alert.event.who.slot));
+        let h = (text.len() as f32 * row + pad).max(if who.is_some() { 26.0 * k } else { 0.0 });
+        let face = if who.is_some() { h } else { 0.0 };
+        let w = across.max(head) + pad * 3.0 + face;
         let left = (sides.0 + sides.1 - w) / 2.0;
         // Lit as it comes, to be noticed.
         let lit = (1.0 - alert.age).clamp(0.0, 1.0) * 0.5;
@@ -578,9 +659,14 @@ pub fn alerts(
         overlay.fill((left, y), (w, h), [14, 14, 22, (225.0 * share) as u8]);
         overlay.fill((left, y), (w, h), opaque(tint, lit));
         overlay.fill((left, y), (2.0 * k, h), opaque(tint, share));
+        if let Some(tile) = who.filter(|_| share > 0.3) {
+            let corner = (left + 2.0 * k, y);
+            overlay.fill(corner, (face, h), opaque(tint, share * 0.45));
+            overlay.icon(corner, (face, face), tile);
+        }
         for (at, line) in text.iter().enumerate() {
             let ink = if at == 0 { tint } else { [235, 235, 235] };
-            let from = (left + pad * 1.6, y + pad * 0.7 + at as f32 * row);
+            let from = (left + pad * 1.6 + face, y + pad * 0.7 + at as f32 * row);
             overlay.text(from, k, opaque(ink, share), line);
         }
         hint.map(|hint| {
@@ -593,18 +679,92 @@ pub fn alerts(
     boxes
 }
 
+/// How far a skip has got, `share` of it, and the seconds of play `left`, over
+/// the middle of a screen of `size` pixels, and how to stop it (D-566).
+pub fn skipping(overlay: &mut Overlay, (share, left): (f32, u64), size: (f32, f32)) {
+    let k = unit(size) * FONT;
+    let w = (size.0 * 0.8).min(240.0 * k);
+    let h = 52.0 * k;
+    let (x, y) = ((size.0 - w) / 2.0, size.1 * 0.42 - h / 2.0);
+    overlay.fill((x, y), (w, h), [14, 14, 24, 240]);
+    overlay.fill((x, y), (w, 2.0 * k), [240, 200, 80, 255]);
+    let middle = size.0 / 2.0;
+    let gold = [250, 215, 120, 255];
+    rimmed(
+        overlay,
+        (middle, y + 7.0 * k),
+        1.6 * k,
+        gold,
+        "SKIPPING AHEAD",
+    );
+    let bar = (x + 10.0 * k, y + 25.0 * k);
+    let long = w - 20.0 * k;
+    overlay.fill(bar, (long, 7.0 * k), [255, 255, 255, 36]);
+    overlay.fill(bar, (long * share.clamp(0.0, 1.0), 7.0 * k), gold);
+    let told = format!("{}:{:02} to go   pause: stop here", left / 60, left % 60);
+    let from = middle - wide(&told, k) / 2.0;
+    overlay.text((from, y + 37.0 * k), k, [220, 220, 230, 255], &told);
+}
+
+/// The way from one to where it is headed, both places in tiles, told of for
+/// `age` seconds (D-563): dots that run along it, and a ring where it ends.
+pub fn way(
+    overlay: &mut Overlay,
+    from: (f32, f32),
+    to: (f32, f32),
+    camera: &Camera,
+    size: (f32, f32),
+    age: f32,
+) {
+    let k = unit(size) * FONT;
+    let pixel = |at: (f32, f32)| {
+        (
+            (at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0,
+            (at.1 + 0.6 - camera.center.1) * camera.zoom + size.1 / 2.0,
+        )
+    };
+    let (a, b) = (pixel(from), pixel(to));
+    let far = (b.0 - a.0).hypot(b.1 - a.1);
+    let step = 9.0 * k;
+    let many = (far / step) as u32;
+    let shown = card::eased_in(age, 0.0, 0.9);
+    for dot in 0..many.min(200) {
+        let along = (dot as f32 + (age * 3.0).fract()) * step / far.max(1.0);
+        if along < shown {
+            let at = (a.0 + (b.0 - a.0) * along, a.1 + (b.1 - a.1) * along);
+            let side = 3.0 * k;
+            overlay.fill(
+                (at.0 - side / 2.0, at.1 - side / 2.0),
+                (side, side),
+                [120, 210, 140, 230],
+            );
+        }
+    }
+    if shown >= 1.0 && many > 1 {
+        let half = camera.zoom * (0.4 + 0.06 * (age * 5.0).sin());
+        let thick = 1.5 * k;
+        let ink = [120, 210, 140, 255];
+        overlay.fill((b.0 - half, b.1 - half), (half * 2.0, thick), ink);
+        overlay.fill((b.0 - half, b.1 + half), (half * 2.0, thick), ink);
+        overlay.fill((b.0 - half, b.1 - half), (thick, half * 2.0), ink);
+        overlay.fill((b.0 + half, b.1 - half), (thick, half * 2.0 + thick), ink);
+    }
+}
+
 /// Where an alert is, `at` a tile's corner on the shown level: a ring
 /// closing on it again and again; out of sight, an arrowhead at the edge of
 /// the screen it is past.
 pub fn mark(
     overlay: &mut Overlay,
-    alert: &Alert,
+    (alert, name): (&Alert, &str),
     at: (f32, f32),
     camera: &Camera,
     size: (f32, f32),
 ) {
     let k = unit(size) * FONT;
     let tint = color(alert.tone);
+    // A sign over its head, and its name under its feet.
+    let zoom = camera.zoom;
     let pixel = (
         (at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0,
         (at.1 + 0.5 - camera.center.1) * camera.zoom + size.1 / 2.0,
@@ -623,6 +783,10 @@ pub fn mark(
         overlay.fill((x, y + side - thick), (side, thick), ink);
         overlay.fill((x, y), (thick, side), ink);
         overlay.fill((x + side - thick, y), (thick, side), ink);
+        let over = (pixel.0, pixel.1 - zoom * 0.62);
+        warn(overlay, over, alert.tone, alert.age, (zoom, k));
+        let ink = [245, 230, 190, 255];
+        rimmed(overlay, (pixel.0, pixel.1 + zoom * 0.56), k, ink, name);
         return;
     }
     let blink = if alert.age.fract() < 0.6 { 1.0 } else { 0.5 };
@@ -671,7 +835,7 @@ mod tests {
         for size in [(16.0, 16.0), (640.0, 9.0), (640.0, 360.0)] {
             for at in [(0.0, 0.0), (900.0, -900.0)] {
                 let mut overlay = Overlay::default();
-                mark(&mut overlay, &alert, at, &camera, size);
+                mark(&mut overlay, (&alert, "Dorna"), at, &camera, size);
                 assert!(!overlay.quads().is_empty(), "{size:?} {at:?}");
             }
         }
@@ -789,5 +953,32 @@ mod tests {
             assert_eq!((covers(2.0), covers(8.0)), (Some(0.0), Some(0.0)));
             assert!(covers(19.8).unwrap() > 0.0, "and out");
         }
+    }
+
+    #[test]
+    fn how_far_a_skip_has_got_and_the_way_one_goes_are_drawn() {
+        let size = (640.0, 360.0);
+        let bar = |share: f32| {
+            let mut overlay = Overlay::default();
+            skipping(&mut overlay, (share, 125), size);
+            let gold = [250, 215, 120, 255];
+            let quads = overlay.quads().iter();
+            let quads = quads.filter(|quad| quad.color == gold && quad.glyph.is_none());
+            quads.map(|quad| quad.size.0).fold(0.0, f32::max)
+        };
+        assert!(bar(0.5) > bar(0.1) * 4.0 && bar(1.0) > bar(0.5) * 1.9);
+        // Dots along the way, and, once they are there, a ring round its end.
+        let camera = Camera {
+            center: (0.0, 0.0),
+            zoom: 30.0,
+        };
+        let dots = |to: (f32, f32), age: f32| {
+            let mut overlay = Overlay::default();
+            way(&mut overlay, (0.0, 0.0), to, &camera, size, age);
+            overlay.quads().len()
+        };
+        assert!(dots((6.0, 2.0), 0.1) < dots((6.0, 2.0), 0.4));
+        assert!(dots((6.0, 2.0), 0.4) < dots((6.0, 2.0), 2.0));
+        assert_eq!(dots((0.0, 0.0), 2.0), 0);
     }
 }

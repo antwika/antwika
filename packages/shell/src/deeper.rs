@@ -1,0 +1,888 @@
+//! What the channel looks deeper into (D-563): one thing out of a picture, one
+//! dwarf out of a graph, a fight once it is over, what one owns and whether that
+//! is much, why it does what it does; a walk through the colony; and the game's
+//! own works. All of it is read from the world as it is, nothing made up.
+
+use crate::broadcast::Eyes;
+use crate::card::{Card, Look};
+use crate::insight::{About, Insight, joined, said};
+use crate::report::{Pages, Says, many, one};
+use crate::sheet::{column, heat_tiles, named, word};
+use antwika_domain::entity::Entity;
+use antwika_render_wgpu::appearance::{Deeper, Figure, Rows, Stop, Tone};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// For how many seconds of play a fight that is over is news.
+const FOUGHT: u64 = 240;
+/// How many rows a picture of what one owns has, and how many stops a tour has
+/// at the least and the most.
+const OWNS: usize = 6;
+const STOPS: (usize, usize) = (3, 5);
+/// How near each other what a tour stops at must be, in tiles.
+const TOGETHER: f32 = 7.0;
+
+/// Something there is to know: the key of its words, what it counts, what the
+/// words name, and how much it is.
+type Fact<'a> = (&'a str, &'a str, Vec<(&'a str, String)>, i64);
+
+/// What a map has on each tile.
+type Tiles = BTreeMap<(i32, i32), i64>;
+
+/// A stop of a tour: what it is, what is said there, and where it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stopover {
+    pub title: String,
+    pub line: String,
+    pub at: (f32, f32),
+    pub level: i32,
+    /// The map laid over it meanwhile, by its place among them.
+    pub heat: Option<usize>,
+}
+
+impl Eyes<'_> {
+    pub(crate) fn deeper(&self) -> Option<&Deeper> {
+        self.cast.deeper.as_ref()
+    }
+
+    /// The words a sheet has for the values of `field` of `component`.
+    fn labels(&self, component: &str, field: &str) -> &[String] {
+        let sheets = self.inspect.sheets.iter().flat_map(|sheet| &sheet.sections);
+        let all = self.inspect.sections.iter().chain(sheets);
+        let rows = all.flat_map(|section| match &section.rows {
+            Rows::Fields(rows) => &rows[..],
+            _ => &[],
+        });
+        let fields = rows.filter(|row| row.component == component);
+        let mut fields = fields.flat_map(|row| &row.fields);
+        fields
+            .find(|it| it.field == field && !it.values.is_empty())
+            .map_or(&[], |it| &it.values)
+    }
+
+    /// The levels anybody is on or makes things on: no other is known to be
+    /// there, whatever the earth has in it.
+    fn lived(&self) -> BTreeSet<i32> {
+        let people = self.people().into_iter().map(|who| self.entity(who));
+        let shops = self.report().into_iter().flat_map(|report| {
+            let shops = column(self.world, &report.shop.0, &report.shop.1);
+            shops.into_iter().map(|(slot, _)| self.entity(slot))
+        });
+        let on = people.chain(shops).filter_map(|it| self.find(it));
+        on.map(|(_, (_, level))| level).collect()
+    }
+
+    /// What one of each kind is worth.
+    fn worths(&self) -> BTreeMap<u32, i64> {
+        let read = self.deeper().zip(self.inspect.kinds.as_ref());
+        let read = read.into_iter().flat_map(|(deeper, kinds)| {
+            let (component, coins) = &deeper.worth;
+            let of = column(self.world, &kinds.kind, &kinds.number).into_iter();
+            of.filter_map(move |(slot, number)| {
+                let worth = word(self.world, component, slot, coins)?;
+                Some((number, i64::from(worth)))
+            })
+        });
+        read.collect()
+    }
+
+    /// What each owns, by kind: what has its name on it, or is kept in what has,
+    /// or is on it and nobody else's.
+    fn owned(&self) -> BTreeMap<u32, BTreeMap<u32, i64>> {
+        let mut owned: BTreeMap<u32, BTreeMap<u32, i64>> = BTreeMap::new();
+        let links = &self.inspect.links;
+        let read = |component: &str, field: &str| -> BTreeMap<u32, u32> {
+            column(self.world, component, field).into_iter().collect()
+        };
+        let hows = read(&links.component, &links.how);
+        let tos = read(&links.component, &links.to);
+        let owner = self.deeper().map(|deeper| &deeper.owner);
+        let owners = owner.map_or_else(BTreeMap::new, |(owner, by)| read(owner, by));
+        let people: BTreeSet<u32> = self.people().into_iter().collect();
+        for (slot, kind, count) in self.things() {
+            let mut at = slot;
+            // A coin in a purse in a hand on an arm on a chest on a dwarf.
+            for _ in 0..12 {
+                let whose = owners.get(&at).or(Some(&at));
+                let whose = whose.filter(|whose| people.contains(whose));
+                if let Some(whose) = whose {
+                    let had = owned.entry(*whose).or_default();
+                    *had.entry(kind).or_default() += count;
+                    break;
+                }
+                match tos.get(&at) {
+                    Some(&to) if hows.get(&at) != Some(&0) && to != at => at = to,
+                    _ => break,
+                }
+            }
+        }
+        owned
+    }
+
+    /// The rooms each owns, by what they are worth.
+    fn rooms(&self) -> BTreeMap<u32, Vec<i64>> {
+        let mut rooms: BTreeMap<u32, Vec<i64>> = BTreeMap::new();
+        let read = self.deeper().into_iter().flat_map(|deeper| {
+            let (component, door, worth) = &deeper.room;
+            let (owner, by) = &deeper.owner;
+            let rows = column(self.world, component, worth).into_iter();
+            rows.filter_map(move |(row, worth)| {
+                let door = named(self.world, component, row, door)?;
+                Some((named(self.world, owner, door.slot, by)?, worth))
+            })
+        });
+        read.for_each(|(whose, worth)| {
+            rooms.entry(whose.slot).or_default().push(i64::from(worth));
+        });
+        rooms
+    }
+
+    /// What each of the people is worth in all, the richest first.
+    pub(crate) fn fortunes(&self) -> Vec<(u32, i64)> {
+        let (worths, owned, rooms) = (self.worths(), self.owned(), self.rooms());
+        let of = |who: u32| {
+            let things = owned.get(&who).into_iter().flatten();
+            let things = things.map(|(kind, count)| worths.get(kind).unwrap_or(&0) * count);
+            let rooms = rooms.get(&who).into_iter().flatten();
+            things.chain(rooms.copied()).sum::<i64>()
+        };
+        let mut all: Vec<(u32, i64)> = self.people().iter().map(|&who| (who, of(who))).collect();
+        all.sort_by_key(|&(who, worth)| (std::cmp::Reverse(worth), who));
+        all
+    }
+
+    /// What a thing of `kind` is good for, by what its kind has: `{shop}`
+    /// standing for where it is a tool.
+    pub(crate) fn purpose(&self, kind: u32) -> Option<String> {
+        let kinds = self.inspect.kinds.as_ref()?;
+        let numbers = column(self.world, &kinds.kind, &kinds.number);
+        let (slot, _) = numbers.into_iter().find(|&(_, number)| number == kind)?;
+        let purposes = &self.deeper()?.purposes;
+        let mut fits = purposes.iter().filter(|(of, _)| self.has(of, slot));
+        fits.find_map(|(of, say)| {
+            if !say.contains("{shop}") {
+                return Some(say.clone());
+            }
+            let shop = word(self.world, of, slot, "workshop")?;
+            Some(say.replace("{shop}", &self.shop_name(shop)))
+        })
+    }
+
+    /// One thing out of a picture, larger, and all there is to say of its kind.
+    pub(crate) fn thing(&self, title: String, kind: u32) -> Card {
+        let recipes = self.recipes();
+        let stock = self.stock().get(&kind).copied().unwrap_or(0);
+        let worth = self.worths().get(&kind).copied().unwrap_or(0);
+        let made = recipes.iter().find(|recipe| recipe.makes(kind));
+        let mut facts = vec![
+            ("there are".to_string(), stock.to_string()),
+            ("worth, each".to_string(), many(worth, "coin")),
+            ("worth, in all".to_string(), many(worth * stock, "coin")),
+        ];
+        facts.extend(made.map(|recipe| ("made at".to_string(), self.shop_name(recipe.at))));
+        let goes = self.use_of(&recipes, kind);
+        facts.extend(goes.map(|it| ("goes into".to_string(), one(&self.kind(it)))));
+        facts.extend(self.purpose(kind).map(|say| ("good for".to_string(), say)));
+        Card::Focus {
+            title,
+            look: Look::Kind(kind),
+            name: self.kind(kind),
+            facts,
+        }
+    }
+
+    /// One dwarf out of a graph, larger, and who it is.
+    pub(crate) fn person(&self, title: String, who: u32) -> Card {
+        let entity = self.entity(who);
+        let fact = |label: &str, key: &str| Some((label.to_string(), self.fact(key, entity)?));
+        let fortunes = self.fortunes();
+        let worth = fortunes.iter().find(|it| it.0 == who).map_or(0, |it| it.1);
+        let facts = [
+            self.does(who).map(|does| ("works as".to_string(), does)),
+            fact("years", "years"),
+            fact("jobs done", "jobs"),
+            self.fares(who)
+                .map(|fares| ("mood".to_string(), fares.to_string())),
+            Some(("is worth".to_string(), many(worth, "coin"))),
+            fact("dear friend", "friend"),
+            fact("cannot stand", "foe"),
+        ];
+        Card::Focus {
+            title,
+            look: Look::One(who),
+            name: self.called(who),
+            facts: facts.into_iter().flatten().collect(),
+        }
+    }
+}
+
+/// A page more of `pages`: a closer look at `kind`.
+pub(crate) fn closer(eyes: &Eyes<'_>, says: &Says<'_>, pages: &mut Pages, kind: u32) {
+    let purpose = eyes.purpose(kind);
+    let with = [
+        ("thing", eyes.kind(kind)),
+        ("one", one(&eyes.kind(kind))),
+        ("purpose", purpose.clone().unwrap_or_default()),
+    ];
+    let good = purpose.and_then(|_| says.of("closer_for", &with));
+    let lines = vec![says.of("closer", &with), good];
+    pages.add(eyes.thing(says.title("closer_title"), kind), lines);
+}
+
+/// `insight` with a closer look at `who`, whom its picture is of among others.
+pub(crate) fn whose(eyes: &Eyes<'_>, mut insight: Insight, who: u32, lot: usize) -> Insight {
+    let Some(report) = eyes.report().filter(|_| eyes.deeper().is_some()) else {
+        return insight;
+    };
+    let says = Says { report, lot };
+    let card = eyes.person(says.title("closer_title"), who);
+    insight.more.push((insight.lines.len(), card));
+    let line = says.of("closer_one", &[("who", eyes.called(who))]);
+    insight.lines.push(line.unwrap_or_default());
+    insight.lines.extend(eyes.why(eyes.entity(who), lot));
+    insight
+}
+
+/// What `who` owns, what it is worth, and whether that is much.
+pub(crate) fn estate(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight> {
+    eyes.deeper()?;
+    let says = Says {
+        report: eyes.report()?,
+        lot,
+    };
+    let (worths, fortunes) = (eyes.worths(), eyes.fortunes());
+    let rank = fortunes.iter().position(|it| it.0 == who.slot)?;
+    let total = fortunes[rank].1;
+    let owned = eyes.owned().remove(&who.slot).unwrap_or_default();
+    let rooms = eyes.rooms().remove(&who.slot).unwrap_or_default();
+    let mut things: Vec<(u32, i64, i64)> = owned
+        .iter()
+        .map(|(&kind, &count)| (kind, count, worths.get(&kind).unwrap_or(&0) * count))
+        .collect();
+    things.sort_by_key(|it| (std::cmp::Reverse(it.2), it.0));
+    let roomy = rooms.iter().sum::<i64>();
+    let mut rows = Vec::new();
+    if !rooms.is_empty() {
+        let many = many(i64::try_from(rooms.len()).unwrap_or(0), "room");
+        rows.push((None, many, roomy));
+    }
+    let shown = OWNS - rows.len();
+    rows.extend(things.iter().take(shown).map(|&(kind, count, worth)| {
+        let name = many(count, &eyes.kind(kind));
+        (Some(Look::Kind(kind)), name, worth)
+    }));
+    let all = fortunes.len();
+    // The upper quarter and the lower.
+    let standing = match (rank * 4 / all.max(1), total) {
+        (_, 0) | (3.., _) => "poor",
+        (0, _) => "rich",
+        _ => "middling",
+    };
+    let called = |at: usize| {
+        fortunes
+            .get(at)
+            .map_or(String::new(), |it| eyes.called(it.0))
+    };
+    let best = things.first().filter(|it| it.2 > 0);
+    let with = [
+        ("who", eyes.called(who.slot)),
+        ("total", many(total, "coin")),
+        ("things", owned.values().sum::<i64>().to_string()),
+        (
+            "rooms",
+            many(i64::try_from(rooms.len()).unwrap_or(0), "room"),
+        ),
+        ("roomy", many(roomy, "coin")),
+        (
+            "best",
+            best.map_or(String::new(), |it| one(&eyes.kind(it.0))),
+        ),
+        ("dear", many(best.map_or(0, |it| it.2), "coin")),
+        ("rank", (rank + 1).to_string()),
+        ("all", all.to_string()),
+        ("richest", called(0)),
+        ("poorest", called(all.saturating_sub(1))),
+    ];
+    let mut pages = Pages::default();
+    let when = |holds: bool, key: &str| holds.then(|| says.of(key, &with)).flatten();
+    pages.add(
+        Card::Estate {
+            who: who.slot,
+            title: says.title("estate_title"),
+            standing: says.of(&format!("standing_{standing}"), &with)?,
+            rank: (rank, all),
+            total,
+            rows,
+        },
+        vec![
+            says.of("estate", &with),
+            when(!rooms.is_empty(), "estate_rooms"),
+            when(rooms.is_empty(), "estate_roomless"),
+            says.of(&format!("estate_{standing}"), &with),
+        ],
+    );
+    if let Some(&(kind, ..)) = best {
+        let good = eyes.purpose(kind);
+        let mut with = with.to_vec();
+        with.push(("purpose", good.clone().unwrap_or_default()));
+        let lines = vec![
+            says.of("estate_best", &with),
+            good.and_then(|_| says.of("closer_for", &with)),
+        ];
+        pages.add(eyes.thing(says.title("closer_title"), kind), lines);
+    }
+    let told = pages.told(About::Estate, who, &says.title("estate_title"), 27)?;
+    Some(Insight {
+        studio: false,
+        ..told
+    })
+}
+
+/// What a fight that is over came to: over what, how long, who struck whom how
+/// often, and what it left.
+pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
+    let fights = &eyes.deeper()?.fights;
+    let says = Says {
+        report: eyes.report()?,
+        lot,
+    };
+    let of = fights.component.as_str();
+    let clock = u64::from(eyes.cast.clock.max(1));
+    let since = eyes.world.tick().saturating_sub(FOUGHT * clock);
+    let ended = column(eyes.world, of, &fights.ended).into_iter();
+    let ended = ended.filter(|&(_, when)| when > 0 && u64::from(when) >= since);
+    let (row, end) = ended.max_by_key(|&(row, when)| (when, row))?;
+    let get = |field: &str| i64::from(word(eyes.world, of, row, field).unwrap_or(0));
+    let pair = [&fights.one, &fights.other].map(|field| named(eyes.world, of, row, field));
+    let (one_, other) = (pair[0]?, pair[1]?);
+    let struck = [get(&fights.struck.0), get(&fights.struck.1)];
+    let harm = [get(&fights.harm.0), get(&fights.harm.1)];
+    let names = [one_, other].map(|it| eyes.called(it.slot));
+    let wounds = [one_, other].map(|it| -> Vec<String> {
+        let hurts = eyes.hurts(it.slot).into_iter();
+        let hurts = hurts.filter(|hurt| !hurt.2.is_empty()).take(3);
+        hurts
+            .map(|(part, _, what)| format!("{what}: {part}"))
+            .collect()
+    });
+    let cause = u32::try_from(get(&fights.over)).unwrap_or(0);
+    let cause = fights.causes.iter().find(|it| it.0 == cause);
+    let seconds = (i64::from(end) - get(&fights.began)) / i64::try_from(clock).unwrap_or(1);
+    let dead: Vec<String> = [one_, other]
+        .iter()
+        .filter(|it| !eyes.is_one(it.slot))
+        .map(|it| eyes.called(it.slot))
+        .collect();
+    let won = usize::from(harm[1] > harm[0]);
+    let worst = eyes.hurts([other, one_][won].slot).into_iter().next();
+    let worst = worst.filter(|hurt| !hurt.2.is_empty());
+    let with = [
+        ("who", names[0].clone()),
+        ("other", names[1].clone()),
+        (
+            "cause",
+            cause.map_or("nothing at all".into(), |it| it.1.clone()),
+        ),
+        ("seconds", seconds.max(1).to_string()),
+        ("struck", struck[0].to_string()),
+        ("struck2", struck[1].to_string()),
+        ("winner", names[won].clone()),
+        ("loser", names[1 - won].clone()),
+        ("dead", joined(&dead)),
+        (
+            "wound",
+            worst.as_ref().map_or(String::new(), |hurt| one(&hurt.2)),
+        ),
+        ("part", worst.map_or(String::new(), |hurt| hurt.0)),
+    ];
+    let when = |holds: bool, key: &str| holds.then(|| says.of(key, &with)).flatten();
+    let hurt = !with[9].1.is_empty();
+    let lines = vec![
+        says.of("fight", &with),
+        says.of("fight_blows", &with),
+        says.of(
+            if harm[0] == harm[1] {
+                "fight_even"
+            } else {
+                "fight_won"
+            },
+            &with,
+        ),
+        when(hurt && dead.is_empty(), "fight_hurt"),
+        when(!dead.is_empty(), "fight_dead"),
+        when(dead.is_empty(), "fight_after"),
+    ];
+    let [name, name2] = names;
+    let mut pages = Pages::default();
+    pages.add(
+        Card::Fight {
+            title: says.title("fight_title"),
+            pair: [(one_.slot, name), (other.slot, name2)],
+            struck,
+            harm,
+            wounds,
+        },
+        lines,
+    );
+    let told = pages.told(About::Fight, one_, &says.title("fight_title"), 62)?;
+    Some(Insight {
+        tone: Tone::Tense,
+        ..told
+    })
+}
+
+/// Why `who` does what it does: what it has weighed, and how much it wanted each.
+pub(crate) fn choice(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight> {
+    let (component, fields) = &eyes.deeper()?.wants;
+    let says = Says {
+        report: eyes.report()?,
+        lot,
+    };
+    let rules = eyes.labels(component, &fields.first()?.0);
+    let wants = fields.iter().filter_map(|(rule, score)| {
+        let rule = word(eyes.world, component, who.slot, rule)?;
+        let rule = rules.get(usize::try_from(rule).ok()?)?;
+        let score = word(eyes.world, component, who.slot, score)?;
+        Some((rule.clone(), i64::from(score.cast_signed())))
+    });
+    let wants: Vec<(String, i64)> = wants.collect();
+    let (first, second) = (wants.first()?, wants.get(1)?);
+    let with = [
+        ("who", eyes.called(who.slot)),
+        ("first", first.0.clone()),
+        ("score", first.1.to_string()),
+        ("second", second.0.clone()),
+        ("score2", second.1.to_string()),
+        ("rules", rules.len().to_string()),
+    ];
+    let mut pages = Pages::default();
+    pages.add(
+        Card::Choice {
+            who: who.slot,
+            title: says.title("choice_title"),
+            wants: wants.clone(),
+        },
+        vec![
+            says.of("choice", &with),
+            says.of("choice_over", &with),
+            says.of("choice_how", &with),
+        ],
+    );
+    let told = pages.told(About::Choice, who, &says.title("choice_title"), 28)?;
+    Some(Insight {
+        studio: false,
+        ..told
+    })
+}
+
+/// What there is behind it all: the game's own works, counted.
+pub(crate) fn inside(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
+    let deeper = eyes.deeper()?;
+    let says = Says {
+        report: eyes.report()?,
+        lot,
+    };
+    let count = |figure: &Figure| match figure {
+        Figure::Things => eyes.world.entities().alive_count(),
+        Figure::Components => eyes.world.schemas().len(),
+        Figure::Systems => eyes.world.systems().len(),
+        Figure::Having(of) => {
+            let id = eyes.world.component_id(of);
+            let set = id.and_then(|id| eyes.world.set(id));
+            set.map_or(0, |set| set.slots().len())
+        }
+        Figure::Named(component, field) => eyes.labels(component, field).len(),
+        Figure::Ticks => usize::try_from(eyes.world.tick()).unwrap_or(0),
+    };
+    let rows: Vec<(String, i64)> = deeper
+        .figures
+        .iter()
+        .map(|(figure, name)| (name.clone(), i64::try_from(count(figure)).unwrap_or(0)))
+        .collect();
+    let with: Vec<(&str, String)> = rows
+        .iter()
+        .map(|(name, count)| {
+            let key = name.rsplit(' ').next().unwrap_or(name);
+            (key, count.to_string())
+        })
+        .collect();
+    let mut pages = Pages::default();
+    pages.add(
+        Card::Figures {
+            title: says.title("inside_title"),
+            rows: rows.clone(),
+        },
+        vec![
+            says.of("inside", &with),
+            says.of("inside_count", &with),
+            says.of("inside_how", &with),
+        ],
+    );
+    let who = eyes.people().first().map(|&who| eyes.entity(who))?;
+    let told = pages.told(About::Inside, who, &says.title("inside_title"), 36)?;
+    Some(Insight {
+        tone: Tone::Grand,
+        ..told
+    })
+}
+
+/// What there is to know of the colony that nobody has asked: a few of the most
+/// and the least there are in it.
+pub(crate) fn trivia(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
+    let deeper = eyes.deeper()?;
+    let report = eyes.report()?;
+    let says = Says { report, lot };
+    let clock = u64::from(eyes.cast.clock.max(1));
+    let people: Vec<Entity> = eyes.people().iter().map(|&who| eyes.entity(who)).collect();
+    // Who has the most of what is said of each.
+    let most = |key: &str| {
+        let has = people.iter().filter_map(|&who| {
+            let much: i64 = eyes.fact(key, who)?.parse().ok()?;
+            Some((much, eyes.called(who.slot)))
+        });
+        has.max()
+    };
+    let deepest = eyes.lived().into_iter().max();
+    let stock = eyes.stock();
+    let commonest = stock.iter().max_by_key(|(_, count)| **count);
+    let worths = eyes.worths();
+    let dearest = stock
+        .keys()
+        .max_by_key(|kind| worths.get(kind).copied().unwrap_or(0));
+    let named = |of: &str| {
+        let id = eyes.world.component_id(of);
+        let set = id.and_then(|id| eyes.world.set(id));
+        set.map_or(0, |set| set.slots().len())
+    };
+    let (old, done) = (most("years"), most("jobs"));
+    let fortune: i64 = eyes.fortunes().iter().map(|it| it.1).sum();
+    let minutes = eyes.world.tick() / clock / 60;
+    let fights = named(&deeper.fights.component);
+    let mut facts: Vec<Fact<'_>> = Vec::new();
+    let count = |value: i64| vec![("count", value.to_string())];
+    facts.extend(old.map(|(years, who)| {
+        let with = vec![("who", who), ("count", years.to_string())];
+        ("fact_old", "years, the oldest", with, years)
+    }));
+    facts.extend(done.map(|(jobs, who)| {
+        let with = vec![("who", who), ("count", jobs.to_string())];
+        ("fact_jobs", "jobs, by one dwarf", with, jobs)
+    }));
+    let deep = deepest.filter(|&level| level > 0).map(i64::from);
+    facts.extend(deep.map(|level| ("fact_deep", "levels down", count(level), level)));
+    facts.extend(commonest.map(|(&kind, &many)| {
+        let with = vec![("thing", eyes.kind(kind)), ("count", many.to_string())];
+        ("fact_common", "of one thing alone", with, many)
+    }));
+    facts.extend(dearest.map(|&kind| {
+        let worth = worths.get(&kind).copied().unwrap_or(0);
+        let coins = many(worth, "coin");
+        let with = vec![("one", one(&eyes.kind(kind))), ("count", coins)];
+        ("fact_dear", "coins, for one thing", with, worth)
+    }));
+    let minutes = i64::try_from(minutes).unwrap_or(0);
+    facts.push((
+        "fact_since",
+        "minutes since it began",
+        count(minutes),
+        minutes,
+    ));
+    let coins = vec![("count", many(fortune, "coin"))];
+    facts.push(("fact_worth", "coins, all they own", coins, fortune));
+    let fights = i64::try_from(fights).unwrap_or(0);
+    let fought = (fights > 0).then(|| ("fact_fights", "fights of late", count(fights), fights));
+    facts.extend(fought);
+    // Three of them, others each time.
+    let from = lot % facts.len();
+    facts.rotate_left(from);
+    facts.truncate(3);
+    let rows = facts.iter().map(|it| (it.1.to_string(), it.3)).collect();
+    let told = facts.iter().map(|(key, _, with, _)| says.of(key, with));
+    let lines = [says.of("facts", &[])].into_iter().chain(told).collect();
+    let mut pages = Pages::default();
+    let title = says.title("facts_title");
+    pages.add(
+        Card::Figures {
+            title: title.clone(),
+            rows,
+        },
+        lines,
+    );
+    let told = pages.told(About::Trivia, *people.first()?, &title, 38)?;
+    Some(Insight {
+        tone: Tone::Funny,
+        ..told
+    })
+}
+
+/// One of the maps the game keeps of a level, laid over it, and what it means.
+pub(crate) fn map(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
+    let deeper = eyes.deeper()?;
+    let says = Says {
+        report: eyes.report()?,
+        lot,
+    };
+    let (key, lines) = deeper.maps.get(lot.checked_rem(deeper.maps.len())?)?;
+    let at = eyes.inspect.heats.iter().position(|it| it.key == *key)?;
+    let heat = &eyes.inspect.heats[at];
+    // On the level the most of them are on.
+    let mut levels: BTreeMap<i32, Vec<Entity>> = BTreeMap::new();
+    let people = eyes.people().into_iter().map(|who| eyes.entity(who));
+    for (who, (_, (_, level))) in people.filter_map(|who| Some((who, eyes.find(who)?))) {
+        levels.entry(level).or_default().push(who);
+    }
+    let (&level, there) = levels.iter().max_by_key(|(_, there)| there.len())?;
+    let tiles = heat_tiles(eyes.world, eyes.inspect, heat, level);
+    let most = tiles.values().copied().max()?;
+    let least = tiles.values().copied().min()?;
+    let with = [
+        ("level", level.to_string()),
+        ("tiles", tiles.len().to_string()),
+        ("most", most.to_string()),
+    ];
+    let mut rows = vec![
+        ("tiles counted".to_string(), tiles.len() as i64),
+        ("the most".to_string(), most),
+    ];
+    rows.extend((least < 0).then(|| ("the least".to_string(), least)));
+    let mut pages = Pages::default();
+    pages.add(
+        Card::Figures {
+            title: heat.title.clone(),
+            rows,
+        },
+        vec![said(lines, lot, &with), says.of("map_how", &with)],
+    );
+    let told = pages.told(About::Map, there[0], &says.title("map_title"), 34)?;
+    Some(Insight {
+        studio: false,
+        heat: Some(at),
+        ..told
+    })
+}
+
+/// A word for the game, between two parts.
+pub(crate) fn advert(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
+    let adverts = &eyes.deeper()?.adverts;
+    let advert = adverts.get(lot.checked_rem(adverts.len())?)?;
+    let people = eyes.people();
+    let mut looks: Vec<Look> = people.iter().take(5).map(|&who| Look::One(who)).collect();
+    let middle = looks.len() / 2;
+    looks.rotate_left(lot.checked_rem(middle.max(1)).unwrap_or(0));
+    let mut pages = Pages::default();
+    pages.add(
+        Card::Advert {
+            title: advert.title.clone(),
+            big: advert.big.clone(),
+            small: advert.small.clone(),
+            looks,
+        },
+        vec![said(&advert.say, lot, &[])],
+    );
+    let who = people.first().map(|&who| eyes.entity(who))?;
+    let told = pages.told(About::Advert, who, &advert.title, 1)?;
+    Some(Insight {
+        tone: Tone::Grand,
+        ..told
+    })
+}
+
+/// What `who` has just made, `kind`: what it is and what it is good for.
+pub(crate) fn made(
+    eyes: &Eyes<'_>,
+    who: Entity,
+    kind: u32,
+    takes: &[(u32, u32)],
+    lot: usize,
+) -> Option<Insight> {
+    eyes.deeper()?;
+    let says = Says {
+        report: eyes.report()?,
+        lot,
+    };
+    let stock = eyes.stock().get(&kind).copied().unwrap_or(0);
+    let took = takes
+        .iter()
+        .map(|&(kind, count)| many(i64::from(count), &eyes.kind(kind)));
+    let took = joined(&took.collect::<Vec<_>>());
+    let purpose = eyes.purpose(kind);
+    let with = [
+        ("who", eyes.called(who.slot)),
+        ("one", one(&eyes.kind(kind))),
+        ("thing", eyes.kind(kind)),
+        ("takes", took.clone()),
+        ("stock", stock.to_string()),
+        ("purpose", purpose.clone().unwrap_or_default()),
+    ];
+    let when = |holds: bool, key: &str| holds.then(|| says.of(key, &with)).flatten();
+    let mut pages = Pages::default();
+    pages.add(
+        eyes.thing(says.title("made_title"), kind),
+        vec![
+            says.of("made", &with),
+            when(!took.is_empty(), "made_of"),
+            when(purpose.is_some(), "closer_for"),
+            when(stock > 1, "made_stock"),
+        ],
+    );
+    let told = pages.told(About::Made, who, &says.title("made_title"), 52)?;
+    Some(Insight {
+        tone: Tone::Grand,
+        studio: false,
+        gift: Some(kind),
+        ..told
+    })
+}
+
+/// A walk through the place: where the most of each thing there is a stop for
+/// is, from the top down; none, if there is hardly anything to see.
+pub(crate) fn tour(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
+    let lived = eyes.lived();
+    let mut stops = stops(eyes, &eyes.deeper()?.tour, &|at| lived.contains(&at.2), lot)?;
+    // As many as one walks, not always the same.
+    while stops.len() > STOPS.1 {
+        stops.remove(lot % stops.len());
+    }
+    (stops.len() >= STOPS.0).then_some(stops)
+}
+
+/// A walk from district to district, as the architect has laid them out: each
+/// where the most of it is, on whichever level (D-564).
+pub(crate) fn districts(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
+    let (key, says) = eyes.deeper()?.districts.as_ref()?;
+    let at = eyes.inspect.heats.iter().position(|it| it.key == *key)?;
+    let heat = &eyes.inspect.heats[at];
+    let maps: Vec<(i32, Tiles)> = eyes
+        .lived()
+        .into_iter()
+        .map(|level| (level, heat_tiles(eyes.world, eyes.inspect, heat, level)))
+        .collect();
+    let mut walk = Vec::new();
+    for ((title, say), kind) in says.iter().zip(1_i64..) {
+        let of = maps.iter().map(|(level, tiles)| {
+            let its = tiles.iter().filter(|it| *it.1 == kind);
+            (*level, its.map(|it| *it.0).collect::<Vec<_>>())
+        });
+        let most = of.max_by_key(|(_, tiles)| tiles.len());
+        let (level, tiles) = most.unwrap_or_default();
+        if tiles.is_empty() {
+            continue;
+        }
+        let many = tiles.len() as f32;
+        let sum = tiles.iter().fold((0.0, 0.0), |sum, at| {
+            (sum.0 + at.0 as f32, sum.1 + at.1 as f32)
+        });
+        let with = [
+            ("count", tiles.len().to_string()),
+            ("level", level.to_string()),
+        ];
+        walk.extend(said(say, lot, &with).map(|line| Stopover {
+            title: title.clone(),
+            line,
+            at: (sum.0 / many, sum.1 / many),
+            level,
+            heat: Some(at),
+        }));
+    }
+    walk.sort_by_key(|stop| stop.level);
+    (walk.len() >= STOPS.0).then_some(walk)
+}
+
+/// A walk through `place`, just found (D-564): what it is, what is in it, from
+/// the top down, and how deep it goes.
+pub(crate) fn found(eyes: &Eyes<'_>, place: Entity, lot: usize) -> Option<Vec<Stopover>> {
+    let deeper = eyes.deeper()?;
+    let says = Says {
+        report: eyes.report()?,
+        lot,
+    };
+    let of = eyes.cast.places.as_str();
+    let get = |field: &str| Some(word(eyes.world, of, place.slot, field)?.cast_signed());
+    let (x, y, top) = (get("x")?, get("y")?, get("z")?);
+    let (rx, ry, high) = (get("rx")?, get("ry")?, get("high")?);
+    let within = |at: &(f32, f32, i32)| {
+        let share =
+            |at: f32, middle: i32, reach: i32| ((at - middle as f32) / reach.max(1) as f32).powi(2);
+        (top..top + high).contains(&at.2) && share(at.0, x, rx) + share(at.1, y, ry) <= 1.0
+    };
+    let with = [
+        ("name", eyes.called(place.slot)),
+        ("levels", high.to_string()),
+        ("wide", (rx * 2).to_string()),
+        ("deep", (ry * 2).to_string()),
+        ("top", top.to_string()),
+        ("bottom", (top + high - 1).to_string()),
+    ];
+    let middle = (x as f32, y as f32);
+    let stop = |key: &str, level: i32| {
+        let line = says.of(key, &with)?;
+        Some(Stopover {
+            title: says.title("found_title"),
+            line,
+            at: middle,
+            level,
+            heat: None,
+        })
+    };
+    let mut walk: Vec<Stopover> = stop("found_in", top).into_iter().collect();
+    walk.extend(stops(eyes, &deeper.found, &within, lot)?);
+    walk.extend(stop("found_down", top + high - 1).filter(|_| high > 1));
+    Some(walk)
+}
+
+/// Where the most of what each of `stops` is of are near each other, of those
+/// `within`, from the top down.
+fn stops(
+    eyes: &Eyes<'_>,
+    stops: &[Stop],
+    within: &dyn Fn(&(f32, f32, i32)) -> bool,
+    lot: usize,
+) -> Option<Vec<Stopover>> {
+    let (place, x, y, z) = &eyes.report()?.place;
+    let mut walk: Vec<Stopover> = Vec::new();
+    for stop in stops {
+        let id = eyes.world.component_id(&stop.of);
+        let set = id.and_then(|id| eyes.world.set(id));
+        let slots = set.map_or(&[][..], |set| set.slots()).iter().copied();
+        let fits = slots.filter(|&slot| {
+            stop.only
+                .as_ref()
+                .is_none_or(|(field, is)| word(eyes.world, &stop.of, slot, field) == Some(*is))
+        });
+        // What moves has no tile of its own, but it is somewhere.
+        let at = |slot: u32| {
+            let get = |field: &str| Some(word(eyes.world, place, slot, field)?.cast_signed());
+            let tile = || Some((get(x)? as f32, get(y)? as f32, get(z)?));
+            tile().or_else(|| {
+                let (_, (at, level)) = eyes.find(eyes.entity(slot))?;
+                Some((at.0, at.1, level))
+            })
+        };
+        let there: Vec<(f32, f32, i32)> = fits.filter_map(at).filter(within).collect();
+        // Those near each, and the one with the most.
+        let near = |of: &(f32, f32, i32)| -> Vec<(f32, f32)> {
+            let close = there
+                .iter()
+                .filter(|it| it.2 == of.2 && (it.0 - of.0).hypot(it.1 - of.1) <= TOGETHER);
+            close.map(|it| (it.0, it.1)).collect()
+        };
+        let Some(most) = there.iter().max_by_key(|of| near(of).len()) else {
+            continue;
+        };
+        let close = near(most);
+        let many = close.len() as f32;
+        let sum = close.iter().fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+        let with = [
+            ("count", there.len().to_string()),
+            ("level", most.2.to_string()),
+        ];
+        walk.extend(said(&stop.say, lot, &with).map(|line| Stopover {
+            title: stop.title.clone(),
+            line,
+            at: (sum.0 / many, sum.1 / many),
+            level: most.2,
+            heat: None,
+        }));
+    }
+    walk.sort_by_key(|stop| stop.level);
+    Some(walk)
+}

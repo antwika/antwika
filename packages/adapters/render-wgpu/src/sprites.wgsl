@@ -15,6 +15,8 @@ struct View {
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var colors: texture_2d<f32>;
+// The pictures of creatures (D-559), sixteen cells of sixty-four pixels across.
+@group(0) @binding(3) var figures: texture_2d<f32>;
 
 struct Out {
     @builtin(position) position: vec4<f32>,
@@ -46,6 +48,22 @@ fn vertex(
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     let screen = view.screen_center.xy;
     let zoom = view.params.x;
+    if ((in.tile & 0x8000u) != 0u) {
+        let cell = in.tile & 0x7fffu;
+        let corner = vec2<i32>(vec2<u32>(cell % 16u, cell / 16u) * 64u);
+        let from_ = view.screen_center.zw + (in.position.xy - screen * 0.5) / zoom;
+        let within = clamp((from_ - in.at) / in.scale, vec2<f32>(0.0), vec2<f32>(1.0));
+        var at = vec2<i32>(min(floor(within * 64.0), vec2<f32>(63.0)));
+        // Far off, one colour, its body's, on its own tile alone.
+        if (zoom < 2.0) {
+            if (any(at < vec2<i32>(16, 22)) || any(at >= vec2<i32>(48, 54))) {
+                discard;
+            }
+            at = vec2<i32>(32, 40);
+        }
+        let color = textureLoad(figures, corner + at, 0);
+        return vec4<f32>(color.rgb * color.a, color.a);
+    }
     if (zoom < 2.0) {
         return textureLoad(colors, vec2<i32>(i32(in.tile), 0), 0);
     }

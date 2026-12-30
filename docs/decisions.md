@@ -12382,6 +12382,61 @@ simulated.
   stood, and a child was seen to dig. It looks for none meanwhile, nor does
   any child.
 
+The owner asked for creatures made of pieces, each moving and joined with the
+others, so that what a dwarf carries is seen, looking eight ways; and, of the
+trial, that what is before and what is behind be right.
+
+- **D-559: a creature is drawn of its pieces.** `data/figures.ron` has each
+  creature as solid forms, balls, rods and blocks, on places that movements
+  set: a head, a beard, a hat, arms, what is in them. The renderer draws each
+  piece from one of eight sides, with how near the viewer each of its pixels
+  is, and at each pixel of the whole shows the nearest. Sorting whole pieces,
+  as the trial first did, cannot be right: a haft is before the belly and
+  behind the hand at once. The finished picture is kept in a cell of a texture
+  of its own, 512 of them; no more than five new ones are made a frame, one in
+  about 0.3 milliseconds, and the rest wait a frame as they were. This takes
+  the place of D-416's facing the viewer only.
+- **D-560: it shows what it has.** What is in its hands, worn, or on its back is
+  read from the world and drawn on it, and no longer lying under it: a tool by
+  its metal, a log in both arms, a pack fuller as it fills; a thing with no
+  shape of its own as its tile. It turns a step a tick to where it walks, to
+  whom it talks with, or to the rock it digs, and idle to the viewer. Its legs
+  go by the pixels it has walked, so its feet do not slide.
+- **D-561: who is nearer stands before.** Creatures share one layer in the
+  order of where they stand, those lying first. In a bed one is still the bed's
+  own picture, its covers over it. In a workshop, walked through (D-292), one
+  is behind what is solid on its tile and reaches down past its feet, from the
+  waist down: behind the bench, not on it.
+
+The owner asked for the channel to go deeper, to be gruesome, to promote the
+game, and for time to be skipped.
+
+- **D-562: brawls.** A quarrel with one it hates, a shove or a theft may come to
+  blows: a `Brawl` entity of its own holds both where they stand (`tasks` keeps
+  them from anything else), lands a blow each less than a second, one in nine
+  where it tells, and ends in some ten seconds, or as soon as either is badly
+  hurt. It is kept ten minutes, so that it can be told of and neither begins
+  another. Deaths are part of the game, the owner says. On screen the two roll
+  head over heels about each other; blood, teeth and beard fly and are left
+  lying, and whoever has an open wound shows it. What flies is worked out from
+  when a thing happened, each frame anew: the world knows nothing of it.
+- **D-563: deeper.** One thing of a graph is taken out and explained; what one
+  has made is held up; what one owns is counted and set against the others; a
+  fight is told blow by blow once it is over; why one does what it does is read
+  from what it weighed; what a new thing is good for is said by what its kind
+  has. The channel lays the game's maps over a level, tells facts nobody asked
+  for, boasts of the game's own works in figures counted there and then, and
+  says a word for the game now and then. A sign of warning hops over whom an
+  alert is about, and its box has the face.
+- **D-564: walks.** Now and then it walks from sight to sight, or from district
+  to district, only on levels somebody lives or works on; and through a cavern
+  just found, from its roof to its floor.
+- **D-565: since last time.** Each picture remembers its figures, and shown
+  again, a minute later or more, says what changed, along its foot and in words.
+- **D-566: skipping ahead.** `3` and `6`, and the phone's menu, skip half an hour
+  or an hour of play: as many ticks a frame as there is time for, a bar over the
+  picture, and a pause stops it where it is.
+
 ## Open questions
 
 - **The license** (D-33).

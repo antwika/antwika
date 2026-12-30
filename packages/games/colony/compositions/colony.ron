@@ -146,6 +146,12 @@
         // on nothing, and one in three of a dwarf's, one in fourteen of a
         // creature's, where it tells. A dead one lies two minutes.
         (name: "fray", config: {"strike_every": 45, "fists": 6, "pick_share": 6, "misses": 30, "dwarf_aim": 3, "beast_aim": 14, "carcass_lasts": 1800}),
+        // Brawls (D-562): of a hundred quarrels, shoves and thefts, `odds` come
+        // to blows, a quarrel only with one it `hates` so much; some eight to
+        // twelve seconds of it, a blow each less than a second, a third of them
+        // on nothing and one in nine where it tells: some do not get up again (deaths
+        // are part of the game, says the owner); and no other for ten minutes.
+        (name: "brawl", config: {"odds": 45, "hates": -150, "strikes": 12, "misses": 34, "least": 3, "most": 17, "tells": 9, "lasts": 120, "spent": 35, "rests": 9000}),
         // Who knows of the dead, who misses them, and how grief wears off
         // (D-531 to D-533): one nothing to a dwarf weighs `stranger` on it,
         // kin `kin_grief` more. One that never came back is missed after

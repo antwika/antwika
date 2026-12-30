@@ -6,6 +6,7 @@
 
 use crate::broadcast::{Eyes, sentence};
 use crate::card::Card;
+use crate::deeper;
 use crate::report::{self, Novel};
 use crate::sheet::{column, counted, name, named};
 use antwika_domain::entity::Entity;
@@ -79,6 +80,19 @@ pub enum About {
     Ails,
     /// How it is governed (D-556).
     Polity,
+    /// What one owns; a fight that is over; why one does what it does; the
+    /// game's own works; a map of a level; a word for the game; what one has
+    /// just made; a walk through the place; and
+    /// what else there is to know of it (D-563).
+    Estate,
+    Fight,
+    Choice,
+    Inside,
+    Map,
+    Advert,
+    Made,
+    Tour,
+    Trivia,
 }
 
 /// Something worked out: what it is of, whom it shows, its words, its picture,
@@ -103,6 +117,10 @@ pub struct Insight {
     /// Whether it is told away from the colony, which waits meanwhile.
     pub studio: bool,
     /// How much it is worth telling.
+    /// The map laid over the level meanwhile, by its place among them, and the
+    /// kind of thing held up over the one it is of (D-563).
+    pub heat: Option<usize>,
+    pub gift: Option<u32>,
     pub weight: i32,
 }
 
@@ -123,7 +141,14 @@ fn put(template: &str, with: &[(&str, String)]) -> String {
             text.replace(&format!("{{{key}}}"), value)
         });
     // One of a thing as one.
-    sentence(&filled).replace(" 1 minutes", " 1 minute")
+    [
+        "minutes", "levels", "blows", "trees", "wells", "beds", "tiles", "cairns",
+    ]
+    .iter()
+    .fold(sentence(&filled), |text, many| {
+        let one = &many[..many.len() - 1];
+        text.replace(&format!(" 1 {many}"), &format!(" 1 {one}"))
+    })
 }
 
 /// One of `lines` by `lot`, filled with `with`.
@@ -435,6 +460,9 @@ impl Almanac {
             report::works(eyes, self, new, lot),
             report::stores(eyes, self, lot),
             report::govern(eyes, self, lot),
+            deeper::fight(eyes, lot),
+            deeper::inside(eyes, lot),
+            deeper::trivia(eyes, lot),
             eyes.cast.people.as_ref().and_then(ties),
         ]
         .into_iter()
@@ -459,6 +487,8 @@ impl Almanac {
             let own = [
                 report::kit(eyes, whom, lot),
                 report::body(eyes, whom, lot),
+                deeper::estate(eyes, whom, lot),
+                deeper::choice(eyes, whom, lot),
                 report::thread(eyes, people, past, whom, lot).map(|it| Insight {
                     studio: false,
                     ..it
@@ -487,6 +517,7 @@ impl Almanac {
             found.extend(self.end(eyes, at, &all, lot));
         }
         found.extend(report::ails(eyes, self, lot));
+        found.extend(deeper::map(eyes, lot));
         found.extend(ties(eyes, people, &all, past, lot, None));
         found.extend(family(eyes, people, &all, lot, None));
         found.extend(court(eyes, people, lot, None));
@@ -547,7 +578,7 @@ impl Almanac {
         moods.sort_unstable();
         let shown = if falls { moods.first() } else { moods.last() };
         let strength = by.abs().saturating_mul(12) / measure.least.max(1);
-        Some(Insight {
+        let told = Insight {
             about: About::Turn(at),
             who: shown.map_or(Entity::NONE, |&(_, who)| eyes.entity(who)),
             title: says.title.clone(),
@@ -556,7 +587,16 @@ impl Almanac {
             card: self.graph(eyes, at),
             more: Vec::new(),
             studio: false,
+            heat: None,
+            gift: None,
             weight: 30 + i32::try_from(strength.min(40)).unwrap_or(40),
+        };
+        // And, of how they fare, the one who does the worst or the best, closer
+        // (D-563).
+        let whom = shown.filter(|_| measure.felt);
+        Some(match whom {
+            Some(&(_, who)) => deeper::whose(eyes, told, who, lot),
+            None => told,
         })
     }
 
@@ -655,6 +695,8 @@ impl Almanac {
             card: self.graph(eyes, at),
             more: Vec::new(),
             studio: false,
+            heat: None,
+            gift: None,
             weight: 58 - i32::try_from(minutes).unwrap_or(30),
         })
     }
@@ -757,6 +799,8 @@ fn ties(
         },
         more: Vec::new(),
         studio: false,
+        heat: None,
+        gift: None,
         weight: 26 + i32::try_from((worst.abs() / 50).min(16)).unwrap_or(0),
     })
 }
@@ -857,6 +901,8 @@ fn family(
         },
         more: Vec::new(),
         studio: false,
+        heat: None,
+        gift: None,
         weight: 27,
     })
 }
@@ -911,6 +957,8 @@ fn court(eyes: &Eyes<'_>, people: &People, lot: usize, of: Option<Entity>) -> Op
         },
         more: Vec::new(),
         studio: false,
+        heat: None,
+        gift: None,
         weight: 28,
     })
 }
@@ -987,7 +1035,7 @@ fn shared(
         ("all", all.len().to_string()),
     ];
     let shown = most.2.or(all.get(lot.checked_rem(all.len())?).copied())?;
-    Some(Insight {
+    let told = Insight {
         about: About::Share(at),
         who: eyes.entity(shown),
         title: eyes.cast.analysis.title.clone(),
@@ -999,6 +1047,10 @@ fn shared(
         },
         more: Vec::new(),
         studio: false,
+        heat: None,
+        gift: None,
         weight: 24,
-    })
+    };
+    // And then one of them, closer (D-563).
+    Some(deeper::whose(eyes, told, shown, lot))
 }

@@ -6150,3 +6150,30 @@ to D-558). Fresh seeds to 54,000 (`fb`).
 ```
 
 **Next:** a dwarf whose pick lies far off, set on rock it shuns, stands.
+
+### Iteration 191: creatures of pieces
+
+The owner's ask, after a trial page, to see dwarves and beasts made of pieces,
+eight ways round, with what they carry on them and the right thing in front
+(D-559 to D-561). Drawing alone: no run changes by it, so none was scored.
+
+```
+[1 sheets]   PASS  dwarf, goat, stalker, tortoise, troll and trader, 8 ways,
+                   walking and at work: nothing before what it is behind
+[2 play]     PASS  the situations camp, grown and stalker watched on Deep TV
+[2 play]     FAIL  one at a workshop's bench stood in it: now behind it
+[3 cost]     PASS  0.3 ms a new picture, 0.02 ms once its pieces are known
+```
+
+**Next:** that of Iteration 190, still open.
+
+### Iteration 192: brawls, and a channel that goes deeper
+
+The owner's asks on Deep TV, violence, adverts and skipping (D-562 to D-566).
+
+```
+[1 scene]   PASS  two that hate each other come to blows, and rest from it
+[2 play]    FAIL  they walked on while they fought: held a tick too short
+[2 play]    FAIL  a walk stopped at a pool on level 129 that nobody had seen
+[3 watch]   PASS  the situations stalker and grown, seven to sixteen minutes
+```

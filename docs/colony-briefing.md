@@ -170,6 +170,16 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   earth: caverns are seen only from tick 0. The scene `lair` is one small
   cavern nobody has found. Beasts have a `Mind`: whatever goes through all
   minds must ask for no `Species` where it means dwarves.
+- **How creatures look** (D-559 to D-561): their pieces, movements, tools and
+  clothes are in `packages/games/colony/data/figures.ron`; the pieces are drawn
+  and joined by `packages/adapters/render-wgpu/src/figure/`, whose `cast.rs`
+  reads what each wears, holds and is at. A new tool or garment needs a line in
+  the file's `holds` or `wears`, a new task one in the dwarf's `acts`.
+- **What it goes deeper into** (D-563 to D-565): `packages/shell/src/deeper.rs`,
+  its pictures in `card/lens.rs`, its words in `broadcast.report` and what it
+  reads in `broadcast.deeper`. What flies at a blow is in `burst.rs`; brawls are
+  `body/src/brawl.rs` (D-562). A new kind of component a thing may have wants a
+  line in `purposes`, or nobody is told what the thing is good for.
 - **What it reports** (D-554 to D-557): `packages/shell/src/report.rs`, its
   pictures in `card/goods.rs`, its words in `broadcast.report` of the
   appearance. Add a line to `words` or `details` freely: it is said only if

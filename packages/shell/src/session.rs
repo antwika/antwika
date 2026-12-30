@@ -33,6 +33,8 @@ pub const SPEEDS: [(u64, u64); 9] = [
 const NORMAL: usize = 3;
 /// The most ticks one frame runs, so a slow frame cannot snowball.
 const MAX_TICKS_PER_FRAME: u32 = 256;
+/// How long a frame works at what is skipped, in a window (D-566).
+const SKIPS_A_FRAME: Duration = Duration::from_millis(45);
 const SNAPSHOT: &str = "snapshot.bin";
 const TEXTURE: &str = "snapshot.png";
 
@@ -46,6 +48,9 @@ pub enum Action {
     TogglePause,
     /// Run one tick, while paused.
     Step,
+    /// Go on so many minutes of play as fast as can be (D-566); again, as
+    /// many more.
+    Skip(u32),
     /// The next speed up.
     Faster,
     /// The next speed down.
@@ -85,6 +90,8 @@ pub struct Session {
     /// The tick to pause at, once, if any: where a recorded scene ended
     /// (D-378).
     halt: Option<u64>,
+    /// The ticks it skips from and to, while it skips (D-566).
+    skip: Option<(u64, u64)>,
     /// What it watches for, and what a watch does when it fires (D-403):
     /// what is said over what, for how much longer, and how much longer
     /// the world is held still.
@@ -193,6 +200,7 @@ impl Session {
             speed: NORMAL,
             backlog: Duration::ZERO,
             halt: None,
+            skip: None,
             watcher: crate::Watcher::default(),
             said: Vec::new(),
             hold: Duration::ZERO,
@@ -225,6 +233,10 @@ impl Session {
     /// whoever films it knows what comes. It gets there little by little; with
     /// none, what it is ahead is shown first, and nothing jumps.
     pub fn foresee(&mut self, ticks: usize) {
+        // Nothing is ahead of a time that is skipped.
+        if self.skip.is_some() {
+            return;
+        }
         if ticks > 0 && self.behind.is_none() {
             self.behind = Some(Behind {
                 world: self.world.clone(),
@@ -834,6 +846,9 @@ impl Session {
         if self.paused {
             return Ok(came);
         }
+        if let Some((_, until)) = self.skip {
+            return self.skips(until, came, spare);
+        }
         // A watch's hold, the world still while it lasts (D-403).
         if !self.hold.is_zero() {
             self.hold = self.hold.saturating_sub(elapsed);
@@ -921,6 +936,48 @@ impl Session {
         Ok(due)
     }
 
+    /// How far it has skipped, of all it is to, and how many seconds of play are
+    /// left of it, while it skips (D-566).
+    #[must_use]
+    pub fn skipping(&self) -> Option<(f32, u64)> {
+        let (from, until) = self.skip?;
+        let now = self.world().tick().clamp(from, until);
+        let share = (now - from) as f32 / (until - from).max(1) as f32;
+        let clock = u64::from(self.manifest.ticks_per_second.max(1));
+        Some((share, (until - now) / clock))
+    }
+
+    /// Runs on toward the tick `until`, as much of it as a frame has time for;
+    /// `came` those that came from an engine elsewhere. How many were done.
+    fn skips(
+        &mut self,
+        until: u64,
+        came: u32,
+        spare: Option<&mut dyn FnMut() -> bool>,
+    ) -> Result<u32, String> {
+        self.backlog = Duration::ZERO;
+        let left = until.saturating_sub(self.next_tick());
+        let left = u32::try_from(left).unwrap_or(u32::MAX);
+        let due = left.min(MAX_TICKS_PER_FRAME);
+        let done = if let Some(away) = self.working_away() {
+            away.ask_for(due);
+            came
+        } else {
+            match spare {
+                Some(spare) => self.whole_while(due, spare)?,
+                None => {
+                    let began = std::time::Instant::now();
+                    self.whole_while(due, &mut || began.elapsed() < SKIPS_A_FRAME)?
+                }
+            }
+        };
+        if self.world().tick() >= until {
+            self.skip = None;
+        }
+        self.halted();
+        Ok(done)
+    }
+
     /// Pauses at the tick it was to, if it is there.
     fn halted(&mut self) {
         if self.halt.is_some_and(|halt| self.world().tick() >= halt) {
@@ -965,6 +1022,20 @@ impl Session {
     /// Something that could not be done, with the reason.
     pub fn act(&mut self, action: Action) -> Result<String, String> {
         match action {
+            // Which stops a skip, wherever it has got to.
+            Action::TogglePause if self.skip.take().is_some() => Ok("stopped skipping".into()),
+            Action::Skip(minutes) => {
+                // From what is shown: what the engine was ahead is worked out
+                // again.
+                self.rewind()?;
+                let now = self.world().tick();
+                let clock = u64::from(self.manifest.ticks_per_second.max(1));
+                let (from, until) = self.skip.unwrap_or((now, now));
+                let until = until.saturating_add(u64::from(minutes) * 60 * clock);
+                (self.skip, self.paused) = (Some((from, until)), false);
+                self.hold = Duration::ZERO;
+                Ok(format!("skipping {} minutes", (until - now) / clock / 60))
+            }
             Action::TogglePause => {
                 self.paused = !self.paused;
                 Ok(if self.paused { "paused" } else { "running" }.into())
@@ -1010,7 +1081,7 @@ impl Session {
                 self.engine
                     .load(&snapshot)
                     .map_err(|error| format!("{SNAPSHOT}: {error}"))?;
-                self.behind = None;
+                (self.behind, self.skip) = (None, None);
                 self.send_off(&snapshot);
                 self.saved = Some(snapshot);
                 self.log.clear();

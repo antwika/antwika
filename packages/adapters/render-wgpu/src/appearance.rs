@@ -119,6 +119,16 @@ pub struct TileRule {
     /// side the first of these is on. Only in a dynamic appearance.
     #[serde(default)]
     pub toward: Option<Toward>,
+    /// The creatures of pieces its entities are drawn as (D-559), by its
+    /// value, the last for all above, in place of its tiles: figures of the
+    /// appearance's `figures`. Its tiles are still drawn where it has another
+    /// `over` another rule's. Only in a dynamic appearance.
+    #[serde(default)]
+    pub figures: Vec<String>,
+    /// Whether a creature of pieces on one of its tiles is behind what is
+    /// solid there, from the waist down (D-561): furniture walked through.
+    #[serde(default)]
+    pub behind: bool,
 }
 
 /// What a rule's entities turn towards (D-505): those with one of `values`
@@ -979,9 +989,127 @@ pub struct Broadcast {
     /// What it says of all that.
     #[serde(default)]
     pub analysis: Analysis,
+    /// What it looks deeper into, takes a tour of and boasts of (D-563).
+    #[serde(default)]
+    pub deeper: Option<Deeper>,
+    /// What bursts out where something happens (D-562): of a note's number,
+    /// what, and how much of it.
+    #[serde(default)]
+    pub bursts: Vec<(u32, Burst, u32)>,
     /// What pops up over the one shown, by its tone.
     #[serde(default)]
     pub stamps: Vec<(Tone, Vec<String>)>,
+}
+
+/// What bursts out of one something happens to (D-562).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Burst {
+    Blood,
+    Dust,
+    Chips,
+    Sparks,
+    Teeth,
+    Hair,
+}
+
+/// What the channel looks deeper into (D-563), beside its reports: how fights
+/// are read, whose things are and what they are worth, why one does what it
+/// does, what a thing is good for, where a tour goes, which maps it shows, what
+/// it says of the game itself, and what it puts in between. What is said of it
+/// all is in the report's words.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Deeper {
+    /// A fight between two, still there once it is over: its component and its
+    /// fields for the one and the other, the note it came of, when it began and
+    /// ended, and for each of the two the blows it struck and the harm in them.
+    pub fights: Fights,
+    /// Whose a thing is, and what one of a kind is worth, on the kind.
+    pub owner: (String, String),
+    pub worth: (String, String),
+    /// A room: its component, the field for the door whose owner has it, and
+    /// what it is worth.
+    pub room: (String, String, String),
+    /// What one has weighed: a component, and the fields for each thing it
+    /// thought of doing and how much it wanted to, the first what it does.
+    pub wants: (String, Vec<(String, String)>),
+    /// What a kind is good for, by a component it has: the first that holds.
+    pub purposes: Vec<(String, String)>,
+    /// Where a tour of the whole goes, and one of a place with a name that was
+    /// just found (D-564): there, only to what is within it.
+    #[serde(default)]
+    pub tour: Vec<Stop>,
+    #[serde(default)]
+    pub found: Vec<Stop>,
+    /// And one of its districts (D-564): the key of the map that has them, and
+    /// for each of its kinds, in order, what it is and what is said of it,
+    /// `{count}` its tiles.
+    #[serde(default)]
+    pub districts: Option<(String, Vec<Quarter>)>,
+    /// The maps it lays over a level, each by its key, and what is said of it.
+    #[serde(default)]
+    pub maps: Vec<(String, Vec<String>)>,
+    /// What there is of the game's own works, each counted, and as it is told.
+    #[serde(default)]
+    pub figures: Vec<(Figure, String)>,
+    /// What it says for the game between two parts.
+    #[serde(default)]
+    pub adverts: Vec<Advert>,
+}
+
+/// See [`Deeper::fights`].
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Fights {
+    pub component: String,
+    pub one: String,
+    pub other: String,
+    pub over: String,
+    pub began: String,
+    pub ended: String,
+    pub struck: (String, String),
+    pub harm: (String, String),
+    /// What each note's number is as the cause of one.
+    pub causes: Vec<(u32, String)>,
+}
+
+/// A kind of district: what it is called, and what is said of it.
+pub type Quarter = (String, Vec<String>);
+
+/// A stop on a tour of the place (D-563): where the most things with `of` are
+/// near each other, with its field so, if it says; `{count}` in what is said is
+/// how many.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Stop {
+    pub of: String,
+    #[serde(default)]
+    pub only: Option<(String, u32)>,
+    pub title: String,
+    pub say: Vec<String>,
+}
+
+/// Something of the game's own works that is counted (D-563).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub enum Figure {
+    /// All there is in the world.
+    Things,
+    /// The kinds of parts things are made of, and the systems that move them.
+    Components,
+    Systems,
+    /// How many have a component.
+    Having(String),
+    /// How many words a sheet has for a field: the rules of a mind.
+    Named(String, String),
+    /// How many ticks it has gone on.
+    Ticks,
+}
+
+/// A word for the game itself (D-563): over it, in large, under that, and what
+/// is said meanwhile.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Advert {
+    pub title: String,
+    pub big: String,
+    pub small: String,
+    pub say: Vec<String>,
 }
 
 /// The people of a broadcast (D-545): those `with` a component and none of
@@ -1304,6 +1432,10 @@ pub struct Appearance {
     /// middle tones the most, black and white as they are (D-544).
     #[serde(default)]
     pub brighten: u32,
+    /// The figures its rules' `figures` name (D-559), a file relative to this
+    /// one; none, if it has no creatures of pieces.
+    #[serde(default)]
+    pub figures: String,
     /// Whether entities move, spawn and despawn: then every frame redraws
     /// them from their positions, and wires are not drawn.
     #[serde(default)]
