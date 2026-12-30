@@ -609,7 +609,8 @@ pub fn mark(
         (at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0,
         (at.1 + 0.5 - camera.center.1) * camera.zoom + size.1 / 2.0,
     );
-    let edge = 14.0 * k;
+    // No more than half of a screen smaller than its edges.
+    let edge = (14.0 * k).min(size.0 / 2.0).min(size.1 / 2.0);
     let inside =
         (edge..size.0 - edge).contains(&pixel.0) && (edge..size.1 - edge).contains(&pixel.1);
     if inside {
@@ -652,6 +653,29 @@ pub fn mark(
 mod tests {
     use super::*;
     use crate::broadcast::Shot;
+
+    #[test]
+    fn an_alert_is_pointed_at_on_a_screen_however_small() {
+        let alert = Alert {
+            event: Shot::of(Tone::Plain, &[], 0.0).event,
+            title: "A TITLE".into(),
+            text: "A text.".into(),
+            tone: Tone::Tense,
+            more: 0,
+            age: 0.0,
+        };
+        let camera = Camera {
+            center: (0.0, 0.0),
+            zoom: 8.0,
+        };
+        for size in [(16.0, 16.0), (640.0, 9.0), (640.0, 360.0)] {
+            for at in [(0.0, 0.0), (900.0, -900.0)] {
+                let mut overlay = Overlay::default();
+                mark(&mut overlay, &alert, at, &camera, size);
+                assert!(!overlay.quads().is_empty(), "{size:?} {at:?}");
+            }
+        }
+    }
 
     #[test]
     fn each_tone_has_a_colour_of_its_own() {
