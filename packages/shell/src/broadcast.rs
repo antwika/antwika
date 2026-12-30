@@ -6,12 +6,14 @@
 //! it has shown, goes back to them, and says what they have been through.
 //! Nothing here needs a window; it is told how much time has passed.
 
+use crate::card::Card;
+use crate::insight::{About, Almanac, Insight};
 use crate::sheet::{column, locate, name, named, told};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
-use antwika_render_wgpu::appearance::{Broadcast, Inspect, Tone};
+use antwika_render_wgpu::appearance::{Broadcast, Happening, Inspect, Spread, Story, Tone};
 use antwika_render_wgpu::camera::Camera;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Where a thing is drawn, if it is, between the ticks.
 pub type Drawn<'a> = &'a dyn Fn(Entity) -> Option<(f32, f32)>;
@@ -24,6 +26,8 @@ pub enum Of {
     Story(usize),
     /// `scenes`.
     Scene(usize),
+    /// What was worked out of the world (D-545).
+    Insight(About),
 }
 
 /// Something to tell of: what it is, whom it is about, with whom, and when.
@@ -68,8 +72,37 @@ impl Eyes<'_> {
         locate(self.world, self.inspect, self.position, entity)
     }
 
+    /// The story `event` is of, if it is of one.
+    pub(crate) fn story(&self, event: &Event) -> Option<&Story> {
+        match event.of {
+            Of::Story(at) => self.cast.stories.get(at),
+            _ => None,
+        }
+    }
+
+    /// The scene `event` is, if it is one, and its place among them.
+    fn scene(&self, event: &Event) -> Option<(usize, &Happening)> {
+        match event.of {
+            Of::Scene(at) => Some((at, self.cast.scenes.get(at)?)),
+            _ => None,
+        }
+    }
+
+    /// What `who` does, by the words of the first share told by its bits.
+    pub(crate) fn does(&self, who: u32) -> Option<String> {
+        let shares = self.cast.shares.iter();
+        let (component, field, words) = shares.into_iter().find_map(|share| match &share.of {
+            Spread::Flags(component, field, words) => Some((component, field, words)),
+            _ => None,
+        })?;
+        let held = crate::sheet::word(self.world, component, who, field)?;
+        let of = (0..).zip(words).filter(|(bit, _)| (held >> bit) & 1 == 1);
+        let of: Vec<String> = of.map(|(_, word)| word.clone()).take(3).collect();
+        Some(crate::insight::joined(&of)).filter(|told| !told.is_empty())
+    }
+
     /// Whether `slot` has `component`.
-    fn has(&self, component: &str, slot: u32) -> bool {
+    pub(crate) fn has(&self, component: &str, slot: u32) -> bool {
         let id = self.world.component_id(component);
         let set = id.and_then(|id| self.world.set(id));
         set.is_some_and(|set| set.get(slot).is_some())
@@ -216,7 +249,7 @@ impl Eyes<'_> {
 
     /// `text` with what its braces stand for, of `event`; none if it names
     /// another and there is none.
-    fn fill(&self, text: &str, event: &Event) -> Option<String> {
+    pub(crate) fn fill(&self, text: &str, event: &Event) -> Option<String> {
         if event.other == Entity::NONE && text.contains("{other}") {
             return None;
         }
@@ -261,7 +294,7 @@ fn whereabouts(level: i32) -> String {
 }
 
 /// `text`, its first letter a capital.
-fn sentence(text: &str) -> String {
+pub(crate) fn sentence(text: &str) -> String {
     let mut characters = text.chars();
     characters.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(characters).collect()
@@ -269,7 +302,7 @@ fn sentence(text: &str) -> String {
 }
 
 /// How long before `now` the tick `when` was, at `clock` ticks a second.
-fn ago(now: u64, when: u64, clock: u32) -> String {
+pub(crate) fn ago(now: u64, when: u64, clock: u32) -> String {
     let seconds = now.saturating_sub(when) / u64::from(clock.max(1));
     match seconds {
         0..=20 => "just now".into(),
@@ -427,6 +460,15 @@ pub struct Shot {
     pub tone: Tone,
     /// Those it is about, each by name and where it is on the shown level.
     pub names: Vec<(String, (f32, f32))>,
+    /// The picture beside its words, if it has one (D-545).
+    pub card: Option<Card>,
+    /// What pops up over the one it shows, as it begins (D-546).
+    pub stamp: Option<String>,
+    /// Whether it cut in on another.
+    pub breaking: bool,
+    /// How long till the view is there, in seconds, from another level: what
+    /// pops up and its picture wait for it.
+    pub lands: f32,
     /// How many tiles high the view is.
     tiles: f32,
     weight: i32,
@@ -459,9 +501,52 @@ struct Glide {
     level: i32,
     age: f32,
     lasts: f32,
-    /// How far it pulls back on the way, of all.
+    /// How far it pulls back on the way, of all; less than nothing, how much
+    /// closer it goes.
     pull: f32,
 }
+
+/// The view on its way from one level to another (D-544), told of till a
+/// little after it is there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Travel {
+    /// The level it leaves.
+    pub from: i32,
+    /// The level it comes to.
+    pub to: i32,
+    /// How long it has been on its way, in seconds, and how long that takes.
+    pub age: f32,
+    /// See `age`.
+    pub lasts: f32,
+    /// What the place there is called, if it has a name.
+    pub place: String,
+}
+
+/// How long the way to another level takes, in seconds, how much closer the
+/// view goes on it, and how long it is told of once there.
+const DIVES: f32 = 2.1;
+const CLOSER: f32 = -0.45;
+const LANDED: f32 = 1.5;
+/// How fast the world goes meanwhile, and while the view goes far across a
+/// level, as many tiles as this; and at a blow.
+const SLOW: f32 = 0.3;
+const SLOWER_ACROSS: f32 = 0.55;
+const ACROSS: f32 = 9.0;
+const AT_A_BLOW: f32 = 0.4;
+/// How many shots there are at the least from one insight to the next.
+const INSIGHT_AFTER: usize = 3;
+/// What a scene weighs in which much is at stake, a fight or a flight.
+const STAKES: i32 = 70;
+/// For how many seconds of play the same of the same one is no news.
+const AGAIN: u64 = 300;
+/// How many insights it remembers, not to tell of the same again.
+const INSIGHTS: usize = 6;
+/// For how many seconds of play what one's reasons are is not told again.
+const REASONED: u64 = 420;
+/// How far ahead of one that walks it looks, in seconds of its way, and the
+/// most, in tiles.
+const LEADS: f32 = 1.1;
+const LEAD_MOST: f32 = 3.2;
 
 /// How long, in seconds, the director waits before something weightier cuts in, how much
 /// weightier it must be, and how long a story waits to be told.
@@ -498,6 +583,22 @@ pub struct Director {
     looked: f32,
     camera: Option<(Camera, i32)>,
     glide: Option<Glide>,
+    /// Its way to another level, if it is on one or just was.
+    pub(crate) travel: Option<Travel>,
+    /// The world counted over time, for what lies behind it (D-545).
+    pub almanac: Almanac,
+    /// How many shots since the last insight, and those told lately.
+    plain: usize,
+    insights: VecDeque<About>,
+    /// Those shown already since the channel came on, and when whose reasons
+    /// were told.
+    met: BTreeSet<Entity>,
+    reasoned: BTreeMap<Entity, u64>,
+    /// Where the one shown was, and how fast it goes, in tiles a second.
+    seen: Option<(Entity, (f32, f32))>,
+    speed: (f32, f32),
+    /// How fast the world goes, of its own pace.
+    tempo: f32,
     /// How long the channel has been on.
     pub age: f32,
     /// Closer or farther than it would look, as the wheel says.
@@ -512,6 +613,7 @@ impl Director {
         let mut director = Self {
             camera: Some((camera, level)),
             close: 1.0,
+            tempo: 1.0,
             ..Self::default()
         };
         // An hour of play back: what there is to recall.
@@ -551,7 +653,17 @@ impl Director {
             let alike = self.waiting.iter().any(|(other, _)| {
                 other.of == event.of && event.when.saturating_sub(other.when) < 60
             });
-            if !alike {
+            // Nor is the same of the same one news again so soon.
+            let since = event
+                .when
+                .saturating_sub(u64::from(eyes.cast.clock) * AGAIN);
+            let again = self.log.iter().any(|shown| {
+                (shown.event.of, shown.event.who) == (event.of, event.who)
+                    && shown.event.when >= since
+                    && shown.event.when < event.when
+            });
+            let grave = eyes.story(event).is_some_and(|story| story.weight >= GRAVE);
+            if !alike && (grave || !again) {
                 self.waiting.push((*event, 0.0));
             }
             self.remember(eyes, event);
@@ -639,6 +751,10 @@ impl Director {
             lines,
             tone: Tone::Grand,
             names: Vec::new(),
+            card: None,
+            stamp: None,
+            breaking: false,
+            lands: 0.0,
             tiles: 24.0,
             weight: 30,
             shake: 0.0,
@@ -651,10 +767,9 @@ impl Director {
     /// How much `event` would be worth showing next: what it weighs, less
     /// what has been shown lately, more what it has to do with those shown.
     fn worth(&self, eyes: &Eyes<'_>, event: &Event) -> i32 {
-        let (weight, scene) = match event.of {
-            Of::Story(at) => (eyes.cast.stories.get(at).map_or(0, |it| it.weight), false),
-            Of::Scene(at) => (eyes.cast.scenes.get(at).map_or(0, |it| it.weight), true),
-        };
+        let scene = eyes.scene(event).map(|(_, it)| it.weight);
+        let weight = eyes.story(event).map(|it| it.weight).or(scene);
+        let (weight, scene) = (weight.unwrap_or(0), scene.is_some());
         let about = |entity: Entity| {
             entity != Entity::NONE && (entity == event.who || entity == event.other)
         };
@@ -680,11 +795,12 @@ impl Director {
             .wrapping_mul(2_654_435_761)
             >> 28;
         let varied = if scene {
+            // What much is at stake in is stayed with.
             many(again)
-                .saturating_mul(18)
+                .saturating_mul(if weight >= STAKES { 6 } else { 18 })
                 .saturating_add(many(seen).saturating_mul(9))
         } else {
-            many(again).saturating_mul(6)
+            many(again).saturating_mul(14)
         };
         weight
             .saturating_sub(varied)
@@ -696,18 +812,18 @@ impl Director {
 
     /// Puts `event` on, with what there is to say of it.
     fn show(&mut self, eyes: &Eyes<'_>, event: Event, cut: bool) -> Option<()> {
-        let (kind, at, title, tone, say, tiles, weight, shake) = match event.of {
-            Of::Story(at) => {
-                let it = eyes.cast.stories.get(at)?;
+        let story = match event.of {
+            Of::Story(at) => eyes.cast.stories.get(at).map(|it| {
                 (
                     0, at, &it.title, it.tone, &it.say, it.tiles, it.weight, it.shake,
                 )
-            }
-            Of::Scene(at) => {
-                let it = eyes.cast.scenes.get(at)?;
-                (1, at, &it.title, it.tone, &it.say, it.tiles, it.weight, 0)
-            }
+            }),
+            _ => None,
         };
+        let scene = eyes
+            .scene(&event)
+            .map(|(at, it)| (1, at, &it.title, it.tone, &it.say, it.tiles, it.weight, 0));
+        let (kind, at, title, tone, say, tiles, weight, shake) = story.or(scene)?;
         let fits: Vec<String> = say
             .iter()
             .filter_map(|line| eyes.fill(line, &event))
@@ -738,6 +854,17 @@ impl Director {
         let link = link
             .and_then(|link| eyes.fill(&link, &event))
             .unwrap_or_default();
+        // With no time to look back while something is at stake.
+        let calm = tone != Tone::Tense;
+        // What lies behind it (D-545): what the two have been through, what may
+        // have moved it, or why it is as it is.
+        let deeper = self.deeper(eyes, &event, calm);
+        let card = deeper.iter().any(|it| it.1).then(|| {
+            let role = eyes.does(event.who.slot);
+            eyes.profile(event.who, role)
+        });
+        let told = !deeper.is_empty();
+        lines.extend(deeper.into_iter().map(|(line, _)| line));
         // What it has been through before, unless that was just told.
         // Not what is hardly over.
         let since = eyes
@@ -752,9 +879,7 @@ impl Director {
                 && (shown.event.of, shown.event.when) != (event.of, event.when)
                 && last.is_none_or(|(of, who, _)| of != shown.event.of || who != event.who)
         });
-        // With no time to look back while something is at stake.
-        let calm = tone != Tone::Tense;
-        let before = before.filter(|_| calm).map(|shown| {
+        let before = before.filter(|_| calm && !told).map(|shown| {
             shown.recalled = true;
             shown.clone()
         });
@@ -783,9 +908,15 @@ impl Director {
         } else {
             self.quiet.saturating_add(1)
         };
-        self.lately.push_back((event.of, event.who, event.other));
-        let over = self.lately.len().saturating_sub(VARIES);
-        self.lately.drain(..over);
+        self.shown(&event);
+        self.plain = self.plain.saturating_add(1);
+        let stamps = eyes.cast.stamps.iter().find(|stamps| stamps.0 == tone);
+        // Over what happened, and now and then over what goes on.
+        let popping = kind == 0 || self.plain % 3 == 1;
+        let stamps = stamps
+            .filter(|_| popping)
+            .map_or(&[][..], |stamps| &stamps.1[..]);
+        let stamp = self.turn(3, tone as usize, stamps).cloned();
         self.air(Shot {
             event,
             title: title.to_uppercase(),
@@ -793,6 +924,10 @@ impl Director {
             lines,
             tone,
             names: Vec::new(),
+            card,
+            stamp,
+            breaking: cut,
+            lands: 0.0,
             tiles: tiles as f32,
             weight,
             shake: shake as f32 / 100.0,
@@ -800,6 +935,163 @@ impl Director {
             lasts,
         });
         Some(())
+    }
+
+    /// Keeps in mind that `event` was shown.
+    fn shown(&mut self, event: &Event) {
+        self.met.insert(event.who);
+        self.lately.push_back((event.of, event.who, event.other));
+        let over = self.lately.len().saturating_sub(VARIES);
+        self.lately.drain(..over);
+    }
+
+    /// What `one` and `other` have been through before `now`, in short, and how
+    /// long ago: the last there is of them both.
+    fn past(
+        &self,
+        eyes: &Eyes<'_>,
+        (one, other): (Entity, Entity),
+        now: u64,
+    ) -> Option<(String, String)> {
+        let both = |event: &Event| {
+            (event.who, event.other) == (one, other) || (event.who, event.other) == (other, one)
+        };
+        let fits = |shown: &&Shown| {
+            other != Entity::NONE
+                && both(&shown.event)
+                && shown.event.when < now
+                && !shown.recap.is_empty()
+        };
+        let shown = self.log.iter().rev().find(fits)?;
+        let ago = ago(eyes.world.tick(), shown.event.when, eyes.cast.clock);
+        Some((shown.recap.clone(), ago))
+    }
+
+    /// What lies behind `event`, each a line and whether the one it is of is
+    /// shown with it: what the two have been through before; what may have moved
+    /// it to it; and, of one at its day's work, why it is as it is, now and then.
+    fn deeper(&mut self, eyes: &Eyes<'_>, event: &Event, calm: bool) -> Vec<(String, bool)> {
+        let lot = self.used.values().sum::<usize>();
+        let says = &eyes.cast.analysis;
+        let now = eyes.world.tick();
+        let mut lines = Vec::new();
+        let past = self.past(eyes, (event.who, event.other), event.when);
+        let before = in_turn(&says.before, lot).filter(|_| calm);
+        lines.extend(before.zip(past).map(|(line, (recap, ago))| {
+            let line = line.replace("{recap}", &recap).replace("{ago}", &ago);
+            (sentence(&line), false)
+        }));
+        if eyes.story(event).is_some_and(|story| story.why) {
+            lines.extend(eyes.motive(event.who, lot).map(|line| (line, true)));
+        }
+        let since = now.saturating_sub(u64::from(eyes.cast.clock) * REASONED);
+        let told = self.reasoned.get(&event.who).is_some_and(|&at| at > since);
+        // Each the first time it is seen, and then every other time.
+        let due = !self.met.contains(&event.who) || self.plain % 2 == 1;
+        if lines.is_empty() && calm && due && !told && matches!(event.of, Of::Scene(_)) {
+            lines.extend(eyes.why(event.who, lot).map(|line| (line, true)));
+        }
+        if lines.iter().any(|it| it.1) {
+            self.reasoned.insert(event.who, now);
+        }
+        lines
+    }
+
+    /// Tells of what was worked out of the world, if there is anything to: what
+    /// was not told of lately, the weightiest first (D-545).
+    fn explain(&mut self, eyes: &Eyes<'_>) -> bool {
+        let lot = self.used.values().sum::<usize>();
+        let now = eyes.world.tick();
+        let past = |one: Entity, other: Entity| self.past(eyes, (one, other), now);
+        let found = self.almanac.insights(eyes, &past, lot);
+        let fresh = found
+            .into_iter()
+            .filter(|it| !self.insights.contains(&it.about))
+            // One that is nowhere cannot be shown: the next is told of.
+            .filter_map(|it| Some((eyes.find(it.who)?.1, it)))
+            .max_by_key(|(_, it)| (it.weight, it.about));
+        let Some(((at, level), it)) = fresh else {
+            return false;
+        };
+        let Insight {
+            about,
+            who,
+            title,
+            tone,
+            lines,
+            card,
+            ..
+        } = it;
+        self.insights.push_back(about);
+        let over = self.insights.len().saturating_sub(INSIGHTS);
+        self.insights.drain(..over);
+        self.used
+            .entry((4, 0))
+            .and_modify(|it| *it += 1)
+            .or_insert(1);
+        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(9.0);
+        let event = Event {
+            of: Of::Insight(about),
+            who,
+            other: Entity::NONE,
+            when: now,
+            amount: 0,
+            at,
+            level,
+        };
+        self.shown(&event);
+        self.plain = 0;
+        self.air(Shot {
+            event,
+            title: title.to_uppercase(),
+            link: String::new(),
+            lines,
+            tone,
+            names: Vec::new(),
+            card: Some(card),
+            stamp: None,
+            breaking: false,
+            lands: 0.0,
+            tiles: 13.0,
+            weight: 48,
+            shake: 0.0,
+            age: 0.0,
+            lasts,
+        });
+        true
+    }
+
+    /// The way to another level it is on, or was till just now.
+    #[must_use]
+    pub fn travel(&self) -> Option<&Travel> {
+        self.travel.as_ref()
+    }
+
+    /// How fast the world should go, of its own pace (D-544): slower while the
+    /// view is on its way, and for a moment at a blow, so that nothing is
+    /// missed.
+    #[must_use]
+    pub fn tempo(&self) -> f32 {
+        self.tempo.clamp(SLOW, 1.0)
+    }
+
+    /// Lets the tempo follow where the view is on its way.
+    fn paced(&mut self, passed: f32) {
+        let shot = self.shot.as_ref();
+        let to = shot.map(|shot| shot.event);
+        let gliding = self.glide.as_ref().zip(to).map_or(1.0, |(glide, to)| {
+            let far = (to.at.0 - glide.from.center.0).hypot(to.at.1 - glide.from.center.1);
+            if glide.level != to.level {
+                SLOW
+            } else if far > ACROSS {
+                SLOWER_ACROSS
+            } else {
+                1.0
+            }
+        });
+        let struck = shot.is_some_and(|shot| shot.shake >= 0.6 && (0.8..2.0).contains(&shot.age));
+        let wanted = gliding.min(if struck { AT_A_BLOW } else { 1.0 });
+        self.tempo += (wanted - self.tempo) * (1.0 - (-7.0 * passed).exp());
     }
 
     /// Goes over to `shot`.
@@ -814,8 +1106,16 @@ impl Director {
                 from,
                 level,
                 age: 0.0,
-                lasts: (0.9 + far / 22.0).min(2.6),
-                pull: (far / 60.0).min(0.45),
+                lasts: if level == shot.event.level {
+                    (0.9 + far / 22.0).min(2.6)
+                } else {
+                    DIVES
+                },
+                pull: if level == shot.event.level {
+                    (far / 60.0).min(0.45)
+                } else {
+                    CLOSER
+                },
             }
         });
         self.shot = Some(shot);
@@ -840,6 +1140,20 @@ impl Director {
             return;
         }
         self.looked = 0.0;
+        // Now and then, with nothing grave to tell, what lies behind it all.
+        let quiet = self
+            .waiting
+            .iter()
+            .all(|(event, _)| eyes.story(event).is_none_or(|story| story.weight < 60));
+        // Nor while much is at stake somewhere.
+        let scenes = eyes.scenes();
+        let stakes = |event: &Event| eyes.scene(event).is_some_and(|(_, it)| it.weight >= STAKES);
+        let quiet = quiet && !scenes.iter().any(stakes);
+        let wait = INSIGHT_AFTER + self.used.len() % 2;
+        if over && quiet && self.plain >= wait && self.explain(eyes) {
+            return;
+        }
+        let on = self.shot.as_ref();
         let current = on.map(|shot| (shot.event.of, shot.event.who));
         // Told where it is now, not where it was when it happened.
         let waiting = self.waiting.iter().map(|&(event, _)| {
@@ -847,7 +1161,7 @@ impl Director {
             let (at, level) = now.unwrap_or((event.at, event.level));
             Event { at, level, ..event }
         });
-        let going = eyes.scenes().into_iter();
+        let going = scenes.into_iter();
         let best = waiting
             .chain(going.filter(|event| Some((event.of, event.who)) != current))
             .map(|event| (self.worth(eyes, &event), event))
@@ -888,9 +1202,26 @@ impl Director {
         self.age += passed;
         self.waiting.iter_mut().for_each(|(_, age)| *age += passed);
         self.waiting.retain(|(_, age)| *age < WAITS);
+        self.almanac.count(eyes);
         self.shot.iter_mut().for_each(|shot| shot.age += passed);
+        self.travel
+            .iter_mut()
+            .for_each(|travel| travel.age += passed);
+        self.travel = self.travel.take().filter(|it| it.age < it.lasts + LANDED);
+        let aired = self.shot.as_ref().map(|shot| shot.event);
         self.direct(eyes, passed);
+        self.paced(passed);
         let (now, level) = self.camera?;
+        // Off to another level with something new.
+        let next = self.shot.as_ref().map(|shot| shot.event);
+        if let Some(next) = next.filter(|next| {
+            aired.is_none_or(|was| (was.of, was.who, was.when) != (next.of, next.who, next.when))
+        }) {
+            let way = way(eyes, (level, next.level), next.at, DIVES);
+            let lands = if way.is_some() { DIVES + 0.7 } else { 0.0 };
+            self.shot.iter_mut().for_each(|shot| shot.lands = lands);
+            self.travel = way.or(self.travel.take());
+        }
         let close = self.close;
         let shot = self.shot.as_mut()?;
         // Where those it is about are, or were last seen.
@@ -902,6 +1233,22 @@ impl Director {
             (shot.event.at, shot.event.level) = (at, level);
         }
         let (at, on) = (shot.event.at, shot.event.level);
+        // Which way it goes, and how fast; not when it is another, nor when it
+        // was moved at once.
+        let who = shot.event.who;
+        let gone = self
+            .seen
+            .filter(|seen| seen.0 == who)
+            .map(|(_, was)| (at.0 - was.0, at.1 - was.1));
+        let gone = gone.filter(|gone| gone.0.hypot(gone.1) < 1.5);
+        self.seen = Some((who, at));
+        let share = 1.0 - (-3.0 * passed).exp();
+        let heads = gone.map_or((0.0, 0.0), |gone| {
+            (gone.0 / passed.max(1e-3), gone.1 / passed.max(1e-3))
+        });
+        self.speed.0 += (heads.0 - self.speed.0) * share;
+        self.speed.1 += (heads.1 - self.speed.1) * share;
+        let lead = |speed: f32| (speed * LEADS).clamp(-LEAD_MOST, LEAD_MOST);
         let other = Some(shot.event.other).filter(|&other| other != Entity::NONE);
         let (mut middle, mut tiles) = (at, shot.tiles);
         let called = |entity: Entity| name(eyes.world, eyes.inspect, entity);
@@ -920,13 +1267,27 @@ impl Director {
             middle = (f32::midpoint(at.0, other.0), f32::midpoint(at.1, other.1));
             tiles = tiles.max(apart(&other) + 6.0);
         }
-        // It creeps closer while it looks.
+        // It creeps closer while it looks; and, at something that matters or
+        // that is funny, jumps closer all at once (D-546).
         let creep = 1.0 - 0.08 * (shot.age / shot.lasts.max(1.0)).min(1.5);
+        let jumps = shot.stamp.is_some() && matches!(shot.tone, Tone::Tense | Tone::Funny);
+        let jumped = ((shot.age - shot.lands - 2.2) / 0.16).clamp(0.0, 1.0);
+        let creep = creep * if jumps { 1.0 - 0.2 * jumped } else { 1.0 };
         let tiles = (tiles * creep / close).max(3.0);
+        let zoom = (screen.1 / tiles).min(screen.0 / (tiles * 0.75));
+        // Beside its picture on a wide screen, under it on a tall one.
+        let beside = match (&shot.card, screen.0 > screen.1) {
+            (None, _) => (0.0, 0.0),
+            (Some(_), true) => (screen.0 / zoom * 0.17, 0.0),
+            (Some(_), false) => (0.0, screen.1 / zoom * -0.12),
+        };
         let target = Camera {
-            // Over the words along the foot.
-            center: (middle.0 + 0.5, middle.1 + 0.5 + tiles * 0.07),
-            zoom: (screen.1 / tiles).min(screen.0 / (tiles * 0.75)),
+            // Over the words along the foot, and ahead of one that walks.
+            center: (
+                middle.0 + 0.5 + beside.0 + lead(self.speed.0),
+                middle.1 + 0.5 + tiles * 0.07 + beside.1 + lead(self.speed.1),
+            ),
+            zoom,
         };
         let (camera, shown) = match self.glide.as_mut() {
             Some(glide) => {
@@ -945,9 +1306,10 @@ impl Director {
                     from: now,
                     level,
                     age: 0.0,
-                    lasts: 0.8,
-                    pull: 0.0,
+                    lasts: DIVES * 0.75,
+                    pull: CLOSER,
                 });
+                self.travel = way(eyes, (level, on), at, DIVES * 0.75);
                 (now, level)
             }
             None => (toward(now, target, passed), on),
@@ -974,7 +1336,7 @@ impl Director {
                 return 0.0;
             }
             let along = (glide.age / glide.lasts).clamp(0.0, 1.0);
-            (1.0 - (along - 0.5).abs() * 5.0).clamp(0.0, 1.0)
+            ((0.3 - (along - 0.5).abs()) / 0.12).clamp(0.0, 1.0)
         })
     }
 
@@ -999,6 +1361,20 @@ impl Director {
             format!("{} - {under}", sentence(&place))
         })
     }
+}
+
+/// The way from the level `from` to `to`, `at` there, taking `lasts` seconds;
+/// none, if they are one.
+fn way(eyes: &Eyes<'_>, (from, to): (i32, i32), at: (f32, f32), lasts: f32) -> Option<Travel> {
+    (from != to).then(|| Travel {
+        from,
+        to,
+        age: 0.0,
+        lasts,
+        place: eyes
+            .place(at, to)
+            .map_or(String::new(), |place| sentence(&place)),
+    })
 }
 
 /// `from` on its way to `to`, `along` of it, slow at both ends, and drawn
@@ -1064,6 +1440,10 @@ mod tests {
                 },
                 title: "A TITLE".into(),
                 link: "Meanwhile".into(),
+                card: None,
+                stamp: None,
+                breaking: false,
+                lands: 0.0,
                 lines: lines.iter().map(ToString::to_string).collect(),
                 tone,
                 names: vec![("Dorna".into(), (0.0, 0.0))],
@@ -1088,6 +1468,7 @@ mod tests {
                     0,
                 )),
                 shot: Some(shot),
+                tempo: 1.0,
                 age: 5.0,
                 ..Self::default()
             }

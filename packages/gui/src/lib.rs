@@ -20,6 +20,9 @@ pub const CELL: (f32, f32) = (6.0, 8.0);
 /// The fewest pixels of screen, on its shorter side, for each step up in
 /// scale.
 const STEP: f32 = 360.0;
+/// How much larger all is drawn on a screen wider than high, a desk's, looked
+/// at from farther off than a phone (D-544).
+const WIDE: f32 = 1.3;
 /// The largest scale.
 const LARGEST: f32 = 4.0;
 /// The most a panel takes of a wide screen's width, or a tall one's
@@ -254,6 +257,11 @@ pub fn unit(screen: (f32, f32)) -> f32 {
         // Whole pixels, so that every glyph is as sharp as another.
         return (steps.max(TOUCH_SCALE) * density).round().max(1.0);
     }
+    let steps = if screen.0 > screen.1 {
+        steps * WIDE
+    } else {
+        steps
+    };
     steps * density
 }
 
@@ -999,7 +1007,9 @@ mod tests {
         set_touch(false);
         assert!(!touch());
         set_density(1.25);
-        assert_eq!(unit((1250.0, 900.0)), 2.5);
+        assert_eq!(unit((900.0, 1250.0)), 2.5);
+        // On a desk's screen, wider than high, larger (D-544).
+        assert_eq!(unit((1250.0, 900.0)), 2.5 * WIDE);
         set_density(f32::NAN);
         assert_eq!(scale((1000.0, 2000.0)), 1.5);
         set_density(0.5);
@@ -1011,9 +1021,9 @@ mod tests {
         let _still = still();
         assert_eq!(
             [
-                (320.0, 240.0),
-                (1280.0, 720.0),
-                (3840.0, 2160.0),
+                (240.0, 320.0),
+                (720.0, 1280.0),
+                (2160.0, 3840.0),
                 (9000.0, 9000.0)
             ]
             .map(scale),
@@ -1058,9 +1068,10 @@ mod tests {
             }
         }
         let wide = lay(&panel(3), (1280.0, 720.0), &mut Scroll::default());
+        let margin = 4.0 * scale((1280.0, 720.0));
         assert_eq!(
             (wide.frame.x + wide.frame.w, wide.frame.y),
-            (1280.0 - 6.0, 6.0),
+            (1280.0 - margin, margin),
             "at the right"
         );
         let tall = lay(&panel(3), (390.0, 844.0), &mut Scroll::default());

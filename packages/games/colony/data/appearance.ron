@@ -766,6 +766,8 @@
     // Fog over all the colony's dwarves have not seen (D-293).
     fog: Some((tile: "fog", component: "Known")),
     background: (74, 60, 48),
+    // A little brighter than the sheets are drawn (D-544).
+    brighten: 12,
     // A click on a dwarf or the trader shows its sheet (D-93).
     inspect: Some((
         select: ["Mind", "Trader"],
@@ -843,7 +845,7 @@
         // `chronicle` has them; each scene of what a dwarf or a creature is
         // at. Its lines take turns.
         broadcast: Some((
-            channel: "Deep TV",
+            channel: "Deep TV News",
             key: "c",
             alerts: "a",
             clock: 15,
@@ -851,8 +853,8 @@
             places: "Cavern",
             quotes: Some((component: "Musing", who: "who", when: "when")),
             opening: [
-                "Good evening, and welcome to the only channel under the mountain.",
-                "You are watching Deep TV. No script. No daylight. No refunds.",
+                "Good evening. This is Deep TV News, live from under the mountain.",
+                "You are watching Deep TV News. No script. No daylight. No refunds.",
                 "Live from below: work, love, theft, and a great deal of stone.",
                 "They dig. They drink. They hold grudges. And we film all of it.",
             ],
@@ -865,6 +867,87 @@
                 recall: ["Remember, {ago}: {recap}.", "This is the same dwarf of whom we said, {ago}: {recap}.", "It has been a day. {recap}, {ago}."],
                 recap: ["If you have just joined us, here is the story so far.", "Let us catch our breath. What have we seen?", "A quiet moment. Time to count the bruises."],
             ),
+            // Who they are, and what is between them (D-545).
+            people: Some((
+                with: "Name", without: ["Dead", "Species"], mood: ("Mood", "level"),
+                ties: ("Regard", "who", "whom", "warmth"), kin: ("Kin", "parent", "child"), court: [20, 21],
+            )),
+            // What is counted each ten seconds of play, whose turns are told of.
+            measures: [
+                (name: "the mood of the colony", title: "Mood", least: 180, felt: true),
+                (stat: Some(Count(label: "", with: ["Stack", "Energy"])), name: "the food there is", title: "Food in store", least: 60, scarce: true),
+                (stat: Some(Count(label: "", with: ["Name"], without: ["Dead", "Species"])), name: "the number of dwarves", title: "Population", least: 2),
+                (stat: Some(Sum(label: "", component: "Colony", field: "mined")), name: "the rock dug out", title: "Tiles dug", least: 60),
+                (stat: Some(Sum(label: "", component: "Polity", field: "turnover")), name: "the trade of a day", title: "Trade", least: 12),
+            ],
+            // Why one is glad or sorry, as it is seen on it now.
+            sorrows: [
+                (sign: Tie("Loss", "who", "of", Some(("weight", 150, 1000))), say: "still mourns {other}", many: "are in mourning", weight: 95),
+                (sign: Low("Water", "amount", "most", 350), say: "is parched", many: "are thirsty", weight: 80),
+                (sign: Low("Energy", "amount", "most", 300), say: "has hardly eaten", many: "go hungry", weight: 78),
+                (sign: Tie("Regard", "who", "whom", Some(("warmth", -1000, -250))), say: "cannot stand {other}|goes out of the way not to meet {other}|has not forgiven {other}", many: "are at odds with somebody", weight: 60),
+                (sign: Low("Rest", "amount", "most", 300), say: "is dead tired|has not seen a bed in far too long", many: "have not slept enough", weight: 58),
+                (sign: Low("Chatter", "company", "most", 350), say: "has had nobody to talk to|has been talking to the walls", many: "are lonely", weight: 56),
+                (sign: Over("Account", "arrears", 1), say: "is owed wages", many: "wait for their pay", weight: 50),
+                (sign: Low("Leisure", "amount", "most", 200), say: "has not had a moment off", many: "never get a moment off", weight: 40),
+                (sign: Under("Account", "balance", -15), say: "is deep in debt|owes the colony more than a week of digging", many: "are deep in debt", weight: 36),
+            ],
+            joys: [
+                (sign: Tie("Regard", "who", "whom", Some(("warmth", 700, 1000))), say: "has a dear friend in {other}|would walk through rock for {other}|is never happier than beside {other}", many: "have a dear friend", weight: 70),
+                (sign: Tie("Kin", "parent", "child", None), say: "is the proud parent of {other}|has {other} to come home to|taught {other} all there is to know", many: "have children", weight: 60),
+                (sign: Over("Account", "balance", 15), say: "has money put by", many: "have money put by", weight: 50),
+                (sign: Over("Chatter", "company", 800), say: "never lacks company|knows everybody|is never alone at table", many: "have company enough", weight: 40),
+                (sign: Over("Rest", "amount", 2300), say: "is well rested", many: "are well rested", weight: 24),
+            ],
+            shares: [
+                (title: "Who does what", of: Flags("Role", "held", ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "suturer", "bonesetter", "diagnostician"]), say: [
+                    "What does a colony of {all} do all day? Mostly this: {high} work as {top}.",
+                    "Of {all} dwarves, {high} hold the trade of {top}, and only {low} that of {bottom}. If that one falls ill, there is nobody.",
+                ]),
+                (title: "How old they are", of: Bands("Age", "years", [(60, "60 and up"), (45, "45 to 59"), (30, "30 to 44"), (16, "16 to 29"), (0, "children")]), say: [
+                    "Look at the ages. Most are {top}. Who will hold the pick when they no longer can?",
+                    "This is a colony of {all}, and {high} of them are {top}. Remember that in twenty years.",
+                ]),
+                (title: "Rich and poor", of: Ranks("Account", "balance"), say: [
+                    "Money. {top} stands at {high}, {bottom} at {low}. They drink from the same well.",
+                    "Follow the coins and you find {top} at the top, with {high}. At the bottom, {bottom}, with {low}.",
+                ]),
+                (title: "How they feel", of: Bands("Mood", "level", [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")]), say: [
+                    "We asked {all} dwarves how they feel. {high} say: {top}.",
+                    "The mood on the street, or what they have for one: {high} of {all} are {top}.",
+                ]),
+            ],
+            analysis: (
+                title: "In depth",
+                falls: ["Something is wrong. {name} has fallen from {from} to {to} in {minutes} minutes.", "Our figures show it plainly: {name}, down from {from} to {to}, in {minutes} minutes."],
+                rises: ["Good news from below: {name} has gone from {from} to {to} in {minutes} minutes.", "Up, up, up. {name}, from {from} to {to}, in only {minutes} minutes."],
+                ends: ["Now count with us. {name} is down to {to}. At this pace it is gone in {minutes} minutes.", "This is the line to watch: {name}. {to} left, for {all} mouths, and it lasts about {minutes} minutes."],
+                because: ["And why? Look closer: {reasons}.", "It is no accident: {reasons}.", "Ask around and you hear the same thing: {reasons}."],
+                after: ["And then there is this: {recap}.", "It has not been the same since {recap}.", "Nobody here has forgotten that {recap}."],
+                puzzled: ["Why? Nobody we asked would say.", "The experts are still arguing about the reason. So are we."],
+                sorry: ["It is written all over that face: {who} {reasons}.", "Why so grim? {who} {reasons}.", "Do not be fooled by the calm. {who} {reasons}."],
+                glad: ["Look at that smile. {who} {reasons}.", "And why not be happy? {who} {reasons}.", "Some have all the luck: {who} {reasons}."],
+                motive: ["What drives a dwarf to it? {who} {reasons}.", "We do not excuse it, but we can explain it: {who} {reasons}.", "It did not come from nowhere. {who} {reasons}."],
+                before: ["There is a history here: {recap}, {ago}.", "And this is not their first time. {ago}, {recap}."],
+                feud: ["{who} and {other}. Each cannot stand the other, and neither will say who began it.", "It is mutual: {who} hates {other}, and {other} hates {who} right back."],
+                scorn: ["{who} cannot stand {other}. {other}, it seems, has no idea.", "One-sided, but strong: {who} would cross three levels not to meet {other}."],
+                outcast: ["{count} dwarves cannot stand {who}: {names}. That is no quarrel. That is a camp.", "What has {who} done? {names} will not say a kind word."],
+                ties_title: "Bad blood and good friends",
+                family: ["The family of {who}: {count} by blood, {names}, with {other}.", "{who} and {other}. It began with a talk in a corridor, and now there is {names}."],
+                founder: ["Count them all and {many} of the {all} here come from {who}. That is not a family, that is a plan."],
+                family_title: "Family tree",
+                court: ["The court has been busy: {count} entries in the book, and the last of them is {last}.", "Order in the hall. We have been through the book, all {count} lines of it."],
+                again: ["One name comes back again and again: {who}, {times} times.", "{times} times. That is how often we read the name of {who}."],
+                court_title: "In court",
+            ),
+            stamps: [
+                (Tense, ["!!", "DANGER!", "LOOK OUT!", "NO!"]),
+                (Funny, ["?!", "OOPS", "HA!", "..."]),
+                (Warm, ["AWW", "<3", "NICE!"]),
+                (Sad, ["...", "OH NO", "SOB"]),
+                (Grand, ["WOW!", "AT LAST!", "BRAVO!"]),
+                (Plain, ["HUP!", "HM..."]),
+            ],
             stories: [
                 (what: 1, without: ["Species"], title: "Ouch", weight: 14, tone: Funny, say: ["{who} is hurt. The rock is fine.", "That left a mark on {who}.", "{who} says a word we cannot repeat."]),
                 (what: 2, title: "The long way down", weight: 58, tone: Tense, shake: 60, alert: "{who} fell to level {level}.", recap: "{who} fell down a level", say: ["{who} has found level {level}. Not by the stairs.", "One step too far, and down goes {who}.", "Gravity one, {who} nil."]),
@@ -879,11 +962,11 @@
                 (what: 13, title: "A stranger at the gate", weight: 70, tone: Warm, alert: "{who} has come to join the colony.", recap: "{who} came to the colony", say: ["Somebody new. {who} has heard good things, or has not asked.", "{who} arrives with a pack, a pick and no idea.", "Look sharp, there is a new face at the camp: {who}."]),
                 (what: 14, title: "Open for business", weight: 56, tone: Grand, recap: "{who} finished a workshop", say: ["{who} lays the last piece. A workshop stands where there was only rock.", "And it is finished. {who} takes one step back to admire it.", "A new workshop, built by {who}. The neighbours will hear it all night."], tiles: 10),
                 (what: 15, title: "Wet floor", weight: 42, tone: Funny, shake: 30, recap: "{who} slipped on a wet floor", say: ["Down goes {who}! There was no sign.", "{who} meets the floor. The floor wins.", "Somebody spilled the water. {who} found it."], tiles: 8),
-                (what: 16, title: "Tantrum", weight: 66, tone: Tense, shake: 40, alert: "{who} is smashing things.", recap: "{who} smashed something in a rage", say: ["{who} has had enough, and is taking it out on the furniture.", "That was not an accident. {who} meant it.", "Everybody has a limit. {who} has just found theirs."], tiles: 8),
-                (what: 17, title: "Words are had", weight: 40, tone: Funny, recap: "{who} had a row with {other}", say: ["{who} and {other} are having words. Loud ones.", "It began with nothing. {who} and {other} will remember it for years.", "{other} said something. {who} said something back. Here we are."], tiles: 8),
+                (what: 16, why: true, title: "Tantrum", weight: 66, tone: Tense, shake: 40, alert: "{who} is smashing things.", recap: "{who} smashed something in a rage", say: ["{who} has had enough, and is taking it out on the furniture.", "That was not an accident. {who} meant it.", "Everybody has a limit. {who} has just found theirs."], tiles: 8),
+                (what: 17, why: true, title: "Words are had", weight: 40, tone: Funny, recap: "{who} had a row with {other}", say: ["{who} and {other} are having words. Loud ones.", "It began with nothing. {who} and {other} will remember it for years.", "{other} said something. {who} said something back. Here we are."], tiles: 8),
                 (what: 18, title: "Friends", weight: 44, tone: Warm, recap: "{who} made friends with {other}", say: ["{who} and {other} are friends now. It took only the end of the world.", "Something has changed between {who} and {other}. They stand closer.", "{who} has found somebody to complain with: {other}."], tiles: 8),
-                (what: 19, title: "Bad blood", weight: 54, tone: Tense, recap: "{who} came to hate {other}", say: ["{who} cannot stand the sight of {other}. Remember this moment.", "From this day, {who} hates {other}. It will matter later.", "If looks could dig, {who} would have buried {other}."], tiles: 8),
-                (what: 20, title: "Thief!", weight: 78, tone: Tense, alert: "{who} was seen stealing from {other}.", recap: "{who} stole from {other}", say: ["{who} has taken what belongs to {other}. And somebody saw.", "Caught in the act. {who}, with {other}'s things.", "It was not lost, {other}. It was {who}."], tiles: 8),
+                (what: 19, why: true, title: "Bad blood", weight: 54, tone: Tense, recap: "{who} came to hate {other}", say: ["{who} cannot stand the sight of {other}. Remember this moment.", "From this day, {who} hates {other}. It will matter later.", "If looks could dig, {who} would have buried {other}."], tiles: 8),
+                (what: 20, why: true, title: "Thief!", weight: 78, tone: Tense, alert: "{who} was seen stealing from {other}.", recap: "{who} stole from {other}", say: ["{who} has taken what belongs to {other}. And somebody saw.", "Caught in the act. {who}, with {other}'s things.", "It was not lost, {other}. It was {who}."], tiles: 8),
                 (what: 21, title: "Judgement", weight: 72, tone: Grand, alert: "{who} was found guilty of stealing.", recap: "{who} was found guilty of stealing", say: ["Guilty. {who} will pay a fine, and give it back.", "The judge has spoken, and {who} has nothing to add.", "{who} stole from {other}, and now it costs."], tiles: 9),
                 (what: 22, title: "Cave-in", weight: 94, tone: Tense, shake: 100, alert: "The roof came down on {who}, on level {level}!", recap: "a roof came down on {who}", say: ["The roof is down! {who} was under it.", "A crack. A rumble. And then the ceiling met {who}.", "Nobody held up that roof. {who} has the stones to prove it."], tiles: 10),
                 (what: 23, title: "A long life", weight: 90, tone: Sad, alert: "{who} has died of old age.", recap: "{who} died of old age", say: ["{who} has laid down the pick for the last time, at {amount}.", "{amount} years, most of them in the dark, and all of them full. Farewell, {who}."], tiles: 9),
@@ -922,8 +1005,8 @@
                 (when: ("Mind", "task", [12]), also: [("Mind", "working", [1])], without: ["Dead", "Species"], title: "Heavy lifting", weight: 13, say: ["{who} carries. Somebody has to, and it is never the architect.", "There and back again, with stones. {who} is on the move."], tiles: 11),
                 (when: ("Mind", "task", [18]), also: [("Mind", "working", [1])], without: ["Dead"], title: "Timber", weight: 20, say: ["{who} against a tree. The tree has been here longer.", "Fresh air, sawdust, and {who} missing the rock."], tiles: 9),
                 (when: ("Mind", "task", [35]), without: ["Dead"], title: "On the mend", weight: 30, tone: Sad, say: ["{who} is in the hospital bed, counting the stones in the ceiling."], tiles: 8),
-                (when: ("Mind", "task", [48]), without: ["Dead"], title: "The wild below", weight: 31, tone: Grand, say: ["This one was here before the colony. A {who}, in no hurry at all.", "Down here, the {who} knows every stone. It has no use for yours.", "A {who} goes about its evening. Keep still."], tiles: 12),
-                (when: ("Species", "number", [1]), without: ["Dead"], title: "And now, a goat", weight: 14, tone: Funny, say: ["A goat. It has no part in this. It is simply a goat.", "The goat looks at us. We look at the goat. Nobody wins."], tiles: 9),
+                (when: ("Mind", "task", [48]), without: ["Dead"], title: "The wild below", weight: 14, tone: Grand, say: ["This one was here before the colony. A {who}, in no hurry at all.", "Down here, the {who} knows every stone. It has no use for yours.", "A {who} goes about its evening. Keep still."], tiles: 12),
+                (when: ("Species", "number", [1]), without: ["Dead"], title: "And now, a goat", weight: 2, tone: Funny, say: ["A goat. It has no part in this. It is simply a goat.", "The goat looks at us. We look at the goat. Nobody wins."], tiles: 9),
             ],
         )),
         // Lists of the colony, each opened by its key (D-146).
@@ -976,7 +1059,7 @@
         )),
         // Below the surface it is dark but by a torch or a dwarf's lamp
         // (D-427).
-        lighting: Some((component: "Light", radius: "radius", below: 0, dark: 230, fuel: "fuel")),
+        lighting: Some((component: "Light", radius: "radius", below: 0, dark: 205, fuel: "fuel")),
         // What the ground under the pointer is, where nothing else is: rock,
         // ore or floor, and of what stone (D-424); under fog, unknown.
         ground: Some((

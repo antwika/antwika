@@ -864,6 +864,17 @@ pub(crate) fn column(world: &World, component: &str, field: &str) -> Vec<(u32, u
     slots.iter().copied().zip(words).collect()
 }
 
+/// The first word of the field `field` of `component` on `slot` (D-545).
+pub(crate) fn word(world: &World, component: &str, slot: u32, field: &str) -> Option<u32> {
+    let id = world.component_id(component)?;
+    let (offset, _) = world
+        .schemas()
+        .get(usize::try_from(id).ok()?)?
+        .field(field)?;
+    let words = world.set(id)?.get(slot)?;
+    words.get(usize::try_from(offset).ok()?).copied()
+}
+
 /// The entity the field `field` of `component` on `slot` names, if it names
 /// one that is there (D-541).
 pub(crate) fn named(world: &World, component: &str, slot: u32, field: &str) -> Option<Entity> {
@@ -1595,12 +1606,18 @@ pub fn status(world: &World, inspect: &Inspect) -> Vec<String> {
 /// a number, to show and to draw over time (D-420).
 #[must_use]
 pub fn figures(world: &World, inspect: &Inspect) -> Vec<(String, i64)> {
+    counted(world, inspect.status.iter())
+}
+
+/// Each of `stats`, its label and its value (D-545).
+pub(crate) fn counted<'a>(
+    world: &World,
+    stats: impl Iterator<Item = &'a Stat>,
+) -> Vec<(String, i64)> {
     // Each read from its columns at once (D-455).
     let set = |component: &String| world.component_id(component).and_then(|id| world.set(id));
     let whole = |count: usize| i64::try_from(count).unwrap_or(i64::MAX);
-    inspect
-        .status
-        .iter()
+    stats
         .map(|stat| match stat {
             Stat::Count {
                 label,

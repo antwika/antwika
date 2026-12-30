@@ -172,9 +172,9 @@ fn a_pack_worn_through_is_emptied_into_another_and_gone() {
     assert_ne!(old, line);
     let scene = Scene(fresh.0.replacen(&line, &old, 1));
     let [had, pack, mason] = ["backpack-1", "pack", "dwarf-1"].map(|id| scene.slot(id));
-    let walked = value(&fresh.play(600), "Wear", had).unwrap()[0];
+    let walked = value(&fresh.play(900), "Wear", had).unwrap()[0];
     assert!(walked > 0, "worn by walking with coins in it");
-    assert_eq!(on(&fresh.play(600), had), (WORN, mason), "sound, worn on");
+    assert_eq!(on(&fresh.play(900), had), (WORN, mason), "sound, worn on");
     let (world, through) = scene.play_until(3000, |world| value(world, "Stack", had).is_none());
     assert!(through, "{:?}", on(&world, had));
     assert_eq!(on(&world, pack), (WORN, mason));

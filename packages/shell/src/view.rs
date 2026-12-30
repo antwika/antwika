@@ -3,6 +3,7 @@
 use crate::Framing;
 use crate::broadcast::{Alerts, Director};
 use crate::controls::Input;
+use crate::insight::Almanac;
 use crate::sheet::{pick_all, pick_drawn};
 use crate::ui::{Open, Ui};
 use antwika_domain::entity::Entity;
@@ -50,12 +51,31 @@ pub fn load_assets(appearance: Option<&str>, data: &dyn DataSource) -> Result<As
     let bytes = data
         .read(&atlas_path)
         .map_err(|error| format!("{atlas_path}: {}", error.reason))?;
-    let atlas = Image::from_png(&bytes).map_err(|e| format!("{atlas_path}: {e}"))?;
+    let mut atlas = Image::from_png(&bytes).map_err(|e| format!("{atlas_path}: {e}"))?;
+    brightened(&mut atlas, appearance.brighten);
     Ok(Assets {
         appearance,
         tileset,
         atlas,
     })
+}
+
+/// `image` brighter by `by` hundredths, its middle tones the most (D-544).
+fn brightened(image: &mut Image, by: u32) {
+    let power = 1.0 / (1.0 + by as f32 / 100.0);
+    let of = |value: u8| ((f32::from(value) / 255.0).powf(power) * 255.0).round() as u8;
+    let tones: Vec<u8> = (0..=255).map(of).collect();
+    for pixel in image
+        .rgba
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .filter(|_| by > 0)
+    {
+        for value in &mut pixel[..3] {
+            *value = tones[usize::from(*value)];
+        }
+    }
 }
 
 /// Joins `relative` to the folder of `file`, removing `.` and `..`.
@@ -166,6 +186,14 @@ fn carried(
         return;
     }
     let at = inventory_at(frame, size, panels);
+    // Not over a board beside it: that is read, and closed, first (D-544).
+    let over = ui.board_laid().is_some_and(|board| {
+        let board = board.frame;
+        at.0 - size.0 < board.x + board.w && at.1 < board.y + board.h && !tall
+    });
+    if over {
+        return;
+    }
     let below = (at.0, at.1 + carrying.1 + between);
     ui.cover(Some(antwika_gui::Rect {
         x: at.0 - size.0,
@@ -295,7 +323,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
             &eyes,
             &alerts,
             view,
-            ui.bar_height(),
+            (ui.sides(size.0), ui.bar_height()),
             &|entity| scene.drawn_at(entity, 0.0),
         );
     }
@@ -357,9 +385,15 @@ pub fn televised(
     let frame = 1.0 / clock as f32;
     let (mut said, mut pictures) = (Vec::new(), 0_usize);
     let mut on: Option<(crate::Event, String)> = None;
+    let mut due = 0.0_f32;
     for at in 0..(seconds * clock as f32) as u32 {
+        // As fast as the channel wants it (D-544).
         let from = session.world().tick();
-        session.run(1)?;
+        due += director.tempo();
+        if due >= 1.0 {
+            session.run(1)?;
+            due -= 1.0;
+        }
         let world = session.world();
         let eyes = crate::eyes(world, inspect, position).ok_or(none)?;
         director.hear(&eyes, &eyes.events(from, world.tick()));
@@ -378,7 +412,8 @@ pub fn televised(
         scene.show_level(level);
         scene.update(world);
         let mut overlay = Overlay::default();
-        aired(&mut overlay, &eyes, &director, screen);
+        let faces = |slot: u32| scene.face(world, slot);
+        aired(&mut overlay, &eyes, &director, screen, &faces);
         let overlay = darkened(
             overlay,
             world,
@@ -468,6 +503,8 @@ pub struct View {
     alert_boxes: Vec<(antwika_gui::Rect, crate::Event)>,
     /// The channel, while it is on (D-541).
     director: Option<Director>,
+    /// The world counted over time while the channel is off (D-545).
+    almanac: Almanac,
     /// The seconds since the last frame, as [`Self::passed`] was told.
     since: f32,
 }
@@ -520,6 +557,7 @@ impl View {
             heard: None,
             alert_boxes: Vec::new(),
             director: None,
+            almanac: Almanac::default(),
             since: 0.0,
         })
     }
@@ -765,6 +803,13 @@ impl View {
         self.director.is_some()
     }
 
+    /// How fast the world should go, of its own pace (D-544): the channel slows
+    /// it while the view is on its way.
+    #[must_use]
+    pub fn tempo(&self) -> f32 {
+        self.director.as_ref().map_or(1.0, Director::tempo)
+    }
+
     /// The channel's director, while it is on.
     #[must_use]
     pub fn director(&self) -> Option<&Director> {
@@ -778,7 +823,12 @@ impl View {
             return;
         }
         let eyes = crate::eyes(world, self.inspect.as_ref(), &self.position);
-        self.director = eyes.map(|eyes| Director::new(&eyes, self.shown, self.level()));
+        let mut director = eyes.map(|eyes| Director::new(&eyes, self.shown, self.level()));
+        // What was counted while it was off is known to it (D-545).
+        if let Some(director) = director.as_mut() {
+            director.almanac = std::mem::take(&mut self.almanac);
+        }
+        self.director = director;
         if self.director.is_some() {
             while self.ui.close() {}
         }
@@ -787,11 +837,13 @@ impl View {
     /// Turns the channel off, if it is on: whether it was. The view stays
     /// where it was, the player's own again.
     pub fn off_air(&mut self) -> bool {
-        let was = self.director.take().is_some();
-        if was {
+        let was = self.director.take();
+        let on = was.is_some();
+        if let Some(was) = was {
             self.camera = self.shown;
+            self.almanac = was.almanac;
         }
-        was
+        on
     }
 
     /// Brings the channel's camera closer by `factor`, or less than one,
@@ -870,6 +922,9 @@ impl View {
         };
         let events = eyes.events(from, now.1);
         self.alerts.hear(&eyes, &events);
+        if self.director.is_none() {
+            self.almanac.count(&eyes);
+        }
         if let Some(director) = self.director.as_mut() {
             director.hear(&eyes, &events);
         }
@@ -1057,7 +1112,17 @@ impl View {
         };
         if let Some(director) = &self.director {
             let mut screen = Overlay::default();
-            aired(&mut screen, &eyes, director, size);
+            let scene = &self.scene;
+            let faces = |slot: u32| scene.face(world, slot);
+            aired(&mut screen, &eyes, director, size, &faces);
+            pointed(
+                &mut screen,
+                &eyes,
+                director,
+                self.ui.hover(),
+                size,
+                &|entity| scene.drawn_at(entity, blend),
+            );
             return screen;
         }
         let scene = &self.scene;
@@ -1066,7 +1131,7 @@ impl View {
             &eyes,
             &self.alerts,
             (&self.shown, size, scene.shown_level()),
-            self.ui.bar_height(),
+            (self.ui.sides(size.0), self.ui.bar_height()),
             &|entity| scene.drawn_at(entity, blend),
         );
         overlay
@@ -1081,7 +1146,7 @@ fn alerted(
     eyes: &crate::Eyes<'_>,
     alerts: &Alerts,
     (camera, size, shown_level): (&Camera, (f32, f32), i32),
-    top: f32,
+    (sides, top): (Option<(f32, f32)>, f32),
     drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
 ) -> Vec<(antwika_gui::Rect, crate::Event)> {
     let shown: Vec<&crate::broadcast::Alert> = alerts.shown().collect();
@@ -1095,17 +1160,76 @@ fn alerted(
             crate::screen::mark(overlay, alert, at, camera, size);
         }
     }
-    let boxes = crate::screen::alerts(overlay, &shown, size, top, &eyes.cast.alerts);
+    // Their boxes, if there is room for them between the panels.
+    let told = &eyes.cast.alerts;
+    let boxes = sides.map(|it| crate::screen::alerts(overlay, &shown, size, (it, top), told));
+    let boxes = boxes.unwrap_or_default();
     let whom = shown.iter().map(|alert| alert.event);
     boxes.into_iter().zip(whom).collect()
 }
 
 /// What the channel shows over the world: its words, and the world's clock.
-fn aired(overlay: &mut Overlay, eyes: &crate::Eyes<'_>, director: &Director, size: (f32, f32)) {
+fn aired(
+    overlay: &mut Overlay,
+    eyes: &crate::Eyes<'_>,
+    director: &Director,
+    size: (f32, f32),
+    faces: crate::card::Faces<'_>,
+) {
     let seconds = eyes.world.tick() / u64::from(eyes.cast.clock.max(1));
     let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
     let place = director.where_(eyes);
-    crate::screen::channel(overlay, director, size, &eyes.cast.channel, &clock, &place);
+    let name = &eyes.cast.channel;
+    crate::screen::channel(overlay, director, size, name, &clock, &place, faces);
+}
+
+/// What the pointer at `hover` is over while the channel is on (D-544): framed
+/// where it is, and told of beside it, so that whoever watches can ask what a
+/// thing is and watch on.
+fn pointed(
+    overlay: &mut Overlay,
+    eyes: &crate::Eyes<'_>,
+    director: &Director,
+    hover: Option<(f32, f32)>,
+    size: (f32, f32),
+    drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
+) {
+    let Some((at, (camera, level))) = hover.zip(director.camera()) else {
+        return;
+    };
+    let (world, inspect, position) = (eyes.world, eyes.inspect, eyes.position);
+    let point = camera.world_at(at, size);
+    let here = pick_drawn(world, inspect, position, point, level, drawn);
+    let lines = match here.first() {
+        Some(&first) => {
+            let place = crate::sheet::whereabouts(world, inspect, position, first);
+            let tile = drawn(first).or(place.map(|(at, _)| at));
+            tile.into_iter().for_each(|tile| {
+                let corner = (
+                    (tile.0 - camera.center.0) * camera.zoom + size.0 / 2.0,
+                    (tile.1 - camera.center.1) * camera.zoom + size.1 / 2.0,
+                );
+                crate::sheet::frame(overlay, corner, camera.zoom);
+            });
+            let mut lines = crate::sheet::brief(world, inspect, first);
+            lines.retain(|line| !line.is_empty());
+            lines.extend(
+                here.iter()
+                    .skip(1)
+                    .take(3)
+                    .map(|&other| format!("and {}", crate::sheet::name(world, inspect, other))),
+            );
+            lines
+        }
+        None => {
+            let tile = (point.0.floor() as i32, point.1.floor() as i32);
+            crate::sheet::ground(world, inspect, tile, level)
+                .into_iter()
+                .collect()
+        }
+    };
+    let tip = (!lines.is_empty()).then(|| antwika_gui::tip(&lines, at, size));
+    tip.iter().for_each(|tip| crate::sheet::paint(overlay, tip));
 }
 
 /// How far a shown camera goes toward where it should look, a frame

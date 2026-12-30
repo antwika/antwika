@@ -170,6 +170,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   earth: caverns are seen only from tick 0. The scene `lair` is one small
   cavern nobody has found. Beasts have a `Mind`: whatever goes through all
   minds must ask for no `Species` where it means dwarves.
+- **What lies behind it** (D-545): `packages/shell/src/insight.rs` works out why,
+  by `measures`, `sorrows`, `joys` and `shares` in the appearance; `card.rs` draws
+  it. Read the channel's script for a colony: it says what is wrong with it.
 - **Alerts and the channel** (D-540, D-541): `packages/shell/src/broadcast.rs`
   picks, `screen.rs` draws; all words and weights are `broadcast` in
   `appearance.ron`. Tasks are there by number: a task put in before another

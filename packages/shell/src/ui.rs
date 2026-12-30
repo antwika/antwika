@@ -225,6 +225,20 @@ impl Ui {
         self.clear.y
     }
 
+    /// What is free of a screen `across` pixels wide between the board and the
+    /// sheet, if they stand at its sides; none, if there is no room there: what
+    /// a player reads is not covered, nor its close box (D-544).
+    #[must_use]
+    pub fn sides(&self, across: f32) -> Option<(f32, f32)> {
+        let frame = |pane: &Pane| pane.laid.as_ref().map(|laid| laid.frame);
+        let left = frame(&self.board).map_or(0.0, |it| it.x + it.w);
+        let right = frame(&self.sheet).map_or(across, |it| it.x);
+        if self.tall {
+            return Some((0.0, across));
+        }
+        (right - left >= across / 4.0).then_some((left, right))
+    }
+
     /// Whether what was just picked, drawn at the pixel `at`, is under a
     /// panel of a tall screen, for the view to bring it out (D-471): told
     /// once, when its sheet is first drawn.
@@ -878,14 +892,10 @@ fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32
     }
 }
 
-/// How many times as large as on a mouse's screen the graphs are drawn
-/// on one of `screen` pixels: as much as its text is (D-471).
+/// How many times as large as at a scale of two the graphs are drawn on a
+/// screen of `screen` pixels: as much as its text is (D-471, D-544).
 fn graph_scale(screen: (f32, f32)) -> f32 {
-    if antwika_gui::touch() {
-        (antwika_gui::unit(screen) / 2.0).max(1.0)
-    } else {
-        1.0
-    }
+    (antwika_gui::unit(screen) / 2.0).max(1.0)
 }
 
 /// A row of the pace's graphs: its label, its figure and its colour.

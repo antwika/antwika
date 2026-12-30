@@ -1,0 +1,668 @@
+//! The pictures the channel shows beside what it says (D-545): something over
+//! time, bars, a family, who feels what for whom, a court's list, and one
+//! person's own. Each draws itself as it is looked at, a part after another.
+
+use antwika_gui::{CELL, Rect};
+use antwika_render_wgpu::overlay::Overlay;
+
+/// A picture, and what is in it. Whoever is in one is named by its slot, for
+/// its face.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Card {
+    /// Something counted, over so many minutes.
+    Graph {
+        /// What.
+        title: String,
+        /// Its values, oldest first.
+        values: Vec<i64>,
+        /// Over how many minutes.
+        minutes: u64,
+    },
+    /// Bars beside each other's names, some of somebody.
+    Bars {
+        /// Of what.
+        title: String,
+        /// Each its name, its value, and whose it is.
+        bars: Vec<(String, i64, Option<u32>)>,
+    },
+    /// A family: parents, a couple, and their children, each with how many of
+    /// its own.
+    Tree {
+        /// Whose.
+        title: String,
+        /// The parents.
+        above: Vec<(u32, String)>,
+        /// Whose family it is, and with whom.
+        pair: Vec<(u32, String)>,
+        /// The children.
+        below: Vec<(u32, String, usize)>,
+    },
+    /// Who feels what for whom.
+    Web {
+        /// What of.
+        title: String,
+        /// Those in it.
+        nodes: Vec<(u32, String)>,
+        /// Who, for whom, and how much, bad less than nothing.
+        links: Vec<(u32, u32, i64)>,
+    },
+    /// What happened, each with when.
+    List {
+        /// What of.
+        title: String,
+        /// When, and what.
+        rows: Vec<(String, String)>,
+    },
+    /// One person: how it fares, and what for, good or bad.
+    Profile {
+        /// Who.
+        who: u32,
+        /// Its name.
+        name: String,
+        /// What it does.
+        role: String,
+        /// How it fares, from -1000 to 1000.
+        fares: i64,
+        /// What for, each good or not.
+        lines: Vec<(bool, String)>,
+    },
+}
+
+/// The tile somebody is drawn as, by its slot.
+pub type Faces<'a> = &'a dyn Fn(u32) -> Option<u16>;
+
+const PAPER: [u8; 4] = [18, 18, 30, 238];
+const INK: [u8; 4] = [240, 240, 240, 255];
+const FAINT: [u8; 4] = [150, 150, 170, 255];
+const GOOD: [u8; 4] = [120, 210, 140, 255];
+const BAD: [u8; 4] = [235, 95, 85, 255];
+
+/// How far in something is that begins `after` seconds in and takes `lasts`,
+/// quick at first.
+pub fn eased_in(age: f32, after: f32, lasts: f32) -> f32 {
+    let share = ((age - after) / lasts).clamp(0.0, 1.0);
+    1.0 - (1.0 - share).powi(3)
+}
+
+/// How large something is that pops up at `after`: too large a moment, and
+/// settling.
+pub fn popped(age: f32, after: f32) -> f32 {
+    let t = (age - after) / 0.32;
+    if t <= 0.0 {
+        return 0.0;
+    }
+    let t = t.min(1.0);
+    1.0 + 1.6 * (1.0 - t).powi(2) * (t * std::f32::consts::PI).sin() - (1.0 - t).powi(4)
+}
+
+/// How wide `text` is at `scale`.
+pub fn wide(text: &str, scale: f32) -> f32 {
+    text.chars().count() as f32 * CELL.0 * scale
+}
+
+/// `text` with a dark rim, its middle at `middle` across.
+pub fn rimmed(
+    overlay: &mut Overlay,
+    (middle, top): (f32, f32),
+    scale: f32,
+    color: [u8; 4],
+    text: &str,
+) {
+    let left = middle - wide(text, scale) / 2.0;
+    let rim = (scale * 0.9).max(1.0);
+    let dark = [14, 12, 20, color[3]];
+    for (dx, dy) in [
+        (-1.0, 0.0),
+        (1.0, 0.0),
+        (0.0, -1.0),
+        (0.0, 1.0),
+        (-1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (1.0, -1.0),
+    ] {
+        overlay.text((left + dx * rim, top + dy * rim), scale, dark, text);
+    }
+    overlay.text((left, top), scale, color, text);
+}
+
+/// A line from `from` toward `to`, `share` of the way, of small squares.
+pub fn line(
+    overlay: &mut Overlay,
+    from: (f32, f32),
+    to: (f32, f32),
+    thick: f32,
+    share: f32,
+    color: [u8; 4],
+) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let steps = (dx.abs().max(dy.abs()) / (thick * 0.7).max(1.0))
+        .ceil()
+        .max(1.0) as usize;
+    let drawn = (steps as f32 * share.clamp(0.0, 1.0)) as usize;
+    for step in 0..drawn {
+        let t = step as f32 / steps as f32;
+        let at = (from.0 + dx * t - thick / 2.0, from.1 + dy * t - thick / 2.0);
+        overlay.fill(at, (thick, thick), color);
+    }
+}
+
+/// A face in a frame, its middle at `at`, `size` across, and its name under it.
+#[allow(clippy::too_many_arguments)]
+fn face(
+    overlay: &mut Overlay,
+    faces: Faces<'_>,
+    who: u32,
+    name: &str,
+    at: (f32, f32),
+    size: f32,
+    k: f32,
+    pop: f32,
+) {
+    if pop <= 0.0 {
+        return;
+    }
+    let side = size * pop;
+    let corner = (at.0 - side / 2.0, at.1 - side / 2.0);
+    let rim = 1.5 * k;
+    overlay.fill(
+        (corner.0 - rim, corner.1 - rim),
+        (side + rim * 2.0, side + rim * 2.0),
+        [230, 205, 130, 255],
+    );
+    overlay.fill(corner, (side, side), [52, 46, 62, 255]);
+    if let Some(tile) = faces(who) {
+        overlay.icon(corner, (side, side), tile);
+    }
+    rimmed(overlay, (at.0, at.1 + size / 2.0 + 2.0 * k), k, INK, name);
+}
+
+/// What `card` is headed.
+fn title(card: &Card) -> &str {
+    match card {
+        Card::Graph { title, .. }
+        | Card::Bars { title, .. }
+        | Card::Tree { title, .. }
+        | Card::Web { title, .. }
+        | Card::List { title, .. } => title,
+        Card::Profile { name, .. } => name,
+    }
+}
+
+/// Draws `card` in `area`, on for `age` seconds, its text at `k`, in `tint`.
+pub fn draw(
+    overlay: &mut Overlay,
+    card: &Card,
+    area: Rect,
+    k: f32,
+    age: f32,
+    tint: [u8; 3],
+    faces: Faces<'_>,
+) {
+    // In from the right, a little too far, and back.
+    let come = popped(age, 0.0).min(1.06);
+    if come <= 0.0 {
+        return;
+    }
+    let area = Rect {
+        x: area.x + (1.0 - come) * area.w * 0.5,
+        ..area
+    };
+    let [r, g, b] = tint;
+    let shade = 3.0 * k;
+    overlay.fill(
+        (area.x + shade, area.y + shade),
+        (area.w, area.h),
+        [0, 0, 0, 120],
+    );
+    overlay.fill((area.x, area.y), (area.w, area.h), PAPER);
+    let head = 14.0 * k;
+    overlay.fill(
+        (area.x, area.y),
+        (area.w * eased_in(age, 0.1, 0.4), head),
+        [r, g, b, 255],
+    );
+    let heading: String = title(card).to_uppercase();
+    let fits = (area.w / (CELL.0 * k * 1.2)).floor() as usize;
+    let heading: String = heading.chars().take(fits.saturating_sub(1)).collect();
+    overlay.text(
+        (area.x + 5.0 * k, area.y + 2.5 * k),
+        k * 1.2,
+        [16, 14, 24, 255],
+        &heading,
+    );
+    let inside = Rect {
+        x: area.x + 8.0 * k,
+        y: area.y + head + 7.0 * k,
+        w: area.w - 16.0 * k,
+        h: area.h - head - 14.0 * k,
+    };
+    match card {
+        Card::Graph {
+            values, minutes, ..
+        } => graph(overlay, values, *minutes, inside, k, age, tint),
+        Card::Bars { bars: all, .. } => bars(overlay, all, inside, k, age, tint, faces),
+        Card::Tree {
+            above, pair, below, ..
+        } => tree(overlay, (above, pair, below), inside, k, age, faces),
+        Card::Web { nodes, links, .. } => web(overlay, nodes, links, inside, k, age, faces),
+        Card::List { rows, .. } => list(overlay, rows, inside, k, age, tint),
+        Card::Profile {
+            who,
+            role,
+            fares,
+            lines,
+            ..
+        } => profile(overlay, (*who, role, *fares, lines), inside, k, age, faces),
+    }
+}
+
+/// Values over time as a line that draws itself, the last told in large.
+fn graph(
+    overlay: &mut Overlay,
+    values: &[i64],
+    minutes: u64,
+    area: Rect,
+    k: f32,
+    age: f32,
+    [r, g, b]: [u8; 3],
+) {
+    let least = values.iter().copied().min().unwrap_or(0);
+    let most = values.iter().copied().max().unwrap_or(0);
+    let span = (most - least).max(1) as f32;
+    let foot = 12.0 * k;
+    let high = area.h - foot;
+    for step in 0..=3_u8 {
+        let y = area.y + high * f32::from(step) / 3.0;
+        overlay.fill((area.x, y), (area.w, 1.0), [255, 255, 255, 26]);
+    }
+    let at = |index: usize, value: i64| {
+        let across = index as f32 / values.len().saturating_sub(1).max(1) as f32;
+        (
+            area.x + across * area.w,
+            area.y + high - (value - least) as f32 / span * high * 0.92 - high * 0.04,
+        )
+    };
+    let shown = eased_in(age, 0.4, 1.6);
+    let last = ((values.len().max(1) - 1) as f32 * shown) as usize;
+    let mut before: Option<(f32, f32)> = None;
+    for (index, &value) in values.iter().enumerate().take(last + 1) {
+        let point = at(index, value);
+        if let Some(before) = before {
+            overlay.fill(
+                (before.0, point.1),
+                ((point.0 - before.0).max(1.0), area.y + high - point.1),
+                [r, g, b, 40],
+            );
+            line(overlay, before, point, 1.6 * k, 1.0, [r, g, b, 255]);
+        }
+        before = Some(point);
+    }
+    if let Some(((x, y), value)) = before.zip(values.get(last)) {
+        let beat = 1.0 + 0.3 * (age * 6.0).sin().abs();
+        let dot = 4.0 * k * beat;
+        overlay.fill((x - dot / 2.0, y - dot / 2.0), (dot, dot), INK);
+        let told = value.to_string();
+        let x = x.min(area.x + area.w - wide(&told, 1.6 * k) / 2.0);
+        let above = if y - area.y > 18.0 * k { -17.0 } else { 6.0 };
+        rimmed(overlay, (x, y + above * k), 1.6 * k, INK, &told);
+    }
+    let foot = area.y + area.h - 8.0 * k;
+    overlay.text((area.x, foot), k, FAINT, &format!("{minutes} min ago"));
+    let now = "now";
+    overlay.text((area.x + area.w - wide(now, k), foot), k, FAINT, now);
+}
+
+fn bars(
+    overlay: &mut Overlay,
+    bars: &[(String, i64, Option<u32>)],
+    area: Rect,
+    k: f32,
+    age: f32,
+    [r, g, b]: [u8; 3],
+    faces: Faces<'_>,
+) {
+    let row = (area.h / bars.len().max(1) as f32).min(22.0 * k);
+    let named = bars.iter().map(|bar| wide(&bar.0, k)).fold(0.0, f32::max);
+    let pictured = bars.iter().any(|bar| bar.2.is_some());
+    let icon = if pictured { row * 0.9 } else { 0.0 };
+    let left = area.x + named + icon + 8.0 * k;
+    let room = (area.x + area.w - left - 24.0 * k).max(1.0);
+    let far = bars.iter().map(|bar| bar.1.abs()).max().unwrap_or(1).max(1) as f32;
+    for (at, (name, value, who)) in bars.iter().enumerate() {
+        let grown = eased_in(age, 0.35 + at as f32 * 0.12, 0.5);
+        let y = area.y + at as f32 * row;
+        let middle = y + (row - 8.0 * k) / 2.0;
+        if let Some(tile) = who.and_then(faces) {
+            overlay.icon((area.x, y), (icon, icon), tile);
+        }
+        overlay.text((area.x + icon + 3.0 * k, middle), k, INK, name);
+        let long = room * value.abs() as f32 / far * grown;
+        let ink = if *value < 0 { BAD } else { [r, g, b, 255] };
+        overlay.fill((left, y + row * 0.2), (long.max(1.0), row * 0.6), ink);
+        if grown > 0.6 {
+            overlay.text((left + long + 3.0 * k, middle), k, INK, &value.to_string());
+        }
+    }
+}
+
+type Kin = Vec<(u32, String)>;
+
+fn tree(
+    overlay: &mut Overlay,
+    (above, pair, below): (&Kin, &Kin, &[(u32, String, usize)]),
+    area: Rect,
+    k: f32,
+    age: f32,
+    faces: Faces<'_>,
+) {
+    let rows = if above.is_empty() { 2.0 } else { 3.0 };
+    let step = area.h / rows;
+    let size = (step * 0.5).min(area.w / 7.0).min(34.0 * k);
+    let across = |at: usize, many: usize| area.x + area.w * (at as f32 + 0.5) / many.max(1) as f32;
+    let row = |row: f32| area.y + step * row + size * 0.6;
+    let first = if above.is_empty() { 0.0 } else { 1.0 };
+    let gold = [230, 205, 130, 255];
+    // Lines first, faces over them.
+    let own = across(0, pair.len());
+    for at in 0..above.len() {
+        let from = (across(at, above.len()), row(0.0));
+        let share = eased_in(age, 0.7, 0.4);
+        line(overlay, from, (own, row(first)), 1.4 * k, share, gold);
+    }
+    let middle = (across(0, pair.len()) + across(pair.len().max(1) - 1, pair.len())) / 2.0;
+    if pair.len() > 1 {
+        let far = across(pair.len() - 1, pair.len());
+        let share = eased_in(age, 1.0, 0.4);
+        line(
+            overlay,
+            (own, row(first)),
+            (far, row(first)),
+            1.4 * k,
+            share,
+            BAD,
+        );
+        let heart = popped(age, 1.4) * 1.6 * k;
+        rimmed(
+            overlay,
+            (middle, row(first) - 9.0 * k),
+            heart.max(0.1),
+            BAD,
+            "<3",
+        );
+    }
+    for at in 0..below.len() {
+        let to = (across(at, below.len()), row(first + 1.0));
+        let share = eased_in(age, 1.3 + at as f32 * 0.15, 0.4);
+        line(overlay, (middle, row(first)), to, 1.4 * k, share, gold);
+    }
+    for (at, (who, name)) in above.iter().enumerate() {
+        let place = (across(at, above.len()), row(0.0));
+        face(overlay, faces, *who, name, place, size, k, popped(age, 0.4));
+    }
+    for (at, (who, name)) in pair.iter().enumerate() {
+        let place = (across(at, pair.len()), row(first));
+        let after = 0.6 + at as f32 * 0.4;
+        face(
+            overlay,
+            faces,
+            *who,
+            name,
+            place,
+            size * 1.15,
+            k,
+            popped(age, after),
+        );
+    }
+    for (at, (who, name, more)) in below.iter().enumerate() {
+        let place = (across(at, below.len()), row(first + 1.0));
+        let after = 1.5 + at as f32 * 0.18;
+        face(
+            overlay,
+            faces,
+            *who,
+            name,
+            place,
+            size,
+            k,
+            popped(age, after),
+        );
+        if *more > 0 && age > after {
+            let told = format!("+{more}");
+            rimmed(
+                overlay,
+                (place.0 + size * 0.6, place.1 - size * 0.7),
+                k,
+                GOOD,
+                &told,
+            );
+        }
+    }
+}
+
+fn web(
+    overlay: &mut Overlay,
+    nodes: &[(u32, String)],
+    links: &[(u32, u32, i64)],
+    area: Rect,
+    k: f32,
+    age: f32,
+    faces: Faces<'_>,
+) {
+    let size = (area.h / 5.0).min(area.w / 7.0).min(30.0 * k);
+    let center = (area.x + area.w / 2.0, area.y + area.h / 2.0 - 4.0 * k);
+    // The first in the middle, the rest about it.
+    let place = |at: usize| {
+        if at == 0 {
+            return center;
+        }
+        let round = nodes.len().saturating_sub(1).max(1) as f32;
+        let turn = (at - 1) as f32 / round * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+        (
+            center.0 + turn.cos() * (area.w - size) * 0.42,
+            center.1 + turn.sin() * (area.h - size * 1.5) * 0.44,
+        )
+    };
+    let of = |slot: u32| nodes.iter().position(|node| node.0 == slot).map(place);
+    for (at, &(who, whom, warmth)) in links.iter().enumerate() {
+        let Some((from, to)) = of(who).zip(of(whom)) else {
+            continue;
+        };
+        // Beside the line the other way, if there is one.
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let far = dx.hypot(dy).max(1.0);
+        let side = (-dy / far * 2.5 * k, dx / far * 2.5 * k);
+        let from = (from.0 + side.0, from.1 + side.1);
+        // To the edge of its frame.
+        let to = (
+            to.0 + side.0 - dx / far * size * 0.62,
+            to.1 + side.1 - dy / far * size * 0.62,
+        );
+        let ink = if warmth < 0 { BAD } else { GOOD };
+        let thick = (1.0 + warmth.abs().min(1000) as f32 / 500.0) * k;
+        let share = eased_in(age, 0.9 + at as f32 * 0.22, 0.4);
+        line(overlay, from, to, thick, share, ink);
+        if share >= 1.0 {
+            let head = 4.5 * k;
+            overlay.fill((to.0 - head / 2.0, to.1 - head / 2.0), (head, head), ink);
+        }
+    }
+    for (at, (who, name)) in nodes.iter().enumerate() {
+        let after = 0.35 + at as f32 * 0.1;
+        let size = if at == 0 { size * 1.25 } else { size };
+        face(
+            overlay,
+            faces,
+            *who,
+            name,
+            place(at),
+            size,
+            k,
+            popped(age, after),
+        );
+    }
+    let foot = area.y + area.h - 7.0 * k;
+    overlay.text((area.x, foot), k, BAD, "cannot stand");
+    let fond = "is fond of";
+    overlay.text((area.x + area.w - wide(fond, k), foot), k, GOOD, fond);
+}
+
+fn list(
+    overlay: &mut Overlay,
+    rows: &[(String, String)],
+    area: Rect,
+    k: f32,
+    age: f32,
+    [r, g, b]: [u8; 3],
+) {
+    let step = (area.h / rows.len().max(1) as f32).min(26.0 * k);
+    let columns = ((area.w - 6.0 * k) / (CELL.0 * k)).floor().max(8.0) as usize;
+    for (at, (when, what)) in rows.iter().enumerate() {
+        let come = eased_in(age, 0.4 + at as f32 * 0.25, 0.35);
+        if come <= 0.0 {
+            continue;
+        }
+        let x = area.x + (1.0 - come) * 40.0 * k;
+        let y = area.y + at as f32 * step;
+        overlay.fill((x, y), (2.0 * k, step - 3.0 * k), [r, g, b, 255]);
+        overlay.text((x + 5.0 * k, y), k, FAINT, when);
+        let what: String = what.chars().take(columns).collect();
+        overlay.text((x + 5.0 * k, y + 9.5 * k), k, INK, &what);
+    }
+}
+
+fn profile(
+    overlay: &mut Overlay,
+    (who, role, fares, lines): (u32, &str, i64, &[(bool, String)]),
+    area: Rect,
+    k: f32,
+    age: f32,
+    faces: Faces<'_>,
+) {
+    let size = (area.w * 0.36).min(48.0 * k);
+    let at = (area.x + size * 0.55, area.y + size * 0.55);
+    face(overlay, faces, who, "", at, size, k, popped(age, 0.25));
+    let left = area.x + size + 12.0 * k;
+    overlay.text((left, area.y + 2.0 * k), k, FAINT, role);
+    // How it fares, from the middle out.
+    let (y, wide_) = (area.y + 16.0 * k, area.x + area.w - left);
+    overlay.text((left, y), k, INK, "mood");
+    let bar = y + 11.0 * k;
+    overlay.fill((left, bar), (wide_, 7.0 * k), [255, 255, 255, 30]);
+    let grown = eased_in(age, 0.5, 0.7);
+    let share = (fares as f32 / 1000.0).clamp(-1.0, 1.0) * wide_ / 2.0 * grown;
+    let middle = left + wide_ / 2.0;
+    let ink = if fares < 0 { BAD } else { GOOD };
+    overlay.fill((middle + share.min(0.0), bar), (share.abs(), 7.0 * k), ink);
+    overlay.fill((middle, bar - k), (1.0, 9.0 * k), INK);
+    let columns = ((area.w - 12.0 * k) / (CELL.0 * k)).floor().max(8.0) as usize;
+    let mut y = area.y + size + 12.0 * k;
+    for (nth, (good, told)) in lines.iter().enumerate() {
+        if age < 0.8 + nth as f32 * 0.3 {
+            break;
+        }
+        let ink = if *good { GOOD } else { BAD };
+        overlay.text((area.x, y), k, ink, if *good { "+" } else { "-" });
+        for told in antwika_gui::wrap(told, columns) {
+            if y + 8.0 * k > area.y + area.h {
+                break;
+            }
+            overlay.text((area.x + 9.0 * k, y), k, INK, &told);
+            y += 10.0 * k;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drawn(card: &Card, age: f32) -> Overlay {
+        let mut overlay = Overlay::default();
+        let area = Rect {
+            x: 100.0,
+            y: 50.0,
+            w: 500.0,
+            h: 400.0,
+        };
+        let faces = |slot: u32| (slot != 9).then_some(7);
+        draw(&mut overlay, card, area, 1.5, age, [200, 100, 50], &faces);
+        overlay
+    }
+
+    /// Every card there is, each with more and with less in it.
+    fn cards() -> Vec<Card> {
+        let who = |slot: u32| (slot, format!("dwarf{slot}"));
+        vec![
+            Card::Graph {
+                title: "a long title that does not fit in the head of so small a card".into(),
+                values: vec![5, 9, -4, 7, 30],
+                minutes: 4,
+            },
+            Card::Graph {
+                title: "nothing".into(),
+                values: vec![],
+                minutes: 0,
+            },
+            Card::Bars {
+                title: "bars".into(),
+                bars: vec![("a".into(), 5, Some(1)), ("b".into(), -9, None)],
+            },
+            Card::Tree {
+                title: "tree".into(),
+                above: vec![who(1), who(2)],
+                pair: vec![who(3), who(4)],
+                below: vec![(5, "x".into(), 2), (9, "y".into(), 0)],
+            },
+            Card::Tree {
+                title: "alone".into(),
+                above: vec![],
+                pair: vec![who(3)],
+                below: vec![(5, "x".into(), 0)],
+            },
+            Card::Web {
+                title: "web".into(),
+                nodes: vec![who(1), who(2), who(3)],
+                links: vec![(1, 2, -500), (2, 1, 300), (3, 77, 100)],
+            },
+            Card::List {
+                title: "list".into(),
+                rows: vec![("now".into(), "a deed".into()), ("then".into(), "b".into())],
+            },
+            Card::Profile {
+                who: 1,
+                name: "Dorna".into(),
+                role: "miner".into(),
+                fares: -400,
+                lines: vec![
+                    (false, "is tired ".repeat(250)),
+                    (true, "has a friend".into()),
+                ],
+            },
+        ]
+    }
+
+    #[test]
+    fn each_picture_draws_itself_little_by_little() {
+        for card in cards() {
+            assert!(drawn(&card, -0.1).quads().is_empty(), "{card:?}");
+            let (early, late) = (drawn(&card, 0.3), drawn(&card, 9.0));
+            assert!(!early.quads().is_empty() && !late.quads().is_empty());
+            let nothing = matches!(&card, Card::Graph { values, .. } if values.is_empty());
+            assert!(
+                nothing || late.quads().len() > early.quads().len(),
+                "{card:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_pops_up_is_too_large_a_moment_and_settles() {
+        assert_eq!(popped(0.0, 1.0), 0.0);
+        let most = (0..40)
+            .map(|at| popped(at as f32 * 0.01, 0.0))
+            .fold(0.0, f32::max);
+        assert!(most > 1.05, "{most}");
+        assert!((popped(5.0, 1.0) - 1.0).abs() < 1e-6);
+    }
+}

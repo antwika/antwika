@@ -949,6 +949,139 @@ pub struct Broadcast {
     pub opening: Vec<String>,
     /// How it goes from one thing to the next.
     pub links: ShowLinks,
+    /// Who the people it is about are, and what is between them (D-545).
+    #[serde(default)]
+    pub people: Option<People>,
+    /// What is counted of the whole over time, whose turns are told of.
+    #[serde(default)]
+    pub measures: Vec<Measure>,
+    /// What makes one of them unhappy, and what happy: the reasons it gives.
+    #[serde(default)]
+    pub sorrows: Vec<Reason>,
+    #[serde(default)]
+    pub joys: Vec<Reason>,
+    /// How something is spread over them, shown as bars.
+    #[serde(default)]
+    pub shares: Vec<Share>,
+    /// What it says of all that.
+    #[serde(default)]
+    pub analysis: Analysis,
+    /// What pops up over the one shown, by its tone.
+    #[serde(default)]
+    pub stamps: Vec<(Tone, Vec<String>)>,
+}
+
+/// The people of a broadcast (D-545): those `with` a component and none of
+/// `without`; the component and field of how each fares, from -1000 to 1000;
+/// what each feels for each, as a component and its fields who, for whom and
+/// how much; who is whose child, a component and its fields parent and child;
+/// and the notes, by number, that a court is made of: a wrong, a judgement.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct People {
+    pub with: String,
+    #[serde(default)]
+    pub without: Vec<String>,
+    pub mood: (String, String),
+    pub ties: (String, String, String, String),
+    pub kin: (String, String, String),
+    pub court: Vec<u32>,
+}
+
+/// Something counted of the whole (D-545): what it is called in a sentence and
+/// over a graph, how much of a change is worth telling of, and whether running
+/// out of it is; of no `stat`, how the people fare, on the average.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Measure {
+    #[serde(default)]
+    pub stat: Option<Stat>,
+    pub name: String,
+    pub title: String,
+    pub least: i64,
+    #[serde(default)]
+    pub scarce: bool,
+    /// Whether the reasons people give explain it.
+    #[serde(default)]
+    pub felt: bool,
+}
+
+/// A reason one has to be glad or sorry: the sign of it, what is said of one it
+/// is so of, after its name, and of how many, after a number; and how much it
+/// weighs beside the others.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Reason {
+    pub sign: Sign,
+    pub say: String,
+    pub many: String,
+    pub weight: i32,
+}
+
+/// How it is seen that something is so of one.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub enum Sign {
+    /// Its component's field is less than so many thousandths of another.
+    Low(String, String, String, i64),
+    /// Its component's field is at the most, or at the least, so much.
+    Under(String, String, i64),
+    Over(String, String, i64),
+    /// A thing with the component names it in the first field, and another in
+    /// the second, if one is named; the third, if named, being between the two.
+    Tie(String, String, String, Option<(String, i64, i64)>),
+}
+
+/// How something is spread over the people: over a graph, what it is; how it is
+/// read; and what is said, `{top}`, `{bottom}`, `{high}`, `{low}`, `{count}` and
+/// `{all}` standing for the greatest and the least, how much, and how many.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Share {
+    pub title: String,
+    pub of: Spread,
+    pub say: Vec<String>,
+}
+
+/// How a share is read.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub enum Spread {
+    /// How many have a field so high, by bands, the highest first.
+    Bands(String, String, Vec<(i32, String)>),
+    /// How many have each of a field's bits set, by its word.
+    Flags(String, String, Vec<String>),
+    /// Each by how much it has, the most first.
+    Ranks(String, String),
+}
+
+/// What the channel says of what it has worked out, one line or another in
+/// turn, by what it is of.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Analysis {
+    /// Over such: `IN DEPTH`.
+    pub title: String,
+    /// Of a measure that fell, rose, or runs out.
+    pub falls: Vec<String>,
+    pub rises: Vec<String>,
+    pub ends: Vec<String>,
+    /// What lies behind it, by the reasons, by what happened; or nothing.
+    pub because: Vec<String>,
+    pub after: Vec<String>,
+    pub puzzled: Vec<String>,
+    /// Why one is as it is, or did what it did; and what two have between them.
+    pub sorry: Vec<String>,
+    pub glad: Vec<String>,
+    pub motive: Vec<String>,
+    pub before: Vec<String>,
+    /// Who cannot stand whom, both ways, one way, or most of all.
+    pub feud: Vec<String>,
+    pub scorn: Vec<String>,
+    pub outcast: Vec<String>,
+    pub ties_title: String,
+    /// Whose family it is, and how large.
+    pub family: Vec<String>,
+    pub founder: Vec<String>,
+    pub family_title: String,
+    /// What the court has done.
+    pub court: Vec<String>,
+    pub again: Vec<String>,
+    pub court_title: String,
 }
 
 /// What the channel says as it goes on to a thing: about the one it just
@@ -1005,6 +1138,9 @@ pub enum Tone {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Story {
     pub what: u32,
+    /// Whether what may have moved it to that is told too (D-545).
+    #[serde(default)]
+    pub why: bool,
     /// Not of those that have one of these.
     #[serde(default)]
     pub without: Vec<String>,
@@ -1080,6 +1216,10 @@ pub struct Appearance {
     pub wires: Option<WireRule>,
     /// The background color, sRGB.
     pub background: (u8, u8, u8),
+    /// How much brighter than drawn the tiles are, in hundredths: their
+    /// middle tones the most, black and white as they are (D-544).
+    #[serde(default)]
+    pub brighten: u32,
     /// Whether entities move, spawn and despawn: then every frame redraws
     /// them from their positions, and wires are not drawn.
     #[serde(default)]
