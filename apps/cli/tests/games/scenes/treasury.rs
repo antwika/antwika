@@ -372,14 +372,15 @@ fn at_payday_the_treasury_shares_out_its_free_gold_by_the_work_done() {
     let world = scene.play_with(1801, &["society"]);
     assert_eq!(balance(&world, &scene, "dwarf-0"), 50);
     assert_eq!(balance(&world, &scene, "dwarf-1"), 0, "no work, no wage");
-    // Its dwarves half-way thrifty, it keeps half in reserve, and pays
-    // half; and what it owes already it does not pay twice (D-165).
+    // Its dwarves half-way thrifty and with nothing put by, it keeps an
+    // eighth in reserve, and pays the rest (D-567); and what it owes
+    // already it does not pay twice (D-165).
     let reserve = scene
         .clone()
         .with("dwarf-0", "Temper", "thrift", "Int(9)")
         .with("dwarf-1", "Temper", "thrift", "Int(9)");
     let world = reserve.play_with(1801, &["society"]);
-    assert_eq!(balance(&world, &reserve, "dwarf-0"), 25);
+    assert_eq!(balance(&world, &reserve, "dwarf-0"), 44);
     let owed = scene.treasury_owes("dwarf-1", 30);
     let world = owed.play_with(1801, &["society"]);
     assert_eq!(balance(&world, &owed, "dwarf-0"), 20);

@@ -1299,6 +1299,10 @@ fn looked(
     match look {
         crate::Look::One(slot) => scene.face(world, slot),
         crate::Look::Kind(kind) => scene.icon_of(world, &inspect.kinds.as_ref()?.component, kind),
+        crate::Look::Piece(shop, nth) => {
+            let first = looked(scene, world, Some(inspect), crate::Look::Shop(shop))?;
+            scene.pieces(first).get(nth).copied()
+        }
         crate::Look::Shop(shop) => {
             let report = inspect.broadcast.as_ref()?.report.as_ref()?;
             scene.icon_of(world, &report.shop.0, shop)
@@ -1319,7 +1323,8 @@ fn aired(
     let place = director.where_(eyes);
     let name = &eyes.cast.channel;
     let shot = director.shot();
-    if let Some((shot, (camera, level))) = shot.zip(director.camera()) {
+    let seen = shot.zip(director.camera()).into_iter();
+    seen.for_each(|(shot, (camera, level))| {
         // A map over the level, coming up as it is told of (D-563).
         let since = shot.age - shot.lands - 0.8;
         let share = (since / 1.2).clamp(0.0, 1.0) * 0.8;
@@ -1337,7 +1342,7 @@ fn aired(
             let to = (x as f32, y as f32);
             crate::screen::way(overlay, shot.event.at, to, &camera, size, since);
         });
-    }
+    });
     crate::screen::channel(overlay, director, size, name, &clock, &place, faces);
 }
 

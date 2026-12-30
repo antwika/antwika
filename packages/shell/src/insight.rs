@@ -19,6 +19,14 @@ const KEPT: usize = 240;
 /// How many counts back a turn is looked for, and the fewest there must be.
 const TURN: usize = 60;
 const FEWEST: usize = 12;
+/// Over how many counts something changes all at once, half a minute; for how
+/// many counts after it is news; and how many times its usual change it is at
+/// the least (D-569).
+const LEAP: usize = 3;
+const LEAPT: usize = 90;
+const LEAPS: i64 = 5;
+/// And how many times what is in the middle one has that stands apart.
+const APART: i64 = 3;
 /// How many reasons are given at once.
 const REASONS: usize = 2;
 /// How many new things are remembered to have been new.
@@ -57,6 +65,8 @@ pub enum About {
     Turn(usize),
     /// A measure running out.
     End(usize),
+    /// One changed all at once (D-569).
+    Leap(usize),
     /// What is between the people.
     Ties,
     /// A family.
@@ -514,6 +524,7 @@ impl Almanac {
         let mut found = Vec::new();
         for at in 0..eyes.cast.measures.len() {
             found.extend(self.turn(eyes, at, &all, lot));
+            found.extend(self.leap(eyes, at, &all, lot));
             found.extend(self.end(eyes, at, &all, lot));
         }
         found.extend(report::ails(eyes, self, lot));
@@ -537,7 +548,96 @@ impl Almanac {
             title: eyes.cast.measures[at].title.clone(),
             values: self.counts.iter().map(value).collect(),
             minutes: last.saturating_sub(first) / clock / 60,
+            leap: self.leapt(eyes, at).map(|(from, to, _)| (from, to)),
         }
+    }
+
+    /// Where a measure changed all at once of late, from which count to which,
+    /// and how many times its usual change that is (D-569).
+    fn leapt(&self, eyes: &Eyes<'_>, at: usize) -> Option<(usize, usize, i64)> {
+        let measure = eyes.cast.measures.get(at)?;
+        let value = |count: &Count| count.values.get(at).copied().unwrap_or(0);
+        let values: Vec<i64> = self.counts.iter().map(value).collect();
+        (values.len() >= FEWEST * 2).then_some(())?;
+        let steps = (LEAP..values.len()).map(|to| (to, (values[to] - values[to - LEAP]).abs()));
+        let steps: Vec<(usize, i64)> = steps.collect();
+        let mut usual: Vec<i64> = steps.iter().map(|step| step.1).collect();
+        usual.sort_unstable();
+        let usual = usual[usual.len() / 2].max(1);
+        let late = steps.iter().filter(|step| step.0 + LEAPT >= values.len());
+        let &(to, by) = late.max_by_key(|step| (step.1, step.0))?;
+        let least = (measure.least / 2).max(usual * LEAPS);
+        (by >= least).then_some((to - LEAP, to, by / usual))
+    }
+
+    /// A measure that jumped or dropped all at once, with the graph where it did
+    /// larger after it, and the gravest that happened just then.
+    fn leap(&self, eyes: &Eyes<'_>, at: usize, all: &[u32], lot: usize) -> Option<Insight> {
+        let (from, to, times) = self.leapt(eyes, at)?;
+        let measure = eyes.cast.measures.get(at)?;
+        let value = |nth: usize| self.counts[nth].values.get(at).copied().unwrap_or(0);
+        let says = &eyes.cast.analysis;
+        let (then, when) = (self.counts[from].tick, self.counts[to].tick);
+        let with = [
+            ("name", measure.name.clone()),
+            ("from", value(from).to_string()),
+            ("to", value(to).to_string()),
+            ("times", times.to_string()),
+            (
+                "ago",
+                crate::broadcast::ago(eyes.world.tick(), when, eyes.cast.clock),
+            ),
+        ];
+        let falls = value(to) < value(from);
+        let first = said(if falls { &says.drops } else { &says.jumps }, lot, &with)?;
+        // A little before it, too: a cause comes first.
+        let before = then.saturating_sub(u64::from(eyes.cast.clock) * 20);
+        let events = eyes.events(before, when.saturating_add(1));
+        let told = events.iter().filter_map(|event| {
+            // What is bad for a drop, and good for a jump.
+            let good = |tone| matches!(tone, Tone::Warm | Tone::Grand);
+            let fits = |story: &&_| -> bool {
+                let story: &antwika_render_wgpu::appearance::Story = story;
+                !story.recap.is_empty() && good(story.tone) != falls
+            };
+            let story = eyes.story(event).filter(fits)?;
+            Some((story.weight, event.when, eyes.fill(&story.recap, event)?))
+        });
+        let cause = told.max_by_key(|it| (it.0, it.1));
+        let why = match cause {
+            Some((_, _, recap)) => {
+                let recap = crate::broadcast::amid(recap);
+                said(&says.after, lot, &[("recap", recap)])
+            }
+            None => said(&says.puzzled, lot, &[]),
+        };
+        // Closer: as much on either side of it as it is long.
+        let (first_, last) = (
+            from.saturating_sub(LEAP * 3),
+            (to + LEAP * 3).min(self.counts.len() - 1),
+        );
+        let clock = u64::from(eyes.cast.clock.max(1));
+        let seconds = (eyes.world.tick() - self.counts[first_].tick) / clock;
+        let closer = Card::Graph {
+            title: measure.title.clone(),
+            values: (first_..=last).map(value).collect(),
+            minutes: seconds.div_ceil(60),
+            leap: Some((from - first_, to - first_)),
+        };
+        let who = all.first().map_or(Entity::NONE, |&who| eyes.entity(who));
+        Some(Insight {
+            about: About::Leap(at),
+            who,
+            title: says.title.clone(),
+            tone: if falls { Tone::Tense } else { Tone::Grand },
+            lines: std::iter::once(first).chain(why).collect(),
+            card: self.graph(eyes, at),
+            more: vec![(1, closer)],
+            studio: false,
+            heat: None,
+            gift: None,
+            weight: 46 + i32::try_from(times.min(20)).unwrap_or(20),
+        })
     }
 
     /// Whether the measure at `at` has turned, and why.
@@ -1034,13 +1134,22 @@ fn shared(
         ("low", least.1.to_string()),
         ("all", all.len().to_string()),
     ];
+    // One that stands far apart from the middle of them (D-569).
+    let mut middle: Vec<i64> = bars.iter().map(|bar| bar.1.abs()).collect();
+    middle.sort_unstable();
+    let times = most.1 / middle[middle.len() / 2].max(1);
+    let with_times = [("top", most.0.clone()), ("times", times.to_string())];
+    let apart = (times >= APART && bars.len() > 2)
+        .then(|| said(&eyes.cast.analysis.apart, lot, &with_times));
     let shown = most.2.or(all.get(lot.checked_rem(all.len())?).copied())?;
     let told = Insight {
         about: About::Share(at),
         who: eyes.entity(shown),
         title: eyes.cast.analysis.title.clone(),
         tone: Tone::Plain,
-        lines: vec![said(&share.say, lot, &with)?],
+        lines: std::iter::once(said(&share.say, lot, &with)?)
+            .chain(apart.flatten())
+            .collect(),
         card: Card::Bars {
             title: share.title.clone(),
             bars,

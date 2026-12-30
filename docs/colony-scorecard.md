@@ -6177,3 +6177,16 @@ The owner's asks on Deep TV, violence, adverts and skipping (D-562 to D-566).
 [2 play]    FAIL  a walk stopped at a pool on level 129 that nobody had seen
 [3 watch]   PASS  the situations stalker and grown, seven to sixteen minutes
 ```
+
+### Iteration 193: laws that move, and a channel with a memory
+
+An hour watched by the owner (D-567 to D-570).
+
+```
+[1 probe]  FAIL  a grown colony's reserve, rent and interest: 0 for good
+[2 play]   PASS  grown, three votes on: tax, fine, limit and offices changed
+[3 watch]  PASS  25 minutes of grown: a crash of trade seen, a judge changed
+```
+
+Found on the way: halving the term had halved a debtor's grace too, and coins
+were worth nothing in what one owns.

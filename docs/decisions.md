@@ -12437,6 +12437,30 @@ game, and for time to be skipped.
   or an hour of play: as many ticks a frame as there is time for, a bar over the
   picture, and a pause stops it where it is.
 
+Watching an hour of it, the owner found pictures mostly empty, a workshop cut
+off, too short a memory, spikes passed over, and laws that never changed.
+
+- **D-567: votes follow what one has lived through.** The laws are the middle of
+  what each would have, and most of that came of temper alone, which never
+  changes: thrift is six or twelve, and the middle of them always six. Now a
+  dwarf that waits for its pay would have nothing kept back and less built, one
+  in debt is half as thrifty as it was, and else what it has put by counts as
+  much as its temper; one stolen from would have the highest fine, a thief
+  none. They vote each ten minutes, not twenty; how long one
+  may owe too much before it is accused is a setting of its own now, `grace`,
+  twenty minutes as before.
+- **D-568: it remembers.** The channel reads all of the colony's book as it comes
+  on and keeps twelve hundred of its stories, says how manieth a thing is for
+  the same dwarf or for the colony and what the one before was, and tells how
+  one has fared since it was last with it.
+- **D-569: leaps.** Of each figure it knows the usual step; one five times that
+  within half a minute is told of, marked in the graph and shown closer, with
+  the gravest that happened just before. One that stands three times as high as
+  the middle of a graph is pointed out.
+- **D-570: pictures fit.** Each is as high as what is in it asks for, and a
+  workshop is drawn whole. How the colony is governed is told again only once
+  that is another.
+
 ## Open questions
 
 - **The license** (D-33).

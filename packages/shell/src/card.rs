@@ -22,6 +22,8 @@ pub enum Card {
         values: Vec<i64>,
         /// Over how many minutes.
         minutes: u64,
+        /// From which of them to which it changed all at once, if it did.
+        leap: Option<(usize, usize)>,
     },
     /// Bars beside each other's names, some of somebody.
     Bars {
@@ -184,9 +186,93 @@ pub enum Look {
     One(u32),
     Kind(u32),
     Shop(u32),
+    /// A piece of the picture of such a place, row by row, if it has any.
+    Piece(u32, usize),
+}
+
+/// Draws what `look` looks like in the square at `corner`, `side` across: a
+/// place where things are made whole, of its pieces.
+pub fn pictured(
+    overlay: &mut Overlay,
+    faces: Faces<'_>,
+    look: Look,
+    corner: (f32, f32),
+    side: f32,
+) {
+    let pieces: Vec<u16> = match look {
+        Look::Shop(shop) => (0..64)
+            .map_while(|nth| faces(Look::Piece(shop, nth)))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let across = (pieces.len() as f32).sqrt().round() as usize;
+    if across > 1 {
+        let each = side / across as f32;
+        for (nth, &tile) in pieces.iter().enumerate() {
+            let (x, y) = ((nth % across) as f32, (nth / across) as f32);
+            let at = (corner.0 + x * each, corner.1 + y * each);
+            overlay.icon(at, (each, each), tile);
+        }
+        return;
+    }
+    faces(look)
+        .into_iter()
+        .for_each(|tile| overlay.icon(corner, (side, side), tile));
 }
 
 impl Card {
+    /// How high it is, its head and margins too, `w` across with its text at
+    /// `k`: no higher than what is in it asks for (D-570).
+    pub(crate) fn high(&self, w: f32, k: f32) -> f32 {
+        let rows = |many: usize, each: f32| many.max(1) as f32 * each;
+        let inside = match self {
+            Self::Graph { .. } => 118.0,
+            Self::Bars { bars, .. } => rows(bars.len(), 22.0),
+            Self::Tree { above, .. } => rows(if above.is_empty() { 2 } else { 3 }, 66.0),
+            Self::Web { .. } => 190.0,
+            Self::List { rows: all, .. } => rows(all.len(), 26.0),
+            Self::Profile { lines, .. } => 60.0 + rows(lines.len(), 25.0),
+            Self::Shelves { shelves, .. } => rows(shelves.len(), 26.0),
+            Self::Whole { parts, .. } => 44.0 + rows(parts.len(), 18.0),
+            Self::Moves { moves, .. } => rows(moves.len(), 24.0),
+            Self::Kit { bags, .. } => rows(bags.len(), 34.0).max(46.0),
+            Self::Body { needs, parts, .. } => {
+                rows(needs.len() + parts.len().max(1) + 1, 13.0).max(46.0)
+            }
+            Self::Thread { rows: all, .. } => 56.0 + rows(all.len(), 23.0),
+            Self::Laws { laws, .. } => 70.0 + rows(laws.len(), 17.0),
+            Self::Vote { runs, .. } => rows(runs.len(), 46.0),
+            Self::Path { takes, gives, .. } => {
+                28.0 + rows(takes.len().max(gives.len()).max(2), 44.0)
+            }
+            Self::Focus { name, facts, .. } => {
+                let size = (w * 0.34).min(72.0 * k);
+                let columns = |scale: f32| {
+                    let room = w - 16.0 * k - size * 1.1 - 8.0 * k;
+                    (room / (CELL.0 * k * scale)).floor().max(4.0) as usize
+                };
+                let head = antwika_gui::wrap(name, columns(1.5)).len() as f32 * 14.0 + 3.0;
+                let told = facts.iter().map(|(_, told)| {
+                    let lines = antwika_gui::wrap(told, columns(1.0)).len();
+                    11.0 + 9.0 * lines as f32
+                });
+                (head + told.sum::<f32>() + 8.0).max(size * 1.1 / k + 4.0)
+            }
+            Self::Estate { rows: all, .. } => 48.0 + rows(all.len(), 20.0),
+            Self::Fight { wounds, .. } => {
+                let wounds = wounds.iter().map(Vec::len).max().unwrap_or(0);
+                112.0 + wounds as f32 * 10.0
+            }
+            Self::Choice { wants, .. } => 54.0 + rows(wants.len(), 28.0),
+            Self::Figures { rows: all, .. } => {
+                let across = if all.len() > 3 { 2 } else { 1 };
+                rows(all.len().div_ceil(across), 40.0)
+            }
+            Self::Advert { .. } => 190.0,
+        };
+        (inside + 28.0) * k
+    }
+
     /// The figures in it, each with what it is of: what can be told apart from
     /// the same picture another time (D-565).
     pub(crate) fn figures(&self) -> Vec<(String, i64)> {
@@ -372,9 +458,7 @@ fn face(
         [230, 205, 130, 255],
     );
     overlay.fill(corner, (side, side), [52, 46, 62, 255]);
-    if let Some(tile) = faces(Look::One(who)) {
-        overlay.icon(corner, (side, side), tile);
-    }
+    pictured(overlay, faces, Look::One(who), corner, side);
     rimmed(overlay, (at.0, at.1 + size / 2.0 + 2.0 * k), k, INK, name);
 }
 
@@ -455,8 +539,11 @@ pub fn draw(
     };
     match card {
         Card::Graph {
-            values, minutes, ..
-        } => graph(overlay, values, *minutes, inside, k, age, tint),
+            values,
+            minutes,
+            leap,
+            ..
+        } => graph(overlay, (values, *minutes, *leap), inside, k, age, tint),
         Card::Bars { bars: all, .. } => bars(overlay, all, inside, k, age, tint, faces),
         Card::Tree {
             above, pair, below, ..
@@ -545,8 +632,7 @@ pub fn draw(
 /// Values over time as a line that draws itself, the last told in large.
 fn graph(
     overlay: &mut Overlay,
-    values: &[i64],
-    minutes: u64,
+    (values, minutes, leap): (&[i64], u64, Option<(usize, usize)>),
     area: Rect,
     k: f32,
     age: f32,
@@ -568,6 +654,20 @@ fn graph(
             area.y + high - (value - least) as f32 / span * high * 0.92 - high * 0.04,
         )
     };
+    // Where it leapt, lit once the line has come by (D-569).
+    if let Some((from, to)) = leap.filter(|_| age > 1.8) {
+        let value = |at: usize| values.get(at).copied().unwrap_or(0);
+        let (a, b) = (at(from, value(from)), at(to, value(to)));
+        let beat = 0.6 + 0.4 * (age * 5.0).sin().abs();
+        let ink = if value(to) < value(from) { BAD } else { GOOD };
+        let lit = [ink[0], ink[1], ink[2], (70.0 * beat) as u8];
+        let wide_ = (b.0 - a.0).max(6.0 * k);
+        overlay.fill((a.0, area.y), (wide_, high), lit);
+        let told = format!("{:+}", value(to) - value(from));
+        let half = wide(&told, 1.4 * k) / 2.0;
+        let x = (a.0 + wide_ / 2.0).clamp(area.x + half, area.x + area.w - half);
+        rimmed(overlay, (x, area.y + 2.0 * k), 1.4 * k, ink, &told);
+    }
     let shown = eased_in(age, 0.4, 1.6);
     let last = ((values.len().max(1) - 1) as f32 * shown) as usize;
     let mut before: Option<(f32, f32)> = None;
@@ -945,11 +1045,13 @@ mod tests {
                 title: "a long title that does not fit in the head of so small a card".into(),
                 values: vec![5, 9, -4, 7, 30],
                 minutes: 4,
+                leap: Some((1, 2)),
             },
             Card::Graph {
                 title: "nothing".into(),
                 values: vec![],
                 minutes: 0,
+                leap: None,
             },
             Card::Bars {
                 title: "bars".into(),
@@ -1172,5 +1274,43 @@ mod tests {
         };
         let (one, other) = (figures(&estate(4)), figures(&estate(9)));
         assert!(one.0 == other.0 && one.1 != other.1);
+    }
+
+    #[test]
+    fn a_picture_is_as_high_as_what_is_in_it_asks_for() {
+        // D-570.
+        let bars = |many: usize| Card::Bars {
+            title: "bars".into(),
+            bars: vec![("a".into(), 5, None); many],
+        };
+        assert!(bars(6).high(300.0, 1.0) > bars(2).high(300.0, 1.0) * 2.0);
+        assert_eq!(bars(3).high(300.0, 2.0), bars(3).high(300.0, 1.0) * 2.0);
+        for card in cards() {
+            let high = card.high(400.0, 1.0);
+            assert!((50.0..700.0).contains(&high), "{high}: {card:?}");
+        }
+    }
+
+    #[test]
+    fn a_workshop_is_drawn_whole_of_its_pieces_and_a_thing_of_its_one_tile() {
+        let drawn = |look: Look, pieces: usize| {
+            let mut overlay = Overlay::default();
+            let faces = |look: Look| match look {
+                Look::Piece(_, nth) => (nth < pieces).then_some(nth as u16),
+                _ => Some(99),
+            };
+            pictured(&mut overlay, &faces, look, (10.0, 20.0), 90.0);
+            let quads = overlay.quads().iter();
+            quads
+                .map(|it| (it.tile.unwrap(), it.at, it.size.0))
+                .collect::<Vec<_>>()
+        };
+        let whole = drawn(Look::Shop(3), 9);
+        assert_eq!(whole.len(), 9);
+        assert_eq!(whole[0], (0, (10.0, 20.0), 30.0));
+        assert_eq!(whole[5], (5, (70.0, 50.0), 30.0));
+        // One with no pieces, and anything else, is a tile.
+        assert_eq!(drawn(Look::Shop(3), 0), [(99, (10.0, 20.0), 90.0)]);
+        assert_eq!(drawn(Look::Kind(3), 9), [(99, (10.0, 20.0), 90.0)]);
     }
 }

@@ -1097,6 +1097,12 @@ fn what_one_owns_is_counted_and_whether_that_is_much() {
     let found = hall.of_one(2, 0);
     let estate = of(&found, About::Estate);
     let told = all(estate);
+    // Its ten coins are worth ten, beside its gems.
+    let worth = |card: &Card| match card {
+        Card::Estate { total, .. } => *total,
+        _ => 0,
+    };
+    assert!(worth(&estate.card) >= 50, "{:?}", estate.card);
     assert!(
         told.contains("Not one room") || told.contains("No door"),
         "{told}"
@@ -1485,5 +1491,171 @@ fn what_one_has_just_made_is_held_up() {
     assert!(
         all.iter().skip(1).all(|it| it.0 != "FRESH FROM THE BENCH"),
         "{all:?}"
+    );
+}
+
+#[test]
+fn what_leaps_all_at_once_is_told_with_what_came_just_before_it() {
+    // D-569: the mood creeps, and then falls off, right after a death.
+    let mut hall = Hall::new();
+    let mut almanac = Almanac::default();
+    let mood = |hall: &mut Hall, level: i32| {
+        for who in 0..6 {
+            hall.set(who, "Mood", &[("level", level.cast_unsigned())]);
+        }
+    };
+    let leaps = |hall: &Hall, almanac: &Almanac| {
+        let found = hall.found(almanac, 0);
+        found
+            .into_iter()
+            .find(|it| matches!(it.about, About::Leap(0)))
+    };
+    let mut at = 0;
+    let mut count = |hall: &mut Hall, almanac: &mut Almanac, level: i32| {
+        at += 150;
+        mood(hall, level);
+        hall.at(at);
+        almanac.count(&hall.eyes());
+        at
+    };
+    let mut when = 0;
+    for step in 0..30 {
+        when = count(&mut hall, &mut almanac, 600 - step);
+    }
+    assert!(leaps(&hall, &almanac).is_none(), "it only creeps");
+    hall.note(2, 3, 1, when as u32);
+    for step in 0..8 {
+        count(&mut hall, &mut almanac, 100 - step);
+    }
+    let leap = leaps(&hall, &almanac).expect("a drop");
+    let words = all(&leap);
+    assert!(
+        words.contains("from 57") && words.contains("died"),
+        "{words}"
+    );
+    let Card::Graph {
+        values,
+        leap: marked,
+        ..
+    } = &leap.more[0].1
+    else {
+        panic!("{:?}", leap.more);
+    };
+    let (from, to) = marked.unwrap();
+    assert!(values[from] > 500 && values[to] < 110 && values.len() < 38);
+    // Up again, for no reason anybody knows.
+    for step in 0..8 {
+        count(&mut hall, &mut almanac, 900 + step);
+    }
+    let words = all(&leaps(&hall, &almanac).expect("a jump"));
+    let says = &hall.eyes().cast.analysis;
+    assert!(
+        says.puzzled.iter().any(|it| {
+            let first = it.split(['[', '.']).next().unwrap();
+            words.contains(first)
+        }),
+        "{words}"
+    );
+}
+
+#[test]
+fn it_remembers_those_it_was_with_and_what_was_before() {
+    // D-568.
+    let mut hall = Hall::new();
+    hall.at(9000);
+    for who in 0..6 {
+        hall.set(who, "Mind", &[("task", 0), ("working", 1)]);
+        hall.set(who, "Mood", &[("level", 200)]);
+    }
+    // It slipped before, twice, and so did another.
+    hall.note(0, 15, 0, 400);
+    hall.note(0, 15, 0, 2000);
+    hall.note(1, 15, 1, 5000);
+    let mut director = Director::new(&hall.eyes(), camera(), 0);
+    shown(&hall, &mut director, 300);
+    for who in 0..6 {
+        hall.set(who, "Mood", &[("level", 640)]);
+    }
+    hall.note(0, 15, 0, 20_990);
+    hall.note(3, 15, 3, 20_990);
+    hall.at(21_000);
+    let events = hall.eyes().events(20_000, 21_000);
+    director.hear(&hall.eyes(), &events[..1]);
+    let all = shown(&hall, &mut director, 400);
+    let any = |words: &[&str]| {
+        all.iter()
+            .any(|it| words.iter().any(|word| it.2.contains(word)))
+    };
+    assert!(any(&["from 200", "at 200", "was 200", ", 200"]), "{all:?}");
+    let other = hall.eyes().events(20_000, 21_000)[1];
+    // Rich since, each of them, and in no other mood.
+    for who in 0..6 {
+        let gems = hall.thing("cut quartz", 90, Entity::NONE, 0);
+        let owner = [("by", hall.slot(who))];
+        hall.put(gems, "Owner", &owner);
+    }
+    hall.at(30_000);
+    director.hear(
+        &hall.eyes(),
+        &[Event {
+            when: 29_990,
+            ..other
+        }],
+    );
+    let more = shown(&hall, &mut director, 900);
+    assert!(more.iter().any(|it| it.2.contains("fortune")), "{more:?}");
+    let told: Vec<_> = all
+        .iter()
+        .chain(&more)
+        .filter(|it| it.0 == "WET FLOOR")
+        .collect();
+    assert!(
+        told.iter()
+            .any(|it| it.2.contains("third") || it.2.contains("fourth") || it.2.contains("fifth")),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn how_it_is_governed_is_told_again_only_once_that_is_another() {
+    let mut hall = Hall::new();
+    hall.at(4000);
+    for who in 0..6 {
+        hall.set(who, "Mind", &[("task", 0), ("working", 1)]);
+    }
+    let polity = hall.slots("Polity")[0];
+    let polity = hall.world.entities().entity_at(polity).unwrap();
+    let (one, other) = (hall.slot(0), hall.slot(1));
+    hall.put(
+        polity,
+        "Polity",
+        &[("treasurer", one), ("judge", other), ("tax", 100)],
+    );
+    let mut director = Director::new(&hall.eyes(), camera(), 0);
+    let count = |all: &[(String, String, String)]| {
+        all.iter().filter(|it| it.0 == "WHO RULES, AND HOW").count()
+    };
+    let first = shown(&hall, &mut director, 2400);
+    assert_eq!(count(&first), 1);
+    hall.put(polity, "Polity", &[("tax", 300)]);
+    assert_eq!(count(&shown(&hall, &mut director, 1500)), 1);
+}
+
+#[test]
+fn one_that_stands_far_apart_from_the_rest_is_pointed_out() {
+    let mut hall = Hall::new();
+    for who in 0..6 {
+        let balance = if who == 4 { 90 } else { 5 + who as u32 };
+        hall.set(who, "Account", &[("balance", balance)]);
+    }
+    let found = hall.found(&Almanac::default(), 0);
+    let ranks = found
+        .iter()
+        .find(|it| all(it).contains("90"))
+        .expect("ranks");
+    let words = all(ranks);
+    assert!(
+        words.contains("does not belong") || words.contains("how far out"),
+        "{words}"
     );
 }

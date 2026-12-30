@@ -322,16 +322,11 @@ fn pictured(
         return;
     };
     let pad = 8.0 * k;
-    // One's own is small, as high as it has reasons.
+    // One's own is small.
     let own = matches!(card, card::Card::Profile { .. });
-    let reasons = match card {
-        card::Card::Profile { lines, .. } => lines.len().max(1),
-        _ => 0,
-    };
-    let small = (84.0 + 27.0 * reasons as f32) * k;
     let area = if size.0 > size.1 {
         let w = size.0 * if own { 0.3 } else { 0.44 };
-        let h = if own { small } else { size.1 * 0.62 };
+        let h = size.1 * 0.62;
         Rect {
             x: size.0 - w - pad * 1.5,
             y: bar + pad * 1.5,
@@ -343,16 +338,28 @@ fn pictured(
             x: pad,
             y: bar * 2.0 + pad,
             w: size.0 - pad * 2.0,
-            h: if own { small } else { size.1 * 0.38 },
+            h: size.1 * 0.38,
         }
     };
     let age = on - shot.lands - 0.45;
+    let area = fitted(area, card, shot.since.get(page), k);
     // What changed since it was last shown, along its foot (D-565).
     let area = match shot.since.get(page) {
         Some(since) => card::since(overlay, since, area, k, age),
         None => area,
     };
     card::draw(overlay, card, area, k, age, tint, faces);
+}
+
+/// `area`, no higher than `card` and what is told `since` along its foot ask for
+/// (D-570).
+fn fitted(area: Rect, card: &card::Card, since: Option<&card::Since>, k: f32) -> Rect {
+    let foot = since.map_or(
+        0.0,
+        |since| if since.by.is_empty() { 0.0 } else { 15.0 * k },
+    );
+    let h = area.h.min(card.high(area.w, k) + foot);
+    Rect { h, ..area }
 }
 
 /// What is told away from the colony (D-554): a wall slides in over it, with a
@@ -409,6 +416,13 @@ fn studio(
     };
     let since = if at == 0 { on - 0.7 } else { on - 0.1 };
     let k = k * if tall { 1.0 } else { 1.2 };
+    // In the middle of what room there is.
+    let room = area.h;
+    let area = fitted(area, card, shot.since.get(at), k);
+    let area = Rect {
+        y: area.y + (room - area.h) / 2.0,
+        ..area
+    };
     let area = match shot.since.get(at) {
         Some(changed) => card::since(overlay, changed, area, k, since),
         None => area,

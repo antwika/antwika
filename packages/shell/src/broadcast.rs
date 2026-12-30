@@ -325,6 +325,28 @@ pub(crate) fn sentence(text: &str) -> String {
         })
 }
 
+/// `many` as one counts to it: third, 21st.
+fn nth(many: usize) -> String {
+    const FIRST: [&str; 10] = [
+        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+        "tenth",
+    ];
+    let word = many.checked_sub(1).and_then(|at| FIRST.get(at));
+    word.map_or_else(
+        || {
+            let end = match (many % 100, many % 10) {
+                (11..=13, _) => "th",
+                (_, 1) => "st",
+                (_, 2) => "nd",
+                (_, 3) => "rd",
+                _ => "th",
+            };
+            format!("{many}{end}")
+        },
+        ToString::to_string,
+    )
+}
+
 /// How long before `now` the tick `when` was, at `clock` ticks a second.
 pub(crate) fn ago(now: u64, when: u64, clock: u32) -> String {
     let seconds = now.saturating_sub(when) / u64::from(clock.max(1));
@@ -636,7 +658,7 @@ const WAITS: f32 = 60.0;
 /// How many shots it remembers, to vary what it shows; and how many
 /// stories, to go back to.
 const VARIES: usize = 6;
-const REMEMBERS: usize = 40;
+const REMEMBERS: usize = 1200;
 
 /// Who picks what is on the channel, and the camera that shows it (D-541).
 #[derive(Clone, Debug, Default)]
@@ -659,6 +681,10 @@ pub struct Director {
     /// The place found that is to be walked through, and what is left of a walk
     /// (D-564); and what the one it is with is making, how far along, and how
     /// many of it there were before.
+    /// How each it was with was when it left it: when, its mood and what it was
+    /// worth (D-568); and how the colony was governed when that was last told.
+    left: BTreeMap<Entity, (u64, i64, i64)>,
+    governed: String,
     /// The figures of each picture shown, and when that was (D-565).
     figures: BTreeMap<String, (u64, Vec<(String, i64)>)>,
     found: Option<Entity>,
@@ -715,10 +741,9 @@ impl Director {
             seed: crate::vary::mixed(eyes.world.tick() as u32),
             ..Self::default()
         };
-        // An hour of play back: what there is to recall.
+        // All there is in the colony's book: what there is to recall.
         let now = eyes.world.tick();
-        let hour = u64::from(eyes.cast.clock).saturating_mul(3600);
-        let past = eyes.events(now.saturating_sub(hour), now);
+        let past = eyes.events(0, now);
         for event in past {
             director.remember(eyes, &event);
         }
@@ -967,6 +992,9 @@ impl Director {
                 Some(sentence(&line.replace("{ago}", &ago)))
             }));
         }
+        // Or, how often such has been before (D-568).
+        let related = lines.len() < 4 && kind == 0;
+        lines.extend(related.then(|| self.relates(eyes, &event)).flatten());
         // And what it makes of it, itself.
         let lately = eyes
             .world
@@ -1011,6 +1039,30 @@ impl Director {
             lasts,
         });
         Some(())
+    }
+
+    /// What `event` is among all it remembers: the how manieth of its kind to
+    /// happen to the same one, or, of a few, to anybody, and the last there was
+    /// (D-568).
+    fn relates(&mut self, eyes: &Eyes<'_>, event: &Event) -> Option<String> {
+        let alike = |shown: &&Shown| {
+            shown.event.of == event.of && shown.event.when < event.when && !shown.recap.is_empty()
+        };
+        let before: Vec<&Shown> = self.log.iter().filter(alike).collect();
+        let own = before.iter().filter(|shown| shown.event.who == event.who);
+        let own: Vec<&&Shown> = own.collect();
+        let links = &eyes.cast.links;
+        let (lines, many, last) = match own.last() {
+            Some(last) => (&links.nth_who, own.len(), **last),
+            None => (&links.nth_kind, before.len(), *before.last()?),
+        };
+        let last = last.clone();
+        let ago = ago(eyes.world.tick(), last.event.when, eyes.cast.clock);
+        self.turn(lines, |line| {
+            let line = line.replace("{nth}", &nth(many + 1));
+            let line = line.replace("{recap}", &last.recap).replace("{ago}", &ago);
+            eyes.fill(&line, event)
+        })
     }
 
     /// How it comes to `event`: cutting in, on with the same one, back to one
@@ -1162,14 +1214,17 @@ impl Director {
             _ => None,
         };
         let new = self.urgent(eyes);
-        let mut lately = self.insights.iter().rev().take(4).map(|it| it.0);
+        let mut lately = self.insights.iter().rev().take(3).map(|it| it.0);
         let lately: Vec<About> = lately.by_ref().collect();
         let told = |about: About| {
             let asked = owes == Some(about) || (new && about == About::Works);
             !asked && lately.contains(&about)
         };
         let found = self.almanac.reports(eyes, &past, lot);
-        let found = found.into_iter().filter(|it| !told(it.about));
+        // How it is governed, only if that is another than when last told of.
+        let governs = |it: &Insight| format!("{:?}{:?}", it.card, it.more);
+        let same = |it: &Insight| it.about == About::Polity && governs(it) == self.governed;
+        let found = found.into_iter().filter(|it| !told(it.about) && !same(it));
         let next = found
             .filter_map(|it| Some((eyes.find(it.who)?.1, it)))
             .max_by_key(|(_, it)| {
@@ -1182,6 +1237,9 @@ impl Director {
         };
         if it.about == About::Works {
             self.almanac.fresh.clear();
+        }
+        if it.about == About::Polity {
+            self.governed = governs(&it);
         }
         self.present(eyes, it, Entity::NONE, place);
         true
@@ -1688,6 +1746,15 @@ mod tests {
                 ..Self::default()
             }
         }
+    }
+
+    #[test]
+    fn one_counts_as_one_says_it() {
+        let said = [1, 3, 10, 11, 12, 21, 22, 43, 24].map(nth);
+        let words = [
+            "first", "third", "tenth", "11th", "12th", "21st", "22nd", "43rd", "24th",
+        ];
+        assert_eq!(said, words);
     }
 
     #[test]

@@ -1201,6 +1201,11 @@ pub struct Analysis {
     pub falls: Vec<String>,
     pub rises: Vec<String>,
     pub ends: Vec<String>,
+    /// Of a sudden jump or drop, `{times}` its usual step; and of
+    /// one that stands far apart from the rest (D-569).
+    pub jumps: Vec<String>,
+    pub drops: Vec<String>,
+    pub apart: Vec<String>,
     /// What lies behind it, by the reasons, by what happened; or nothing.
     pub because: Vec<String>,
     pub after: Vec<String>,
@@ -1237,6 +1242,12 @@ pub struct ShowLinks {
     pub breaking: Vec<String>,
     /// Before what it recalls of the one it shows.
     pub recall: Vec<String>,
+    /// Of what happened to the same one before, the `{nth}` time; and of the
+    /// `{nth}` of its kind, whoever it happened to, `{recap}` the last (D-568).
+    #[serde(default)]
+    pub nth_who: Vec<String>,
+    #[serde(default)]
+    pub nth_kind: Vec<String>,
     /// Before the story so far.
     pub recap: Vec<String>,
 }
@@ -1303,6 +1314,10 @@ pub struct Follows {
     pub title: String,
     pub meet: Vec<String>,
     pub again: Vec<String>,
+    /// What is another with one it was with before, `{what}` from `{from}` to
+    /// `{to}` (D-568).
+    #[serde(default)]
+    pub since: Vec<String>,
     pub soon: Vec<String>,
 }
 

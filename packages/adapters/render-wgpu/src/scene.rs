@@ -2049,6 +2049,15 @@ impl Scene {
         })
     }
 
+    /// The tiles of the picture in pieces whose first is `tile`, row by row, as
+    /// many across as down; none, if it is one tile alone (D-292).
+    #[must_use]
+    pub fn pieces(&self, tile: u16) -> &[u16] {
+        let mut rules = self.rules.iter();
+        let found = rules.find_map(|rule| rule.pieces.get(&tile));
+        found.map_or(&[], Vec::as_slice)
+    }
+
     /// Where in its tile the picture of `tile` is: its left and top, and
     /// how wide and high, each as a share of the tile (D-461). The whole
     /// tile, for one the tileset says nothing of.

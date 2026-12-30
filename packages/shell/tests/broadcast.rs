@@ -470,7 +470,7 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
     let known = [
         "who", "other", "the", "level", "where", "amount", "ago", "recap", "holds", "pack",
         "packs", "worn", "wornby", "making", "takes", "done", "use", "stock", "years", "trade",
-        "jobs", "coins", "debt", "friend", "foe", "hurt",
+        "jobs", "coins", "debt", "friend", "foe", "hurt", "nth",
     ];
     let stories = cast.stories.iter().flat_map(|it| {
         assert!(!it.title.is_empty() && !it.say.is_empty() && it.tiles > 3);
@@ -492,6 +492,8 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
         &links.else_,
         &links.breaking,
         &links.recall,
+        &links.nth_who,
+        &links.nth_kind,
         &links.recap,
         &cast.opening,
     ];
