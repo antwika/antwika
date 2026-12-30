@@ -8198,7 +8198,8 @@ fn mind<'a>(
             }
             let held_till = target.hold;
             // At nothing meanwhile: at what it was, it did it once more.
-            let chosen = if breath || (can_wait && idle && now < held_till) {
+            let resting = breath || (can_wait && idle && now < held_till);
+            let chosen = if resting {
                 Choice {
                     score: chosen.score,
                     rule: chosen.rule,
@@ -9163,7 +9164,11 @@ fn mind<'a>(
                 && (on_its_level || there(target.z))
                 && marked(at, target.z)
                 && !shared_rock;
-            let gone = fetch.is_none() && dwarf.task == MINE && !has_rock;
+            // While it stands a breath it looks for none, nor does one too young
+            // to dig (D-558): work with no place yet, it was given the nearest
+            // rock there and then, a child too.
+            let looks = !resting && !young;
+            let gone = fetch.is_none() && dwarf.task == MINE && !has_rock && looks;
             if gone {
                 // The nearest free rock it can mine, of those `worth` it.
                 // Only where its region has such rock free (D-455): with

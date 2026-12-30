@@ -45,7 +45,7 @@ const TILES: f32 = 10.0;
 /// How many insights a part has at the most, and after how many parts comes
 /// one that is of them all, or the story so far.
 const INSIGHTS: usize = 2;
-const BETWEEN: usize = 3;
+const BETWEEN: usize = 2;
 /// How many it remembers to have stayed with, not to go back to so soon.
 const LED: usize = 6;
 /// How often the world to come is looked at, in seconds of play.
@@ -189,9 +189,14 @@ impl Director {
         }
         if self.part.take().is_some() {
             self.parts = self.parts.saturating_add(1);
-            // Now and then, between two, what is of them all.
+            // Between two, what will not wait; and every other time what is of
+            // them all: away from the colony, or over it.
             let turn = self.parts.checked_rem(BETWEEN) == Some(0);
-            if turn && (self.explain(eyes, None) || self.recap(eyes, None)) {
+            if (self.urgent(eyes) || turn) && self.feature(eyes) {
+                return;
+            }
+            let other = self.parts.checked_rem(BETWEEN * 3) == Some(1);
+            if other && self.parts > 1 && (self.explain(eyes, None) || self.recap(eyes, None)) {
                 return;
             }
         }
@@ -204,13 +209,23 @@ impl Director {
                     self.meet(eyes);
                 }
             }
-            // Nothing goes on at all: time to look back, once, and wait.
+            // Nothing goes on at all: time to look back, once, and wait over
+            // the colony; never away from it, where it stands still.
             None => {
-                let looked = self.shot.as_ref().map(|it| it.event.who) == Some(Entity::NONE);
-                if looked || !self.recap(eyes, None) {
+                let on = self.shot.as_ref();
+                let looked = on.is_some_and(|it| it.event.who == Entity::NONE && !it.studio);
+                let away = on.is_some_and(|it| it.studio);
+                if looked && self.watched < IDLE {
+                    self.watched += WATCHES;
                     self.shot
                         .iter_mut()
                         .for_each(|shot| shot.lasts = shot.age + WATCHES);
+                    return;
+                }
+                self.watched = 0.0;
+                let more = !away && self.feature(eyes);
+                if !more && !self.recap(eyes, None) {
+                    self.open(eyes);
                 }
             }
         }
@@ -267,7 +282,9 @@ impl Director {
     /// what lies behind it. Whether there was any.
     fn beat(&mut self, eyes: &Eyes<'_>, part: &Part, stakes: bool) -> bool {
         self.part.iter_mut().for_each(|part| part.beats += 1);
-        let behind = !stakes && part.insights < INSIGHTS;
+        // Nor right after something grave: first what comes of it.
+        let grave = self.shot.as_ref().is_some_and(|shot| shot.weight >= STAKES);
+        let behind = !stakes && !grave && part.insights < INSIGHTS;
         if behind && part.beats % 2 == 1 && self.behind(eyes, part.lead) {
             return true;
         }
@@ -418,25 +435,18 @@ impl Director {
         let follow = &eyes.cast.follow;
         let role = eyes.does(lead.slot);
         let known = self.met.contains(&lead);
-        let fill = |line: &String| {
+        let say = if known { &follow.again } else { &follow.meet };
+        let fill = |line: &str| {
             let line = match &role {
                 Some(role) => line.replace("{role}", role),
-                None => line.clone(),
+                None => line.to_string(),
             };
-            Some(line).filter(|line| !line.contains("{role}"))
+            eyes.fill(&line, &event)
         };
-        let (which, said) = if known {
-            (1, &follow.again)
-        } else {
-            (0, &follow.meet)
-        };
-        let said: Vec<String> = said.iter().filter_map(fill).collect();
-        let said = self.turn(5, which, &said).cloned();
-        let mut lines: Vec<String> = said
-            .into_iter()
-            .filter_map(|line| eyes.fill(&line, &event))
-            .collect();
-        let lot = self.used.values().sum::<usize>();
+        let mut lines: Vec<String> = self.turn(say, fill).into_iter().collect();
+        // Something of its own, before how it is.
+        lines.extend(self.turn(&eyes.cast.details, |line| eyes.fill(line, &event)));
+        let lot = self.lot() as usize;
         let why = eyes.why(lead, lot);
         if why.is_some() {
             self.reasoned.insert(lead, eyes.world.tick());
@@ -445,8 +455,17 @@ impl Director {
         let comes = self.coming.events.iter().any(|event| {
             event.who == lead && eyes.story(event).is_some_and(|it| it.weight >= TELLING)
         });
-        let hint = self.turn(5, 2, &follow.soon).cloned().filter(|_| comes);
-        lines.extend(hint.and_then(|line| eyes.fill(&line, &event)));
+        // In its own words, if it has thought of anything of late.
+        let lately = u64::from(eyes.cast.clock) * 60;
+        let lately = eyes.world.tick().saturating_sub(lately);
+        let quote = eyes.quote(lead, lately);
+        if let Some(quote) = quote.filter(|it| self.quoted.as_ref() != Some(it)) {
+            lines.push(format!("\"{quote}\""));
+            self.quoted = Some(quote);
+        }
+        if comes {
+            lines.extend(self.turn(&follow.soon, |line| eyes.fill(line, &event)));
+        }
         let link = self.link(eyes, &event, false, last == Some(lead));
         self.shown(&event);
         let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(6.0);
@@ -459,6 +478,8 @@ impl Director {
             tone: Tone::Plain,
             names: Vec::new(),
             card,
+            more: Vec::new(),
+            studio: false,
             stamp: None,
             breaking: false,
             lands: 0.0,

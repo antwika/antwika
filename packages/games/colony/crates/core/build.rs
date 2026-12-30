@@ -56,6 +56,8 @@ fn main() {
     let thoughts = read("thoughts.ron");
     content.push_str(&named("thoughts", &thoughts));
     content.push_str(&weighing(&thoughts));
+    content.push_str(&named("pasts", &read("pasts.ron")));
+    content.push_str(&named("hopes", &read("hopes.ron")));
     content.push_str(&worn_to_carry(&read("kinds.ron")));
     content.push_str(&smelling(
         &read("smells.ron"),

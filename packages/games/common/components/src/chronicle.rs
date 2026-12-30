@@ -68,6 +68,13 @@ pub const SLEW: u32 = 29;
 pub const SLAIN: u32 = 30;
 /// Was laid to rest under a cairn (D-541).
 pub const LAID_TO_REST: u32 = 31;
+/// Was voted treasurer, `amount` votes for it, after `other`, if there was
+/// one (D-556).
+pub const VOTED_TREASURER: u32 = 32;
+/// Was voted judge, the same.
+pub const VOTED_JUDGE: u32 = 33;
+/// Was voted out of the judge's office, `amount` votes against it (D-556).
+pub const OUSTED: u32 = 34;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

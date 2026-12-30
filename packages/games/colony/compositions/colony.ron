@@ -57,6 +57,10 @@
             // who quarrelled in their first hard hour hated each other for
             // good, talked to nobody and had no children.
             "forgive": 60,
+            // A friend of one shoved, shouted at or stolen from takes its side,
+            // and warms to whoever feeds it; and what was done `deep` times
+            // and more is let go of half as fast (D-552).
+            "sides": 20, "deep": 3,
             // The ticks within which what goes on, grief, a loss, being
             // fed, is noted only once (D-102). How the places it is at move
             // its mood is in the tuning, as `appeal` tells of it too

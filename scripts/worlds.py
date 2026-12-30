@@ -1624,6 +1624,11 @@ def appearance():
     said = ", ".join(f'"{says}"' for thought in content("thoughts") for says in thought["says"])
     text = re.sub(r'(component: "Musing", by: "who", fields: \[\(field: "when", clock: 15, then: "  "\), \(field: "what", values: \[)[^\]]*\]',
                   lambda found: found.group(1) + said + "]", text)
+    # And what lies behind a thought and before it (D-553), after none.
+    for field, name in (("past", "pasts"), ("hope", "hopes")):
+        said = ", ".join(['""'] + [f'"{says}"' for thought in content(name) for says in thought["says"]])
+        text, count = re.subn(rf'(\(field: "{field}", values: \[)[^\]]*\]', lambda found: found.group(1) + said + "]", text)
+        assert count == 1, name
     kinds = content("kinds")
 
     def listed(names, indent):

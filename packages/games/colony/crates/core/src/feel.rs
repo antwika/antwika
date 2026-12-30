@@ -276,6 +276,9 @@ pub struct Keeping {
     /// hates another, each noted as it is crossed (D-424).
     pub friend: i32,
     pub hate: i32,
+    /// How many turns, good or ill, make a feeling last twice as long
+    /// (D-552); none, at 0.
+    pub deep: u32,
 }
 
 /// What each feels for each other, by who feels it (D-455): each one's
@@ -401,8 +404,10 @@ pub fn regard(
     regards: &mut WriteColumn<'_>,
     thing: impl Fn(u32) -> Entity,
     keeping: Keeping,
+    sided: &BTreeMap<(u32, u32), Entity>,
 ) -> Vec<PluginCommand> {
     let mut commands = Vec::new();
+    let now = u32::try_from(keeping.tick & u64::from(u32::MAX)).unwrap_or(0);
     // The first regards of each, the strongest first, no more than it
     // holds: those past it would be forgotten as soon as made (D-135).
     let mut first: BTreeMap<u32, Vec<(std::cmp::Reverse<u32>, u32, i32)>> = BTreeMap::new();
@@ -425,6 +430,14 @@ pub fn regard(
                         FeelWrites::note,
                         note(thing(who), what, thing(whom), when, 0).to_words(),
                     )]));
+                }
+                bond::marked(&mut regard);
+                // Whose side it first took against that one (D-552).
+                if let Some(&friend) = sided.get(&(who, whom))
+                    && held >= 0
+                    && regard.warmth < 0
+                {
+                    regard.through = friend;
                 }
                 regard.write(words);
             }),
@@ -461,6 +474,11 @@ pub fn regard(
                     who: thing(who),
                     whom: thing(whom),
                     warmth,
+                    since: now,
+                    best: warmth.max(0),
+                    worst: warmth.min(0),
+                    through: sided.get(&(who, whom)).copied().unwrap_or(Entity::NONE),
+                    ..Regard::default()
                 }
                 .to_words(),
             )])
@@ -477,6 +495,19 @@ pub fn regard(
             } else {
                 cooling
             }) {
+                continue;
+            }
+            // What was done over and over is let go of half as fast (D-552).
+            let every = if regard.warmth < 0 {
+                keeping.forgive
+            } else {
+                keeping.fade
+            };
+            let odd = keeping
+                .tick
+                .checked_div(every)
+                .is_some_and(|times| times % 2 == 1);
+            if odd && bond::lasts(&regard, keeping.deep) {
                 continue;
             }
             regard.warmth = regard.warmth.saturating_sub(regard.warmth.signum());

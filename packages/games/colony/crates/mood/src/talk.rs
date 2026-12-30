@@ -612,6 +612,8 @@ mod tests {
             who: Entity::new(1, 0),
             whom: Entity::new(3, 0),
             warmth,
+            through: Entity::NONE,
+            ..Regard::default()
         };
         scene.with(REGARD, 40, regard.to_words())
     }

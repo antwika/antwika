@@ -35,6 +35,12 @@ struct Hall {
 
 impl Hall {
     fn new() -> Self {
+        let hall = Self::of(&Six);
+        assert_eq!(hall.dwarves.len(), 6);
+        hall
+    }
+
+    fn of(data: &dyn DataSource) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let host = StaticHost::new()
             .with("common_systems", common_systems::descriptor)
@@ -42,7 +48,7 @@ impl Hall {
         let session = Session::new(
             Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api())),
             COLONY,
-            &Six,
+            data,
             Box::new(host),
             Box::new(FsStorage::new(dir.path())),
         )
@@ -54,7 +60,6 @@ impl Hall {
         let dwarves: Vec<Entity> = dwarves
             .map(|&slot| world.entities().entity_at(slot).unwrap())
             .collect();
-        assert_eq!(dwarves.len(), 6);
         Self {
             world,
             assets,
@@ -144,6 +149,11 @@ impl Hall {
         let past = |_, _| Some(("they had a row".to_string(), "a minute ago".to_string()));
         almanac.insights(&self.eyes(), &past, lot)
     }
+}
+
+/// All that `insight` says.
+fn all(insight: &Insight) -> String {
+    insight.lines.join(" ")
 }
 
 fn of(found: &[Insight], about: About) -> &Insight {
@@ -515,4 +525,518 @@ fn the_channel_tells_why_and_what_was_before_and_shows_what_it_works_out() {
         insights.windows(2).all(|two| two[0].0.of != two[1].0.of),
         "{insights:?}"
     );
+}
+
+impl Hall {
+    /// A thing of the kind called `kind`, `count` of it, hung `how` from `to`.
+    fn thing(&mut self, kind: &str, count: u32, to: Entity, how: u32) -> Entity {
+        let inspect = self.assets.appearance.inspect.as_ref().unwrap();
+        let names = inspect.names.iter().find(|it| it.component == "Stack");
+        let number = names
+            .unwrap()
+            .values
+            .iter()
+            .position(|it| it == kind)
+            .unwrap();
+        let stack = [("kind", number as u32), ("count", count)];
+        let mut parts = vec![
+            self.words("Stack", None, &stack),
+            self.words("Attached", None, &[("to", to.slot), ("how", how)]),
+            self.words("Tile", None, &[("x", 3), ("y", 4)]),
+        ];
+        parts.sort_by_key(|part| part.0);
+        let before: Vec<u32> = self.slots("Stack");
+        self.world.apply(vec![Command::Spawn(parts)]);
+        let new = self
+            .slots("Stack")
+            .into_iter()
+            .find(|it| !before.contains(it));
+        self.world.entities().entity_at(new.unwrap()).unwrap()
+    }
+
+    fn slots(&self, component: &str) -> Vec<u32> {
+        let id = self.world.component_id(component).unwrap();
+        self.world.set(id).unwrap().slots().to_vec()
+    }
+
+    /// `component` on the entity `on` with `fields` so.
+    fn put(&mut self, on: Entity, component: &str, fields: &[(&str, u32)]) {
+        let (component, value) = self.words(component, Some(on), fields);
+        self.world.apply(vec![Command::Insert {
+            entity: on,
+            component,
+            value,
+        }]);
+    }
+
+    /// The hand of `who` whose scene entity comes first: it hangs from the
+    /// chest or an arm, not from the dwarf itself.
+    fn hand(&self, who: usize) -> Entity {
+        let id = self.world.component_id("Attached").unwrap();
+        let set = self.world.set(id).unwrap();
+        let root = |slot: u32| {
+            let from = |slot: &u32| set.get(*slot).filter(|it| it[2] == 1).map(|it| it[0]);
+            std::iter::successors(Some(slot), from).last().unwrap()
+        };
+        let mut hands = self.slots("Hand").into_iter();
+        let slot = hands.find(|&hand| root(hand) == self.slot(who)).unwrap();
+        self.world.entities().entity_at(slot).unwrap()
+    }
+
+    fn reports(&self, almanac: &Almanac, lot: usize) -> Vec<Insight> {
+        almanac.reports(&self.eyes(), &|_, _| None, lot)
+    }
+}
+
+#[test]
+fn what_the_colony_has_where_it_is_and_what_became_of_it_is_reported() {
+    let mut hall = Hall::new();
+    let mut almanac = Almanac::default();
+    hall.at(100);
+    almanac.count(&hall.eyes());
+    let none = Entity::NONE;
+    let found = hall.reports(&almanac, 0);
+    let stores = of(&found, About::Stores);
+    assert!(stores.studio && matches!(stores.card, Card::Shelves { .. }));
+    // Some minutes on there is more of one thing, and none of another.
+    let logs = hall.thing("log", 5, none, 0);
+    hall.at(400);
+    almanac.count(&hall.eyes());
+    hall.world.apply(vec![Command::Despawn(logs)]);
+    hall.thing("plank", 30, none, 0);
+    hall.at(700);
+    almanac.count(&hall.eyes());
+    let mut almanac_since = Almanac::default();
+    hall.at(100);
+    almanac_since.count(&hall.eyes());
+    hall.at(4000);
+    hall.thing("mushroom", 40, none, 0);
+    let stores = of(&hall.reports(&almanac_since, 3), About::Stores).clone();
+    let moved = stores.more.iter().find_map(|(_, card)| match card {
+        Card::Moves { moves, .. } => Some(moves.clone()),
+        _ => None,
+    });
+    assert!(moved.is_none(), "no count since: {moved:?}");
+    almanac_since.count(&hall.eyes());
+    let stores = of(&hall.reports(&almanac_since, 3), About::Stores).clone();
+    let moved = stores.more.iter().find_map(|(_, card)| match card {
+        Card::Moves { moves, .. } => Some(moves.clone()),
+        _ => None,
+    });
+    let moved = moved.unwrap();
+    assert_eq!((moved[0].1.as_str(), moved[0].2), ("mushroom", 40));
+    assert!(all(&stores).contains("40") || all(&stores).contains("mushroom"));
+    // Most of it lies about, and there is a stockpile to put it on.
+    hall.add("Mark", &[("kind", 3)]);
+    let slot = *hall.slots("Mark").last().unwrap();
+    let pile = hall.world.entities().entity_at(slot).unwrap();
+    hall.put(pile, "Tile", &[("x", 3), ("y", 4), ("z", 0)]);
+    let whole = |hall: &Hall| {
+        let found = hall.reports(&almanac_since, 0);
+        let more = of(&found, About::Stores).more.clone();
+        more.into_iter().find_map(|(_, card)| match card {
+            Card::Whole { parts, .. } => Some(parts),
+            _ => None,
+        })
+    };
+    let parts = whole(&hall).unwrap();
+    let count = |parts: &[(String, i64)], name: &str| {
+        parts
+            .iter()
+            .find(|part| part.0 == name)
+            .map_or(0, |part| part.1)
+    };
+    assert_eq!(count(&parts, "on the stockpiles"), 70, "{parts:?}");
+    hall.put(pile, "Tile", &[("x", 9), ("y", 9), ("z", 0)]);
+    let parts = whole(&hall).unwrap();
+    assert_eq!(count(&parts, "lying about"), 70, "{parts:?}");
+}
+
+#[test]
+fn what_one_carries_and_how_it_fares_is_told_of_it() {
+    let mut hall = Hall::new();
+    let almanac = Almanac::default();
+    let past = |_, _| None;
+    let one = hall.dwarves[0];
+    let told = |hall: &Hall, lot: usize| almanac.insights_of(&hall.eyes(), &past, lot, one);
+    // Its pack with some things in it, and a cut hand.
+    let pack = hall.thing("bark pack", 1, one, 4);
+    hall.put(pack, "Container", &[("capacity", 8000)]);
+    // And all that wears worn through.
+    for slot in hall.slots("Stack") {
+        let thing = hall.world.entities().entity_at(slot).unwrap();
+        hall.put(thing, "Wear", &[("used", 1_000_000)]);
+    }
+    hall.thing("log", 3, pack, 3);
+    let hand = hall.hand(0);
+    hall.thing("plank", 2, hand, 2);
+    hall.put(hand, "Health", &[("amount", 30), ("most", 100)]);
+    hall.put(hand, "Wound", &[("kind", 2)]);
+    hall.set(0, "Water", &[("amount", 10), ("most", 100)]);
+    for lot in 0..4 {
+        let found = told(&hall, lot);
+        let kit = all(of(&found, About::Kit));
+        assert!(kit.contains("3 logs") && kit.contains("100"), "{kit}");
+        let body = of(&found, About::Body);
+        assert!(
+            all(body).contains("a cut") && all(body).contains("10 of a hundred"),
+            "{body:?}"
+        );
+        let Card::Body { needs, parts, .. } = &body.card else {
+            panic!("{body:?}")
+        };
+        assert!(needs.iter().any(|need| need == &("water".to_string(), 10)));
+        assert_eq!((parts[0].1, parts[0].2.as_str()), (30, "cut"));
+    }
+    // Only sore, and then well.
+    hall.put(hand, "Wound", &[("kind", 0)]);
+    assert!(!all(of(&told(&hall, 0), About::Body)).contains("a cut"));
+    hall.put(hand, "Health", &[("amount", 100)]);
+    let well = told(&hall, 0);
+    let Card::Body { parts, .. } = &of(&well, About::Body).card else {
+        panic!("a body")
+    };
+    assert!(parts.is_empty(), "{parts:?}");
+    // The dead carry nothing worth telling.
+    hall.set(0, "Dead", &[]);
+    assert!(told(&hall, 0).iter().all(|it| it.about != About::Kit));
+}
+
+#[test]
+fn all_that_came_between_two_is_told_with_what_is_to_come() {
+    let mut hall = Hall::new();
+    let almanac = Almanac::default();
+    let one = hall.dwarves[0];
+    let tie = |hall: &mut Hall, who: usize, whom: usize, warmth: i32, more: &[(&str, u32)]| {
+        let (who, whom) = (hall.slot(who), hall.slot(whom));
+        let mut fields = vec![
+            ("who", who),
+            ("whom", whom),
+            ("warmth", warmth.cast_unsigned()),
+            ("through", u32::MAX),
+        ];
+        fields.extend(more);
+        hall.add("Regard", &fields);
+    };
+    let friend = hall.slot(2);
+    // Friends once; then rows, a friend's side taken; two against one, and one
+    // against the other; and they have a child.
+    let more = [("best", 300), ("bad", 4), ("good", 1), ("through", friend)];
+    tie(&mut hall, 0, 1, -700, &more);
+    tie(&mut hall, 1, 0, 200, &[]);
+    tie(&mut hall, 3, 1, -300, &[]);
+    tie(&mut hall, 4, 0, -300, &[]);
+    for parent in [0, 1] {
+        let (parent, child) = (hall.slot(parent), hall.slot(5));
+        hall.add("Kin", &[("parent", parent), ("child", child)]);
+    }
+    hall.at(9000);
+    hall.note(0, 17, 1, 100);
+    hall.note(1, 18, 0, 50);
+    let past = |_, _| Some(("they had a row".to_string(), "a minute ago".to_string()));
+    let thread = |hall: &Hall, lot: usize| {
+        let found = almanac.insights_of(&hall.eyes(), &past, lot, one);
+        of(&found, About::Thread).clone()
+    };
+    let cold = thread(&hall, 0);
+    assert_eq!(cold.lines.len(), 10, "every layer: {:?}", cold.lines);
+    let names = ["Dorna", "Brakk"].map(|name| all(&cold).contains(name));
+    assert_eq!(names, [true, true]);
+    let Card::Thread { rows, warmth, .. } = &cold.card else {
+        panic!("{cold:?}")
+    };
+    assert_eq!(*warmth, (-700, 200));
+    assert_eq!(
+        rows.iter().map(|row| row.2).collect::<Vec<_>>(),
+        [true, false]
+    );
+    // Over the colony it is told beside it; and away from it by itself.
+    assert!(!cold.studio);
+    let found = hall.reports(&almanac, 0);
+    assert!(of(&found, About::Thread).studio);
+    // The warm, young and old, and one that does not know of it.
+    let mut hall = Hall::new();
+    tie(
+        &mut hall,
+        0,
+        1,
+        300,
+        &[("worst", (-500_i32).cast_unsigned())],
+    );
+    let young = thread(&hall, 0);
+    tie(&mut hall, 0, 2, 900, &[("good", 2)]);
+    tie(&mut hall, 2, 0, 900, &[]);
+    let dear = thread(&hall, 0);
+    assert!(
+        young.lines.len() > 3 && dear.lines.len() == 4,
+        "{young:?} {dear:?}"
+    );
+    assert_ne!(young.lines.last(), dear.lines.last());
+}
+
+#[test]
+fn what_is_new_is_told_with_what_it_is_made_of_and_what_comes_of_it() {
+    let mut hall = Hall::new();
+    let mut almanac = Almanac::default();
+    hall.at(100);
+    almanac.count(&hall.eyes());
+    // Nothing is new yet: of a trade they have, if they have one.
+    let shop = |hall: &mut Hall, number: u32| {
+        hall.add("Workshop", &[("number", number)]);
+    };
+    for number in 0..27 {
+        if hall
+            .reports(&almanac, 0)
+            .iter()
+            .any(|it| it.about == About::Works)
+        {
+            break;
+        }
+        shop(&mut hall, number);
+    }
+    let old = of(&hall.reports(&almanac, 0), About::Works).clone();
+    let Card::Path { middle, .. } = &old.card else {
+        panic!("{old:?}")
+    };
+    assert!(middle.known && old.title == "What they can make");
+    // A thing never made before, and what else is new with it.
+    hall.thing("stone blocks", 1, Entity::NONE, 0);
+    hall.thing("stool", 1, Entity::NONE, 0);
+    hall.at(400);
+    almanac.count(&hall.eyes());
+    let new = of(&hall.reports(&almanac, 0), About::Works).clone();
+    assert_eq!(new.title, "Something new", "{new:?}");
+    let Card::Path {
+        takes,
+        middle,
+        gives,
+        done,
+        ..
+    } = &new.card
+    else {
+        panic!("{new:?}")
+    };
+    assert!(middle.known && !takes.is_empty() && done.0 >= 2 && done.1 >= 2);
+    assert!(gives.len() <= 4);
+    assert!(all(&new).contains(&middle.name), "{new:?}");
+    // And a place to make things in, sooner than any thing.
+    let had = hall.slots("Workshop").len();
+    shop(&mut hall, 3);
+    assert!(hall.slots("Workshop").len() > had);
+    hall.at(700);
+    almanac.count(&hall.eyes());
+    let new = of(&hall.reports(&almanac, 0), About::Works).clone();
+    let Card::Path { middle, gives, .. } = &new.card else {
+        panic!("{new:?}")
+    };
+    assert!(middle.name == "hearth" && gives.len() <= 4, "{new:?}");
+    // What comes next is one there never was.
+    let (_, next) = new.more.last().unwrap();
+    let Card::Path { middle, .. } = next else {
+        panic!("{next:?}")
+    };
+    assert!(!middle.known);
+    // In time, it is no news.
+    hall.at(90_000);
+    almanac.count(&hall.eyes());
+    let later = of(&hall.reports(&almanac, 0), About::Works).clone();
+    assert_eq!(later.title, "What they can make");
+}
+
+#[test]
+fn how_the_colony_is_governed_is_told_with_who_would_win() {
+    let mut hall = Hall::new();
+    let mut almanac = Almanac::default();
+    let polity = hall.slots("Polity").first().copied();
+    let polity = polity.unwrap_or_else(|| {
+        hall.add("Polity", &[]);
+        hall.slots("Polity")[0]
+    });
+    let polity = hall.world.entities().entity_at(polity).unwrap();
+    let (one, two) = (hall.slot(0), hall.slot(1));
+    let laws = [("tax", 100), ("treasurer", one), ("judge", two)];
+    hall.put(polity, "Polity", &laws);
+    hall.at(100);
+    almanac.count(&hall.eyes());
+    // Nobody likes anybody: no poll, only who holds what.
+    let told = of(&hall.reports(&almanac, 0), About::Polity).clone();
+    assert!(told.studio && told.more.is_empty(), "{told:?}");
+    let Card::Laws { offices, laws, .. } = &told.card else {
+        panic!("{told:?}")
+    };
+    assert_eq!((offices[0].1, offices[1].1), (one, two));
+    assert_eq!((laws[0].1.as_str(), laws[0].2), ("10%", 0));
+    // The tax goes up; and most come to like another than who holds the office.
+    hall.put(polity, "Polity", &[("tax", 300)]);
+    for who in [0, 1, 3] {
+        hall.feels(who, 2, 500);
+    }
+    hall.feels(4, 0, 400);
+    hall.feels(5, 0, 300);
+    let told = of(&hall.reports(&almanac, 0), About::Polity).clone();
+    let Card::Laws { laws, .. } = &told.card else {
+        panic!("{told:?}")
+    };
+    assert_eq!((laws[0].1.as_str(), laws[0].2), ("30%", 200));
+    assert!(all(&told).contains("10%"), "{told:?}");
+    let Card::Vote { runs, holder, .. } = &told.more[0].1 else {
+        panic!("{told:?}")
+    };
+    assert_eq!((runs[0].0, runs[0].2.len()), (hall.slot(2), 3));
+    assert_eq!((runs[1].0, *holder), (one, Some(one)));
+    // And down, the holder safe, and none too young has a vote.
+    hall.put(
+        polity,
+        "Polity",
+        &[("tax", 50), ("treasurer", hall.slot(2))],
+    );
+    hall.set(3, "Youth", &[("until", 90_000)]);
+    let told = of(&hall.reports(&almanac, 1), About::Polity).clone();
+    let Card::Vote { runs, .. } = &told.more[0].1 else {
+        panic!("{told:?}")
+    };
+    assert_eq!(runs[0].2.len(), 2);
+    // With nobody in an office, one of the people stands for them.
+    hall.put(
+        polity,
+        "Polity",
+        &[("treasurer", u32::MAX), ("judge", u32::MAX)],
+    );
+    assert!(all(of(&hall.reports(&almanac, 0), About::Polity)).contains("nobody"));
+    // Without a report to go by, there is none.
+    let inspect = hall.assets.appearance.inspect.as_mut().unwrap();
+    inspect.broadcast.as_mut().unwrap().report = None;
+    assert!(hall.reports(&almanac, 0).is_empty());
+    let past = |_, _| None;
+    let one = hall.dwarves[0];
+    let own = almanac.insights_of(&hall.eyes(), &past, 0, one);
+    assert!(own.iter().all(|it| it.about != About::Kit));
+}
+
+#[test]
+fn a_colony_with_all_there_is_to_make_tells_what_it_lacks_and_what_is_made() {
+    // The colony as it begins, with all its trades to learn.
+    let mut hall = Hall::of(&FsData);
+    let inspect = hall.assets.appearance.inspect.as_ref().unwrap();
+    let names = inspect.names.iter().find(|it| it.component == "Stack");
+    let names = names.unwrap().values.clone();
+    let mut almanac = Almanac::default();
+    hall.at(100);
+    almanac.count(&hall.eyes());
+    // With a mason's bench, a kiln wants stone; some shops lack parts.
+    let mut shown = std::collections::BTreeSet::new();
+    let mut lacks = false;
+    for shop in [2, 12, 8, 7, 1, 0] {
+        hall.add("Workshop", &[("number", shop)]);
+        for lot in 0..12 {
+            let works = of(&hall.reports(&almanac, lot), About::Works).clone();
+            let next = works.more.last().map(|(_, card)| card.clone());
+            if let Some(Card::Path { middle, takes, .. }) = next {
+                lacks |= takes.iter().any(|step| !step.known);
+                shown.insert(middle.name);
+            }
+        }
+    }
+    assert!(lacks && shown.len() > 3, "{shown:?}");
+    // All there are built, there is none to come.
+    for shop in 0..60 {
+        hall.add("Workshop", &[("number", shop)]);
+    }
+    let works = of(&hall.reports(&almanac, 0), About::Works).clone();
+    assert!(works.more.is_empty(), "{works:?}");
+    // One at a bench, half done: what it makes, of what, what for, and how many
+    // there are; the director uses each line in its turn.
+    let (id, set) = {
+        let id = hall.world.component_id("Recipe").unwrap();
+        (id, hall.world.set(id).unwrap())
+    };
+    let schema = &hall.world.schemas()[id as usize];
+    let at = |words: &[u32], field: &str| words[schema.field(field).unwrap().0 as usize];
+    let plank = names.iter().position(|name| name == "plank").unwrap() as u32;
+    let recipe = set.slots().iter().map(|&slot| set.get(slot).unwrap());
+    let recipe = recipe.filter(|it| at(it, "makes") == plank && at(it, "apart") == 0);
+    let number = recipe.map(|it| at(it, "number")).next().unwrap();
+    for who in 0..hall.dwarves.len() {
+        let doing = [
+            ("task", if who == 0 { 6 } else { 90 }),
+            ("working", 1),
+            ("make", number),
+        ];
+        hall.set(who, "Mind", &doing);
+        hall.set(
+            who,
+            "Crafting",
+            &[("progress", 50), ("needs", 100), ("what", number)],
+        );
+    }
+    let camera = antwika_render_wgpu::camera::Camera {
+        center: (2.0, 2.0),
+        zoom: 30.0,
+    };
+    let mut director = Director::new(&hall.eyes(), camera, 0);
+    // The world stands still, so that it is the same again and again: all that
+    // is said of it.
+    let told = |hall: &Hall, director: &mut Director, seconds: u32| {
+        let eyes = hall.eyes();
+        let mut said = std::collections::BTreeSet::new();
+        for _ in 0..seconds * 10 {
+            director.step(&eyes, 0.1, (640.0, 360.0), &|_| None);
+            said.insert(director.shot().unwrap().line().0.to_string());
+        }
+        said.into_iter().collect::<Vec<_>>().join(" ")
+    };
+    let all = told(&hall, &mut director, 900);
+    assert!(
+        all.contains("a plank") && all.contains("50 percent"),
+        "{all}"
+    );
+    assert!(all.contains("not one plank"), "{all}");
+    hall.thing("plank", 4, Entity::NONE, 0);
+    let more = told(&hall, &mut director, 900);
+    assert!(more.contains("only 4 planks"), "{more}");
+}
+
+#[test]
+fn a_new_workshop_is_told_of_as_soon_as_a_part_is_over() {
+    let mut hall = Hall::of(&FsData);
+    let camera = antwika_render_wgpu::camera::Camera {
+        center: (2.0, 2.0),
+        zoom: 30.0,
+    };
+    hall.at(100);
+    let mut director = Director::new(&hall.eyes(), camera, 0);
+    director.almanac.count(&hall.eyes());
+    hall.add("Workshop", &[("number", 8)]);
+    hall.at(400);
+    director.almanac.count(&hall.eyes());
+    let stories = &hall.eyes().cast.stories;
+    let built = stories.iter().position(|it| it.what == 14).unwrap();
+    let built = Event {
+        of: Of::Story(built),
+        who: hall.dwarves[0],
+        other: Entity::NONE,
+        when: 390,
+        amount: 8,
+        at: (3.0, 3.0),
+        level: 0,
+    };
+    // One that has a history with another, for the report of the two.
+    director.hear(&hall.eyes(), &[built]);
+    let shots = aired(&hall, &mut director, 240);
+    let works = shots.iter().find(|it| it.0.of == Of::Insight(About::Works));
+    let (_, told, card) = works.unwrap();
+    assert!(told.contains("kiln"), "{told}");
+    assert!(matches!(card, Some(Card::Path { .. })));
+    // Without the story, it is news all the same.
+    let mut director = Director::new(&hall.eyes(), camera, 0);
+    hall.at(100);
+    let mut almanac = Almanac::default();
+    almanac.count(&hall.eyes());
+    hall.add("Workshop", &[("number", 7)]);
+    hall.at(400);
+    almanac.count(&hall.eyes());
+    director.almanac = almanac;
+    hall.feels(0, 1, 800);
+    let shots = aired(&hall, &mut director, 400);
+    assert!(shots.iter().any(|it| it.1.contains("smelter")), "{shots:?}");
 }

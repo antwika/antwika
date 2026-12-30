@@ -743,6 +743,8 @@ mod tests {
                 who: Entity::new(0, 0),
                 whom: Entity::new(1, 0),
                 warmth,
+                through: Entity::NONE,
+                ..Regard::default()
             },
         )
     }

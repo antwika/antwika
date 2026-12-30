@@ -1,8 +1,12 @@
 //! The `muse` system.
 
+use colony_core::content::pasts;
 use colony_core::content::thoughts;
+use colony_core::feel::MIND_CARE;
 use colony_core::feel::{dark_at, torchlight};
-use colony_core::muse::{MuseReads, MuseWrites, WAYS, thought};
+use colony_core::muse::{
+    Between, MuseReads, MuseWrites, WAYS, before, behind, hardness, put, thought,
+};
 #[allow(unused_imports)]
 use colony_core::*;
 
@@ -278,11 +282,97 @@ impl CpuKernel for Musings {
                     .map(|&(_, row, _)| PluginCommand::Despawn(entity(generations, row))),
             );
             commands.extend(thinks.map(|(number, about, way)| {
+                // What lies behind it (D-553): between it and whom it thinks
+                // of, or in what befell it.
+                let regard = |who: u32, whom: Entity| {
+                    entries(reading.regard)
+                        .map(|(_, words)| Regard::read(words))
+                        .find(|regard| regard.who.slot == who && regard.whom == whom)
+                };
+                let dwarf = |who: Entity| {
+                    let lives = reading.dwarf.get(who.slot).is_some() && living.lives(who.slot);
+                    lives && reading.species.get(who.slot).is_none() && who != me && who != about
+                };
+                let mourned = |who: Entity| {
+                    entries(reading.loss)
+                        .map(|(_, words)| Loss::read(words))
+                        .filter(move |loss| loss.who == who && !loss.missing)
+                        .map(|loss| loss.of)
+                };
+                let mut pasts: Vec<(u32, Entity)> = Vec::new();
+                if let Some(regard) = regard(slot, about) {
+                    let between = Between {
+                        regard,
+                        sided: Some(regard.through).filter(|&friend| dwarf(friend)),
+                        lost: mourned(me).find(|of| mourned(about).any(|other| other == *of)),
+                    };
+                    pasts.extend(behind(number, &between, (fond, hated)));
+                }
+                let its = entries(reading.note).map(|(_, words)| Note::read(words));
+                let its: Vec<Note> = its.filter(|note| note.who == me).collect();
+                let had = |what: &[u32]| {
+                    let had = its.iter().filter(|note| what.contains(&note.what));
+                    had.max_by_key(|note| note.when).map(|note| note.other)
+                };
+                let mut so = |past: Option<Entity>, number: u32| {
+                    pasts.extend(past.map(|of| (number, of)));
+                };
+                match number {
+                    thoughts::PAIN => {
+                        let none = |_| Entity::NONE;
+                        so(
+                            had(&[chronicle::SLIPPED, chronicle::FELL]).map(none),
+                            pasts::FALL,
+                        );
+                        so(had(&[chronicle::CAVED_IN]).map(none), pasts::ROOF);
+                        let beast = had(&[chronicle::ATTACKED]);
+                        so(
+                            beast.filter(|of| reading.species.get(of.slot).is_some()),
+                            pasts::BEAST,
+                        );
+                    }
+                    thoughts::DARK => {
+                        let beast = had(&[chronicle::ATTACKED]);
+                        so(
+                            beast.filter(|of| reading.species.get(of.slot).is_some()),
+                            pasts::BEAST,
+                        );
+                    }
+                    thoughts::UNPAID => {
+                        let long = account.filter(|account| account.arrears > 1);
+                        so(long.map(|_| Entity::NONE), pasts::LONG_OWED);
+                    }
+                    thoughts::BUILT | thoughts::DRAFTING | thoughts::BEAUTY | thoughts::CONTENT => {
+                        let lost = mourned(me).next().map(|_| Entity::NONE);
+                        so(
+                            lost.filter(|_| number == thoughts::CONTENT),
+                            pasts::BEEN_THROUGH,
+                        );
+                        // Not of one born here.
+                        let came = reading.kin.values.chunks(Kin::WORDS).map(Kin::read);
+                        let born = came.into_iter().any(|kin| kin.child == me);
+                        so((!born).then_some(Entity::NONE), pasts::FIRST_DAY);
+                    }
+                    _ => {}
+                }
+                let pick = roll(2000).checked_rem(u32::try_from(pasts.len()).unwrap_or(0));
+                let pick = pick.and_then(|at| pasts.get(usize::try_from(at).ok()?));
+                let (past, of) = pick.map_or((0, Entity::NONE), |&(past, of)| {
+                    let way = roll(2001).checked_rem(WAYS).unwrap_or(0);
+                    (put(past, way), of)
+                });
+                // And what it means to do, two times of three.
+                let care = reading.temper.get(slot).map(Temper::read);
+                let hard = hardness(care.map_or(MIND_CARE, |temper| temper.care));
+                let hope = before(number).filter(|_| !roll(2002).is_multiple_of(3));
                 let musing = Musing {
                     who: me,
                     what: number.saturating_mul(WAYS).saturating_add(way),
                     about,
                     when: now,
+                    past,
+                    of,
+                    hope: hope.map_or(0, |hope| put(hope, hard)),
                 };
                 PluginCommand::Spawn(vec![(MuseWrites::musing, musing.to_words())])
             }));

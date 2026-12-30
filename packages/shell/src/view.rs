@@ -418,7 +418,7 @@ pub fn televised(
         scene.show_level(level);
         scene.update(world);
         let mut overlay = Overlay::default();
-        let faces = |slot: u32| scene.face(world, slot);
+        let faces = |look: crate::Look| looked(&scene, world, inspect, look);
         aired(&mut overlay, &eyes, &director, screen, &faces);
         let overlay = darkened(
             overlay,
@@ -1142,7 +1142,7 @@ impl View {
         if let Some(director) = &self.director {
             let mut screen = Overlay::default();
             let scene = &self.scene;
-            let faces = |slot: u32| scene.face(world, slot);
+            let faces = |look: crate::Look| looked(scene, world, eyes.inspect.into(), look);
             aired(&mut screen, &eyes, director, size, &faces);
             pointed(
                 &mut screen,
@@ -1195,6 +1195,24 @@ fn alerted(
     let boxes = boxes.unwrap_or_default();
     let whom = shown.iter().map(|alert| alert.event);
     boxes.into_iter().zip(whom).collect()
+}
+
+/// The tile somebody or something looks like (D-546, D-554).
+fn looked(
+    scene: &Scene,
+    world: &World,
+    inspect: Option<&Inspect>,
+    look: crate::Look,
+) -> Option<u16> {
+    let inspect = inspect?;
+    match look {
+        crate::Look::One(slot) => scene.face(world, slot),
+        crate::Look::Kind(kind) => scene.icon_of(world, &inspect.kinds.as_ref()?.component, kind),
+        crate::Look::Shop(shop) => {
+            let report = inspect.broadcast.as_ref()?.report.as_ref()?;
+            scene.icon_of(world, &report.shop.0, shop)
+        }
+    }
 }
 
 /// What the channel shows over the world: its words, and the world's clock.

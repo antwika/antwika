@@ -1,0 +1,30 @@
+// What lies behind a thought (D-553): why the dwarf thinks so, said after it,
+// one of three ways. Those that name another end where the name goes. The
+// `muse` system picks among those that are so of it; `scripts/worlds.py`
+// writes them into the appearance, as it does what is thought.
+(
+    pasts: [
+        // Of one it cannot stand: what was done, and how it came to that.
+        (name: "row", says: ["I can still hear every word of that row.", "The things that were said, you do not say to a dwarf.", "And I had not even finished what I was saying."]),
+        (name: "shoved", says: ["Shoved me out of the way, and not a word of sorry.", "I still have the bruise from that elbow.", "As if I were a sack of roots in the corridor."]),
+        (name: "robbed", says: ["What was mine went missing, and I know whose hands it was in.", "A thief is a thief, whatever the judge says.", "I count my things every evening now. That is why."]),
+        (name: "feud", says: ["It is one thing after another with that one, and always has been.", "I have stopped counting the times.", "It never was about one thing. It is about all of them."]),
+        (name: "turned", says: ["And to think that we were friends once.", "We used to sit together of an evening. I do not like to think of it.", "It hurts more, when it was a friend."]),
+        (name: "sided", says: ["I was there. I saw what was done to", "Nobody treats a friend of mine like that. I mean", "It is not for my own sake. It is for"]),
+        // Of one it is fond of.
+        (name: "fed", says: ["When I could not get up, who was it that came with a bowl?", "I would be lying under a cairn, but for that one.", "You do not forget who fed you."]),
+        (name: "old_friends", says: ["We have been through a good deal together, we two.", "There is not much we have not seen, side by side.", "It takes years to get a friend like that, or one bad winter."]),
+        (name: "made_up", says: ["We could not stand each other once. Strange, how it goes.", "There was a time I would have crossed the hall to get away.", "I was wrong about that one, and I have said so."]),
+        (name: "same_loss", says: ["We carry the same stone, we two, ever since we lost", "Nobody else knows what it was like to lose", "We do not speak of it. But we both think of"]),
+        // Of one that is dead, or gone.
+        (name: "dead_row", says: ["And the last we did was quarrel.", "I never took back what I said. Now I cannot.", "We were not even friends. Why does it weigh so?"]),
+        (name: "dead_friend", says: ["There was nobody I would sooner have had beside me.", "We had so much left to do.", "I saved a seat at the table today. By habit."]),
+        // Of what befell itself.
+        (name: "fall", says: ["Ever since that fall.", "One wet step, and look at me.", "It was my own feet that did it, too."]),
+        (name: "roof", says: ["Ever since the roof came down on me.", "I can still hear the rock give way.", "I was lucky, they say. I do not feel lucky."]),
+        (name: "beast", says: ["I still see those eyes in the dark. It was a", "I fought it off, or it let me go. That", "Every shadow down there looks to me like that"]),
+        (name: "first_day", says: ["I came here with two empty hands.", "There was nothing here but grass and a fire when we came.", "I remember the first stone we ever dug out."]),
+        (name: "been_through", says: ["After all that has been, I hardly dare say it.", "It took a long time to be able to say that again.", "We lost some on the way here. I do not forget it."]),
+        (name: "long_owed", says: ["It is not the first payday that has come and gone.", "They said tomorrow the last time as well.", "I have it all written down, coin by coin."]),
+    ],
+)

@@ -773,8 +773,8 @@ impl CpuKernel for Society {
             .copied()
             .filter(|&slot| slot != polity.judge.slot)
             .collect();
-        let impeach = accused && {
-            let ayes = voters
+        let ayes = if accused {
+            voters
                 .iter()
                 .filter(|&&voter| {
                     let care = reading
@@ -787,11 +787,20 @@ impl CpuKernel for Society {
                         .unwrap_or(0);
                     i64::from(care) > i64::from(fond)
                 })
-                .count();
-            ayes.saturating_mul(2) > voters.len()
+                .count()
+        } else {
+            0
         };
+        let impeach = ayes.saturating_mul(2) > voters.len();
         let removed = impeach.then_some(polity.judge.slot);
+        // What a vote came to, in the colony's story (D-556).
+        let voted = |who: Entity, what, other, votes: usize| {
+            let votes = i32::try_from(votes).unwrap_or(i32::MAX);
+            let written = note(who, what, other, stamp, votes);
+            PluginCommand::Spawn(vec![(SocietyWrites::note, written.to_words())])
+        };
         if impeach {
+            commands.push(voted(polity.judge, chronicle::OUSTED, Entity::NONE, ayes));
             polity.judge = Entity::NONE;
         }
         let unkeyed = coffer.is_some_and(|coffer| {
@@ -952,13 +961,15 @@ impl CpuKernel for Society {
                     .collect()
             };
             let incumbent = |office: Entity| holds(office).then_some(office.slot);
-            let treasurer = vote::elect(&ballot(&grown), incumbent(polity.treasurer), &grown);
+            let for_treasurer = ballot(&grown);
+            let treasurer = vote::elect(&for_treasurer, incumbent(polity.treasurer), &grown);
             let others: Vec<u32> = grown
                 .iter()
                 .copied()
                 .filter(|&slot| Some(slot) != treasurer && Some(slot) != removed)
                 .collect();
-            let judge = vote::elect(&ballot(&others), incumbent(polity.judge), &others);
+            let for_judge = ballot(&others);
+            let judge = vote::elect(&for_judge, incumbent(polity.judge), &others);
             let chosen =
                 |slot: Option<u32>| slot.map_or(Entity::NONE, |slot| entity(generations, slot));
             // A new treasurer: the coffer's lock changed, its old key
@@ -981,6 +992,19 @@ impl CpuKernel for Society {
                     .map(|(key, _)| PluginCommand::Despawn(entity(generations, key)));
                 commands.extend(old.collect::<Vec<_>>());
                 commands.push(key_for(generations, coffer, pack, None));
+            }
+            for (now, was, what, ballot) in [
+                (
+                    treasurer,
+                    polity.treasurer,
+                    chronicle::VOTED_TREASURER,
+                    &for_treasurer,
+                ),
+                (judge, polity.judge, chronicle::VOTED_JUDGE, &for_judge),
+            ] {
+                let votes = ballot.iter().filter(|&&vote| Some(vote) == now).count();
+                let new = chosen(now) != was && now.is_some();
+                commands.extend(new.then(|| voted(chosen(now), what, was, votes)));
             }
             (polity.treasurer, polity.judge) = (chosen(treasurer), chosen(judge));
         }

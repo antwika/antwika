@@ -235,6 +235,9 @@ impl CpuKernel for Arrive {
                             who,
                             whom,
                             warmth: bond.saturating_mul(2),
+                            best: bond.saturating_mul(2),
+                            through: Entity::NONE,
+                            ..Regard::default()
                         };
                         commands.push(PluginCommand::Spawn(vec![(
                             ArriveWrites::regard,

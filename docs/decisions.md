@@ -12349,6 +12349,38 @@ simulated.
   is there some seconds before a death or a fight, stays till after what it
   waits for, and hints at it. Only what is grave cuts in. With nothing to say
   it watches in silence, for a while. All of a part is as close by.
+- **D-552: what is felt has a history.** The owner's ask: more layers to
+  grudges and friendships. A `Regard` was one number; it keeps since when, the
+  warmest and coldest it was, the good and ill turns done (`bond.rs`), the last
+  of them, and the friend for whose sake. Whoever stands by as a friend is
+  shoved, shouted at or stolen from takes its side (`sides`), and warms to
+  whoever feeds it. What was done `deep` times is let go of half as fast.
+- **D-553: a thought has a past and a hope.** After what it thinks a dwarf says
+  what lies behind it (`pasts.ron`), if anything does: a row, a friend lost, a
+  fall, that they were friends once; and what it means to do (`hopes.ron`), as
+  kindly or hard as it is. Only what is so of it is said.
+- **D-554: the channel reports in detail.** `report.rs` works out, and
+  `card/goods.rs` draws: the stores by sort, where it all lies, what there is
+  more and fewer of and what for; what one carries, how worn; its needs and
+  hurts; all that came between two. Lines name facts (`{making}`, `{takes}`,
+  `{done}`, `{pack}`, `{foe}`), and are said only if all they name is so. The
+  long ones are told away from the colony: a wall slides in, the world stands
+  still, one picture follows another.
+- **D-555: many ways of saying it.** A text may leave choices open,
+  `[digs|hacks] at it`; and of the lines that fit, the one used the longest ago
+  is used next. Before, three lines took turns.
+- **D-556: votes are news.** A new treasurer or judge, and a judge voted out,
+  are in the chronicle. The report of the colony's government has its laws and
+  what changed in them, who holds the offices, and who would win were it voted
+  today, and by whose votes, counted as the vote itself does.
+- **D-557: one step of the way at a time.** All 27 trades in one tree were too
+  much to read (the owner). The picture has one new thing or trade in the
+  middle, what it takes to its left and what comes of it to its right; and then
+  the next within reach, and what it lacks.
+- **D-558: a breath is a breath.** In the pause of D-544 a dwarf was at work
+  with no place yet, and so was given the nearest rock at once: it hardly
+  stood, and a child was seen to dig. It looks for none meanwhile, nor does
+  any child.
 
 ## Open questions
 

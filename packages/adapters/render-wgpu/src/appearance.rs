@@ -952,6 +952,16 @@ pub struct Broadcast {
     /// How it opens a part with one it stays with (D-551).
     #[serde(default)]
     pub follow: Follows,
+    /// What more there is to tell of whoever is shown (D-554), each a line
+    /// said only if all it names is so: beside what every text may name,
+    /// `{holds}`, `{pack}`, `{packs}`, `{worn}`, `{wornby}`, `{making}`,
+    /// `{takes}`, `{done}`, `{use}`, `{stock}`, `{years}`, `{trade}`, `{jobs}`,
+    /// `{coins}`, `{debt}`, `{friend}`, `{foe}` and `{hurt}`.
+    #[serde(default)]
+    pub details: Vec<String>,
+    /// How the colony's things, bodies and works are read, for the reports.
+    #[serde(default)]
+    pub report: Option<Report>,
     /// Who the people it is about are, and what is between them (D-545).
     #[serde(default)]
     pub people: Option<People>,
@@ -1103,6 +1113,60 @@ pub struct ShowLinks {
     pub recap: Vec<String>,
 }
 
+/// How what a colony has is read (D-554), each a component and its fields.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Report {
+    /// The sort a kind of thing is, on the kind, and what each sort is called.
+    pub sorts: (String, String, Vec<String>),
+    /// Where a thing lies: its tile's `x`, `y` and `z`.
+    pub place: (String, String, String, String),
+    /// The tiles of the stockpiles: a component, its field, and its value.
+    pub pile: (String, String, u32),
+    /// A place where things are made, and its number.
+    pub shop: (String, String),
+    /// What such a place takes to be built: its number, the field and value
+    /// that say it is one, and the kinds it takes, each with how many.
+    #[allow(clippy::type_complexity)]
+    pub plan: (String, String, (String, u32), Vec<(String, String)>),
+    /// Where a recipe is made, the inspection's `making` saying the rest; and
+    /// the fields that say it makes nothing new.
+    pub at: String,
+    pub not_new: Vec<String>,
+    /// How worn a thing is, and how long its kind lasts.
+    pub wear: ((String, String), (String, String)),
+    /// How well a part of a body is, of how much; and its wound, by its words.
+    pub health: (String, String, String),
+    pub wound: (String, String, Vec<String>),
+    /// What a body needs, each by its name: how much it has, of how much.
+    pub needs: Vec<(String, String, String, String)>,
+    pub years: (String, String),
+    /// How many jobs one has done, a field for each trade.
+    pub practice: String,
+    pub purse: (String, String),
+    /// Of what is felt: the warmest and the coldest it was, the good and the
+    /// ill turns, and through whom.
+    pub past: (String, String, String, String, String),
+    /// How it is governed (D-556), if it is.
+    #[serde(default)]
+    pub govern: Option<Govern>,
+    /// What is said of it all, by what it is of.
+    pub words: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// How a colony is governed (D-556): its offices, each its name and the
+/// component and field that say who holds it, one not to be had by whom an
+/// earlier was given; its laws, each its name, its component and field, and
+/// whether it is in thousandths; how many ticks there are from one vote to the
+/// next; and the components of those too young to vote.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Govern {
+    pub offices: Vec<(String, String, String)>,
+    pub laws: Vec<(String, String, String, bool)>,
+    pub term: u32,
+    #[serde(default)]
+    pub young: Vec<String>,
+}
+
 /// What the channel says as it begins to stay with one (D-551): whom it has not
 /// shown yet, `{role}` standing for what that one does, and whom it has; and,
 /// when it knows something is to come of it, a hint to stay.
@@ -1151,6 +1215,9 @@ pub enum Tone {
 /// and what is said of it, one line or another in turn.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Story {
+    /// The report that comes after it, if one does (D-554): `works`, `polity`.
+    #[serde(default)]
+    pub report: String,
     pub what: u32,
     /// Whether what may have moved it to that is told too (D-545).
     #[serde(default)]
@@ -1195,6 +1262,9 @@ pub struct Happening {
     #[serde(default)]
     pub tone: Tone,
     pub say: Vec<String>,
+    /// More of it (D-554), said after, of what it is at, as `details` are.
+    #[serde(default)]
+    pub more: Vec<String>,
     #[serde(default = "near")]
     pub tiles: u32,
 }

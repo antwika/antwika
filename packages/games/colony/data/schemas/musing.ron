@@ -1,6 +1,11 @@
 // Something a dwarf thought (D-527), on tick `when`: `who`, and `what`, the
 // thought's number in `data/content/thoughts.ron` times three, and which of
 // its three ways of putting it; and whom or what it was `about`, if any.
-(name: "Musing", version: 1, fields: [
+//
+// And what lies behind it and before it (D-553): `past`, one more than the
+// number in `pasts.ron` times three and the way of putting it, none at 0, and
+// whom that is `of`, if it names another; and `hope`, the same in `hopes.ron`.
+(name: "Musing", version: 2, fields: [
     (name: "who", kind: Entity), (name: "what", kind: U32), (name: "about", kind: Entity), (name: "when", kind: U32),
+    (name: "past", kind: U32), (name: "of", kind: Entity), (name: "hope", kind: U32),
 ])

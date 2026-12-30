@@ -6,6 +6,7 @@
 
 use crate::broadcast::{Eyes, sentence};
 use crate::card::Card;
+use crate::report::{self, Novel};
 use crate::sheet::{column, counted, name, named};
 use antwika_domain::entity::Entity;
 use antwika_render_wgpu::appearance::{Measure, People, Reason, Sign, Spread, Tone};
@@ -19,6 +20,8 @@ const TURN: usize = 60;
 const FEWEST: usize = 12;
 /// How many reasons are given at once.
 const REASONS: usize = 2;
+/// How many new things are remembered to have been new.
+const FRESH: usize = 12;
 
 /// The world as it was counted once.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -30,12 +33,20 @@ struct Count {
     sorrows: Vec<usize>,
     /// How many there were.
     people: usize,
+    /// How many there were of each kind of thing, and the laws (D-554).
+    stock: BTreeMap<u32, i64>,
+    laws: Vec<i64>,
 }
 
 /// The counts of a world, the newest last.
 #[derive(Clone, Debug, Default)]
 pub struct Almanac {
     counts: VecDeque<Count>,
+    /// The kinds of things that have been seen, and the places where things are
+    /// made, and what of them was new, and when.
+    kinds: BTreeSet<u32>,
+    shops: BTreeSet<u32>,
+    pub(crate) fresh: Vec<(Novel, u64)>,
 }
 
 /// What of it an insight is, so that the next is of something else.
@@ -55,6 +66,19 @@ pub enum About {
     Share(usize),
     /// How one fares, and why.
     One,
+    /// What the colony has (D-554), and what one has on it.
+    Stores,
+    Kit,
+    /// How one's body fares.
+    Body,
+    /// All that came between two.
+    Thread,
+    /// What there is to learn to make.
+    Works,
+    /// What ails the colony.
+    Ails,
+    /// How it is governed (D-556).
+    Polity,
 }
 
 /// Something worked out: what it is of, whom it shows, its words, its picture,
@@ -73,6 +97,11 @@ pub struct Insight {
     pub lines: Vec<String>,
     /// Its picture.
     pub card: Card,
+    /// The pictures that come after it, each from which of its words on
+    /// (D-554).
+    pub more: Vec<(usize, Card)>,
+    /// Whether it is told away from the colony, which waits meanwhile.
+    pub studio: bool,
     /// How much it is worth telling.
     pub weight: i32,
 }
@@ -98,9 +127,10 @@ fn put(template: &str, with: &[(&str, String)]) -> String {
 }
 
 /// One of `lines` by `lot`, filled with `with`.
-fn said(lines: &[String], lot: usize, with: &[(&str, String)]) -> Option<String> {
+pub(crate) fn said(lines: &[String], lot: usize, with: &[(&str, String)]) -> Option<String> {
     let line = lines.get(lot.checked_rem(lines.len())?)?;
-    Some(put(line, with))
+    let line = crate::vary::varied(line, u32::try_from(lot).unwrap_or(0));
+    Some(put(&line, with))
 }
 
 /// One reason of somebody's: whom it has to do with, if anybody.
@@ -293,7 +323,7 @@ impl Almanac {
         let every = EVERY.saturating_mul(u64::from(eyes.cast.clock));
         let last = self.counts.back().map(|count| count.tick);
         if last.is_some_and(|last| tick < last) {
-            self.counts.clear();
+            *self = Self::default();
         } else if last.is_some_and(|last| tick < last.saturating_add(every)) {
             return;
         }
@@ -309,7 +339,31 @@ impl Almanac {
             })
         };
         let sorrows = eyes.cast.sorrows.iter();
+        let (stock, shops) = (eyes.stock(), eyes.shops());
+        // What was there from the first is nothing new; nor is what nobody made.
+        let first = self.counts.is_empty();
+        let new = stock.keys().filter(|kind| !self.kinds.contains(kind));
+        let new: Vec<u32> = new.copied().collect();
+        if !first && !new.is_empty() {
+            let recipes = eyes.recipes();
+            let made = |kind: &&u32| recipes.iter().any(|it| it.makes(**kind));
+            let made = new
+                .iter()
+                .filter(made)
+                .map(|&kind| (Novel::Kind(kind), tick));
+            self.fresh.extend(made);
+        }
+        self.kinds.extend(new);
+        for &shop in shops.keys() {
+            if self.shops.insert(shop) && !first {
+                self.fresh.push((Novel::Shop(shop), tick));
+            }
+        }
+        let over = self.fresh.len().saturating_sub(FRESH);
+        self.fresh.drain(..over);
         self.counts.push_back(Count {
+            stock,
+            laws: report::laws(eyes),
             tick,
             values: eyes.cast.measures.iter().map(value).collect(),
             sorrows: sorrows
@@ -319,6 +373,73 @@ impl Almanac {
         });
         let over = self.counts.len().saturating_sub(KEPT);
         self.counts.drain(..over);
+    }
+
+    /// What there was of each kind so many counts ago, or at the first there is,
+    /// and how many minutes ago that was; none, of the count there is now.
+    pub(crate) fn stock_before(&self, back: usize) -> Option<(BTreeMap<u32, i64>, u64)> {
+        let last = self.counts.len().checked_sub(1)?;
+        let at = last.saturating_sub(back);
+        let was = self.counts.get(at).filter(|_| at < last)?;
+        // Each `EVERY` seconds of play.
+        let minutes = (last - at) as u64 * EVERY / 60;
+        Some((was.stock.clone(), minutes))
+    }
+
+    /// The laws as they were at the first count there is.
+    pub(crate) fn laws_before(&self) -> Option<&[i64]> {
+        self.counts.front().map(|count| &count.laws[..])
+    }
+
+    /// How many have each sorrow, as counted last, and of how many.
+    pub(crate) fn ails(&self) -> Option<(&[usize], usize)> {
+        self.counts
+            .back()
+            .map(|count| (&count.sorrows[..], count.people))
+    }
+
+    /// The kinds of things seen so far, with what there is now.
+    pub(crate) fn known(&self, eyes: &Eyes<'_>) -> BTreeSet<u32> {
+        self.kinds
+            .iter()
+            .copied()
+            .chain(eyes.stock().into_keys())
+            .collect()
+    }
+
+    /// The places where things are made that there are or were.
+    pub(crate) fn shops(&self, eyes: &Eyes<'_>) -> BTreeSet<u32> {
+        self.shops
+            .iter()
+            .copied()
+            .chain(eyes.shops().into_keys())
+            .collect()
+    }
+
+    /// The reports of the colony that are told away from it (D-554): what it
+    /// has, how it is governed, what it can make, and what is new.
+    #[must_use]
+    pub fn reports(&self, eyes: &Eyes<'_>, past: Past<'_>, lot: usize) -> Vec<Insight> {
+        let new = report::news(self, eyes.world.tick(), eyes.cast.clock);
+        let new = new.map(|(new, _)| new);
+        // The two there is the most between.
+        let ties = |people: &People| {
+            let (component, from, _, warmth) = &people.ties;
+            let much = column(eyes.world, component, warmth).into_iter();
+            let much = much.max_by_key(|it| (it.1.cast_signed().unsigned_abs(), it.0))?;
+            let who = named(eyes.world, component, much.0, from)?;
+            let there = eyes.people().contains(&who.slot);
+            there.then(|| report::thread(eyes, people, past, who, lot))?
+        };
+        [
+            report::works(eyes, self, new, lot),
+            report::stores(eyes, self, lot),
+            report::govern(eyes, self, lot),
+            eyes.cast.people.as_ref().and_then(ties),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// What there is to say of `whom` and of those it has to do with (D-551):
@@ -333,8 +454,18 @@ impl Almanac {
     ) -> Vec<Insight> {
         let all = eyes.people();
         let of = |people: &People| {
-            ties(eyes, people, &all, past, lot, Some(whom))
-                .into_iter()
+            // What it has on it and how it fares; and all that came between
+            // it and another, over the colony as it goes on (D-554).
+            let own = [
+                report::kit(eyes, whom, lot),
+                report::body(eyes, whom, lot),
+                report::thread(eyes, people, past, whom, lot).map(|it| Insight {
+                    studio: false,
+                    ..it
+                }),
+            ];
+            let own = own.into_iter().flatten().filter(|_| eyes.is_one(whom.slot));
+            own.chain(ties(eyes, people, &all, past, lot, Some(whom)))
                 .chain(family(eyes, people, &all, lot, Some(whom)))
                 .chain(court(eyes, people, lot, Some(whom)))
                 .collect()
@@ -355,6 +486,7 @@ impl Almanac {
             found.extend(self.turn(eyes, at, &all, lot));
             found.extend(self.end(eyes, at, &all, lot));
         }
+        found.extend(report::ails(eyes, self, lot));
         found.extend(ties(eyes, people, &all, past, lot, None));
         found.extend(family(eyes, people, &all, lot, None));
         found.extend(court(eyes, people, lot, None));
@@ -422,6 +554,8 @@ impl Almanac {
             tone: if falls { Tone::Sad } else { Tone::Warm },
             lines,
             card: self.graph(eyes, at),
+            more: Vec::new(),
+            studio: false,
             weight: 30 + i32::try_from(strength.min(40)).unwrap_or(40),
         })
     }
@@ -519,6 +653,8 @@ impl Almanac {
             tone: Tone::Tense,
             lines: vec![said(&eyes.cast.analysis.ends, lot, &with)?],
             card: self.graph(eyes, at),
+            more: Vec::new(),
+            studio: false,
             weight: 58 - i32::try_from(minutes).unwrap_or(30),
         })
     }
@@ -619,6 +755,8 @@ fn ties(
             nodes: nodes.into_iter().map(|slot| (slot, called(slot))).collect(),
             links,
         },
+        more: Vec::new(),
+        studio: false,
         weight: 26 + i32::try_from((worst.abs() / 50).min(16)).unwrap_or(0),
     })
 }
@@ -717,6 +855,8 @@ fn family(
                 .map(|slot| (slot, eyes.called(slot), children(slot).len()))
                 .collect(),
         },
+        more: Vec::new(),
+        studio: false,
         weight: 27,
     })
 }
@@ -769,6 +909,8 @@ fn court(eyes: &Eyes<'_>, people: &People, lot: usize, of: Option<Entity>) -> Op
             title: says.court_title.to_uppercase(),
             rows: cases.iter().rev().take(6).filter_map(row).collect(),
         },
+        more: Vec::new(),
+        studio: false,
         weight: 28,
     })
 }
@@ -855,6 +997,8 @@ fn shared(
             title: share.title.clone(),
             bars,
         },
+        more: Vec::new(),
+        studio: false,
         weight: 24,
     })
 }
