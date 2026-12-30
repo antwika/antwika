@@ -1344,6 +1344,39 @@ fn eased(shown: Camera, target: Camera) -> Camera {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn somebody_a_kind_of_thing_and_a_shop_each_have_a_look() {
+        // D-554: over the colony as it begins, a kind and a shop though there
+        // is none of them.
+        let dir = tempfile::tempdir().unwrap();
+        let host = antwika_host_static::StaticHost::new()
+            .with("common_systems", common_systems::descriptor)
+            .with("game_colony", game_colony::descriptor);
+        let session = crate::Session::new(
+            Box::new(|| {
+                antwika_runtime::Runtime::linked(antwika_engine::api(), antwika_composition::api())
+            }),
+            "../../packages/games/colony/compositions/colony.ron",
+            &antwika_storage_fs::FsData,
+            Box::new(host),
+            Box::new(antwika_storage_fs::FsStorage::new(dir.path())),
+        )
+        .unwrap();
+        let path = session.manifest().appearance.as_deref();
+        let assets = super::load_assets(path, &antwika_storage_fs::FsData).unwrap();
+        let world = session.world();
+        let scene = super::Scene::new(world, &assets.appearance, &assets.tileset).unwrap();
+        let named = world.set(world.component_id("Name").unwrap()).unwrap();
+        let inspect = assets.appearance.inspect.as_ref();
+        let look = |look| super::looked(&scene, world, inspect, look);
+        let one = look(crate::Look::One(named.slots()[0]));
+        let (kind, shop) = (look(crate::Look::Kind(1)), look(crate::Look::Shop(1)));
+        assert!(one.is_some() && kind.is_some() && shop.is_some());
+        assert!(one != kind && kind != shop);
+        let none = super::looked(&scene, world, None, crate::Look::Kind(1));
+        assert_eq!(none, None);
+    }
+
+    #[test]
     fn an_inventory_goes_left_of_the_sheet_or_over_it_where_there_is_no_room() {
         // D-441: a wide screen's sheet at the right, room left of it; a
         // tall one's along the bottom, the whole width.

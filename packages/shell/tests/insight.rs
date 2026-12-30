@@ -650,6 +650,19 @@ fn what_the_colony_has_where_it_is_and_what_became_of_it_is_reported() {
     hall.put(pile, "Tile", &[("x", 9), ("y", 9), ("z", 0)]);
     let parts = whole(&hall).unwrap();
     assert_eq!(count(&parts, "lying about"), 70, "{parts:?}");
+    // In a shop's store, what is in it; and most of all lying about, it says so.
+    hall.add("Workshop", &[("number", 2)]);
+    let bench = *hall.slots("Workshop").last().unwrap();
+    let bench = hall.world.entities().entity_at(bench).unwrap();
+    hall.thing("log", 9, bench, 3);
+    hall.thing("plank", 400, none, 0);
+    let parts = whole(&hall).unwrap();
+    assert_eq!(count(&parts, "in the workshops"), 9, "{parts:?}");
+    let told = |hall: &Hall| all(of(&hall.reports(&almanac_since, 0), About::Stores));
+    let about = |told: &str| told.contains("where it was dropped") || told.contains("trip over");
+    assert!(about(&told(&hall)), "{}", told(&hall));
+    hall.put(pile, "Tile", &[("x", 3), ("y", 4), ("z", 0)]);
+    assert!(!about(&told(&hall)), "{}", told(&hall));
 }
 
 #[test]
@@ -754,6 +767,12 @@ fn all_that_came_between_two_is_told_with_what_is_to_come() {
     assert!(!cold.studio);
     let found = hall.reports(&almanac, 0);
     assert!(of(&found, About::Thread).studio);
+    // A small grudge, of one row, may pass: another end to the tale.
+    let mut hall = Hall::new();
+    tie(&mut hall, 0, 1, -200, &[("bad", 1)]);
+    let small = thread(&hall, 0);
+    assert_ne!(small.lines.last(), cold.lines.last());
+    assert!(small.lines.last().unwrap().contains("quiet days") || all(&small).contains("may pass"));
     // The warm, young and old, and one that does not know of it.
     let mut hall = Hall::new();
     tie(
@@ -992,7 +1011,11 @@ fn a_colony_with_all_there_is_to_make_tells_what_it_lacks_and_what_is_made() {
     );
     assert!(all.contains("not one plank"), "{all}");
     hall.thing("plank", 4, Entity::NONE, 0);
-    let more = told(&hall, &mut director, 900);
+    // Hurt meanwhile, it is told of too.
+    let hand = hall.hand(0);
+    hall.put(hand, "Wound", &[("kind", 2)]);
+    let more = told(&hall, &mut director, 1500);
+    assert!(more.contains("a cut on the"), "{more}");
     assert!(more.contains("only 4 planks"), "{more}");
 }
 
