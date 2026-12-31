@@ -105,7 +105,7 @@ impl Part {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Coming {
     /// What will have happened, the first first.
-    events: Vec<Event>,
+    pub(super) events: Vec<Event>,
     /// Up to when it is known, and when it was last looked at what goes on.
     known: u64,
     sampled: u64,
@@ -154,7 +154,8 @@ impl Director {
         if to < coming.sampled.saturating_add(every) {
             return;
         }
-        coming.events.extend(ahead.events(coming.known, to));
+        let news = ahead.events(coming.known, to);
+        coming.events.extend(news);
         let last = coming.sampled;
         (coming.known, coming.sampled) = (to, to);
         for scene in ahead.scenes() {
@@ -171,6 +172,7 @@ impl Director {
                 coming.stakes.insert(scene.who, to);
             }
         }
+        self.bills(ahead, now);
     }
 
     /// What is next, once what is on is over, or something cuts in.

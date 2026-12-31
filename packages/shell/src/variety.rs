@@ -3,7 +3,7 @@
 //! saw it, and a mole that takes it all to heart. Which of it goes with what, the
 //! game's appearance says; here is how it looks and moves.
 
-mod letters;
+pub(crate) mod letters;
 
 use crate::card::{Faces, Look, popped};
 use antwika_render_wgpu::appearance::Tone;

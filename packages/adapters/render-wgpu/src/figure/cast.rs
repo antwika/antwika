@@ -4,6 +4,7 @@
 //! those nearer the viewer over those behind.
 
 use super::cells::{Cells, Of};
+use super::large::{Large, part};
 use super::{Book, Fights, Figure, Gear, Stance, Thing, toward, way};
 use crate::scene::{SceneError, Sprite, field_index};
 use antwika_domain::entity::Entity;
@@ -220,6 +221,19 @@ pub struct Cast {
     fronts: Vec<((f32, f32), u16)>,
     tick: u64,
     cells: RefCell<Cells>,
+    /// Those asked for close up, each with whether it strikes, as it was when it
+    /// first was; and, once it is drawn, where its cells are among each other
+    /// (D-589).
+    close: RefCell<BTreeMap<(u32, bool), Close>>,
+}
+
+/// One close up: how it stands, and, drawn, what of it there is.
+#[derive(Clone, Debug)]
+struct Close {
+    stance: Rc<Stance>,
+    /// The frame of it, and the way it faces.
+    how: (u32, u8),
+    drawn: Option<Large>,
 }
 
 impl Cast {
@@ -298,6 +312,7 @@ impl Cast {
             fronts: Vec::new(),
             tick: 0,
             cells: RefCell::default(),
+            close: RefCell::default(),
         })
     }
 
@@ -748,6 +763,80 @@ impl Cast {
         stance.full = 0;
         let of = Of::Portrait(Rc::new(stance));
         self.cells.borrow_mut().cell(&self.book, &of)
+    }
+
+    /// The one in `slot`, a `figure`, close up (D-589), on its guard or as it
+    /// `strikes`, facing `way`: none, till it is drawn, a piece more of it each time
+    /// this is asked.
+    #[must_use]
+    pub fn large(
+        &self,
+        world: &World,
+        figure: &str,
+        (slot, strikes): (u32, bool),
+        way: u8,
+    ) -> Option<Large> {
+        let mut close = self.close.borrow_mut();
+        let own = close.entry((slot, strikes)).or_insert_with(|| {
+            let mut stance = self.stance(world, figure, slot, Gait::Stands);
+            // On its guard nothing it holds is before its face.
+            super::large::shapes_only(&mut stance, strikes);
+            stance.looks.insert("brows".into(), "angry".into());
+            stance.looks.remove("eyes");
+            // As it strikes at what it is before it, whichever way it does.
+            let clips: &[&str] = if strikes {
+                &["punch", "bite", "strike", "guard", "stand"]
+            } else {
+                &["guard", "stand"]
+            };
+            let has = |clip: &&&str| {
+                stance.clip = (**clip).into();
+                self.book.clip(&stance).is_some()
+            };
+            let found = clips.iter().find(has).copied().unwrap_or("stand");
+            stance.clip = found.into();
+            let frames = self.book.clip(&stance).map_or(1, |clip| clip.frames);
+            Close {
+                stance: Rc::new(stance),
+                how: (if strikes { frames / 2 } else { 0 }, way),
+                drawn: None,
+            }
+        });
+        let (stance, (frame, way)) = (Rc::clone(&own.stance), own.how);
+        let mut cells = self.cells.borrow_mut();
+        // All of it there yet, and used now. Two that look alike are of one picture,
+        // so where that is, is asked anew.
+        if let Some(drawn) = &mut own.drawn {
+            let there = drawn.cells.iter_mut().all(|(cell, at)| {
+                let found = cells.found(&part(&stance, (frame, way), *at));
+                *cell = found.unwrap_or(*cell);
+                found.is_some()
+            });
+            if there {
+                return Some(drawn.clone());
+            }
+        }
+        if !self.book.readies(&stance, frame, way) {
+            return None;
+        }
+        let close = self.book.close_up(&stance, frame, way);
+        let put = close.cells.into_iter().map(|(at, rgba)| {
+            let of = part(&stance, (frame, way), at);
+            let cell = cells.found(&of);
+            (cell.unwrap_or_else(|| cells.put(&of, rgba)), at)
+        });
+        own.drawn = Some(Large {
+            cells: put.collect(),
+            from: close.from,
+            to: close.to,
+        });
+        // Put together, it is there the next time: no frame does two such things.
+        None
+    }
+
+    /// Lets go of those that were asked for close up.
+    pub fn let_go(&self) {
+        self.close.borrow_mut().clear();
     }
 
     /// The pictures made since this was last asked, each with its cell.
@@ -1213,6 +1302,40 @@ mod tests {
         }
         put(&mut world, "Attached", stick, 2, 0);
         assert_eq!(see(&mut world, 60, 0.0).len(), 2);
+    }
+
+    #[test]
+    fn those_asked_for_close_up_are_drawn_little_by_little_and_kept() {
+        // D-589.
+        let mut world = world();
+        let [one, other] = [3, 5].map(|x| man(&mut world, (x, 5), 0));
+        let scene = scene(&world);
+        let close = |of: Entity, strikes: bool| {
+            let all = (0..80).map(|_| scene.large(&world, (of.slot, strikes), 1));
+            all.enumerate().find_map(|(at, large)| Some((at, large?)))
+        };
+        let (tries, still) = close(one, false).unwrap();
+        assert!(tries > 3 && still.cells.len() > 1, "{tries}");
+        // Again it is there at once; and one that looks alike is of its cells.
+        assert_eq!(close(one, false).unwrap(), (0, still.clone()));
+        assert_eq!(close(other, false).unwrap().1.cells, still.cells);
+        let (_, strikes) = close(one, true).unwrap();
+        assert_ne!(strikes.cells, still.cells);
+        // Drawn anew for a screen that has lost them, they are the same.
+        let pictured = scene.pictured();
+        let fresh = scene.fresh();
+        let of = |all: &[(u16, Vec<u8>)], cell: u16| {
+            let found = all.iter().find(|it| it.0 | FIGURE == cell);
+            found.map(|it| it.1.clone())
+        };
+        for (cell, _) in &still.cells {
+            assert!(of(&fresh, *cell).is_some());
+            assert_eq!(of(&pictured, *cell), of(&fresh, *cell));
+        }
+        // Let go of, they are asked for anew; and what is no creature is none.
+        scene.let_go();
+        assert!(close(one, false).unwrap().0 <= 1);
+        assert_eq!(scene.large(&world, (9999, false), 1), None);
     }
 
     #[test]

@@ -237,6 +237,8 @@ pub struct Renderer {
     colors: wgpu::TextureView,
     columns: u32,
     tile_size: u32,
+    /// What it draws to.
+    format: wgpu::TextureFormat,
     background: wgpu::Color,
     bounds: Bounds,
     /// Each layer's chunks, bottom layer first.
@@ -251,22 +253,30 @@ pub struct Renderer {
     /// The sprite instances, grown as needed.
     instances: Option<wgpu::Buffer>,
     overlay_pipeline: wgpu::RenderPipeline,
-    overlay_uniform: wgpu::Buffer,
-    overlay_group: wgpu::BindGroup,
+    overlay_seen: [Seen; 3],
+    /// What cuts a frame in two (D-589), while one is.
+    slicing: Option<Slicing>,
     /// The overlay's instances, grown as needed (D-93).
     overlay_instances: Option<wgpu::Buffer>,
     /// The pictures of creatures, a cell each (D-559).
     figures: wgpu::Texture,
 }
 
-/// The overlay's pipeline, uniform and bind group, over the font (D-93).
+/// What an overlay is drawn by: how it is seen, and all it reads.
+struct Seen {
+    uniform: wgpu::Buffer,
+    group: wgpu::BindGroup,
+}
+
+/// The overlay's pipeline, and three to see it by, over the font (D-93): all of it,
+/// and what is on each side of a cut (D-589).
 fn overlay_parts(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     format: wgpu::TextureFormat,
     atlas: &wgpu::TextureView,
     figures: &wgpu::TextureView,
-) -> (wgpu::RenderPipeline, wgpu::Buffer, wgpu::BindGroup) {
+) -> (wgpu::RenderPipeline, [Seen; 3]) {
     let font = texture(
         device,
         queue,
@@ -321,33 +331,36 @@ fn overlay_parts(
             },
         ],
     });
-    let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("overlay view"),
-        size: 32,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("overlay"),
-        layout: &layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniform.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&font),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::TextureView(atlas),
-            },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::TextureView(figures),
-            },
-        ],
+    let seen = [(); 3].map(|()| {
+        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("overlay view"),
+            size: 32,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("overlay"),
+            layout: &layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&font),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(atlas),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(figures),
+                },
+            ],
+        });
+        Seen { uniform, group }
     });
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("overlay"),
@@ -392,7 +405,7 @@ fn overlay_parts(
         multiview_mask: None,
         cache: None,
     });
-    (pipeline, uniform, group)
+    (pipeline, seen)
 }
 
 /// The bytes of one overlay instance: corner, size, glyph and color.
@@ -642,7 +655,7 @@ impl Renderer {
         let pictures = figures.create_view(&wgpu::TextureViewDescriptor::default());
         let (sprite_pipeline, sprite_uniform, sprite_group) =
             sprite_parts(&device, format, &atlas, &colors, &pictures);
-        let (overlay_pipeline, overlay_uniform, overlay_group) =
+        let (overlay_pipeline, overlay_seen) =
             overlay_parts(&device, &queue, format, &atlas, &pictures);
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
@@ -720,6 +733,7 @@ impl Renderer {
             colors,
             columns: tileset.columns,
             tile_size: tileset.tile_size,
+            format,
             background: wgpu::Color {
                 r: linear(background.0),
                 g: linear(background.1),
@@ -734,8 +748,8 @@ impl Renderer {
             sprite_group,
             instances: None,
             overlay_pipeline,
-            overlay_uniform,
-            overlay_group,
+            overlay_seen,
+            slicing: None,
             overlay_instances: None,
             figures,
         }
@@ -888,10 +902,19 @@ impl Renderer {
         screen: (u32, u32),
         (sprites, blend): (&[Vec<Sprite>], f32),
         (decals, floor): (&Overlay, usize),
-        overlay: &Overlay,
+        (overlay, cut): (&Overlay, Option<Cut<'_>>),
     ) {
-        // What lies on the floor, and what is over it all, in one buffer.
-        let marks = self.marked(screen, [decals, overlay]);
+        // What lies on the floor, what is over it all, and what is on each side of a
+        // cut and over that, in one buffer.
+        let none = Overlay::default();
+        let [one, two, over] = cut.map_or([&none; 3], |cut| cut.marks);
+        let turn = cut.map(|cut| cut.slice.turn);
+        let marks = self.marked(screen, [decals, overlay, one, two, over], turn);
+        // Cut in two, the frame is drawn aside first.
+        self.slicing = self.sliced(screen, cut);
+        let aside = self.slicing.as_ref().map(|slicing| slicing.view.clone());
+        let shown = target;
+        let target = aside.as_ref().unwrap_or(shown);
         // Far off, every layer by its mips.
         let near = camera.zoom >= NEAR;
         let tiles = |layer: usize| {
@@ -979,7 +1002,7 @@ impl Renderer {
                 let lies = quads.filter(|_| layer == floor && !marks[0].is_empty());
                 lies.into_iter().for_each(|quads| {
                     pass.set_pipeline(&self.overlay_pipeline);
-                    pass.set_bind_group(0, &self.overlay_group, &[]);
+                    pass.set_bind_group(0, &self.overlay_seen[0].group, &[]);
                     pass.set_vertex_buffer(0, quads.slice(..));
                     pass.draw(0..4, marks[0].clone());
                 });
@@ -1001,24 +1024,36 @@ impl Renderer {
             }
             lay(&mut pass, self.planes.len());
         }
-        self.draw_overlay(&mut encoder, target, &marks[1]);
+        self.draw_overlay(&mut encoder, target, &marks[1], 0);
+        if let Some(slicing) = &self.slicing {
+            slicing.draw(&mut encoder, shown);
+            for (nth, seen) in [(2, 1), (3, 2), (4, 0)] {
+                self.draw_overlay(&mut encoder, shown, &marks[nth], seen);
+            }
+        }
         self.queue.submit([encoder.finish()]);
     }
 
-    /// Sends the quads of `overlays`, for a screen of so many pixels: which of
-    /// them are of each.
-    fn marked(&mut self, screen: (u32, u32), overlays: [&Overlay; 2]) -> [std::ops::Range<u32>; 2] {
+    /// Sends the quads of `overlays`, for a screen of so many pixels, cut in two the
+    /// way `turn` if it is: which of them are of each.
+    fn marked(
+        &mut self,
+        screen: (u32, u32),
+        overlays: [&Overlay; 5],
+        turn: Option<f32>,
+    ) -> [std::ops::Range<u32>; 5] {
         let bytes: Vec<u8> = overlays
             .iter()
             .flat_map(|overlay| crate::overlay::instances(overlay))
             .collect();
-        let [first, both] = {
-            let count = |overlay: &Overlay| u32::try_from(overlay.quads().len()).unwrap_or(0);
-            let first = count(overlays[0]);
-            [first, first + count(overlays[1])]
-        };
-        if both == 0 {
-            return [0..0, 0..0];
+        let mut from = 0;
+        let ranges = overlays.map(|overlay| {
+            let first = from;
+            from += u32::try_from(overlay.quads().len()).unwrap_or(0);
+            first..from
+        });
+        if from == 0 {
+            return ranges;
         }
         let size = u64::try_from(bytes.len()).unwrap_or(0);
         if self
@@ -1035,19 +1070,39 @@ impl Renderer {
         }
         let instances = self.overlay_instances.as_ref().expect("made above");
         self.queue.write_buffer(instances, 0, &bytes);
-        let view = [
-            screen.0 as f32,
-            screen.1 as f32,
-            CELL.0,
-            CELL.1,
-            self.columns as f32,
-            self.tile_size as f32,
-            0.0,
-            0.0,
-        ];
-        let view: Vec<u8> = view.iter().flat_map(|v| v.to_le_bytes()).collect();
-        self.queue.write_buffer(&self.overlay_uniform, 0, &view);
-        [0..first, first..both]
+        // All of it is seen; or what is over the cut, turned the one way or the other.
+        let middle = (screen.0 as f32 / 2.0, screen.1 as f32 / 2.0);
+        let half = std::f32::consts::PI;
+        let seen = [None, turn.map(|turn| turn + half), turn];
+        for (seen, turn) in self.overlay_seen.iter().zip(seen) {
+            let least = turn.map_or(f32::MIN, |turn| {
+                middle.1 * turn.cos() - middle.0 * turn.sin()
+            });
+            let view = [
+                screen.0 as f32,
+                screen.1 as f32,
+                CELL.0,
+                CELL.1,
+                self.columns as f32,
+                self.tile_size as f32,
+                turn.unwrap_or(0.0),
+                least,
+            ];
+            let view: Vec<u8> = view.iter().flat_map(|v| v.to_le_bytes()).collect();
+            self.queue.write_buffer(&seen.uniform, 0, &view);
+        }
+        ranges
+    }
+
+    /// What cuts a frame of `screen` pixels as `cut` has it: as it was, if it is as
+    /// large; none, with no cut.
+    fn sliced(&mut self, screen: (u32, u32), cut: Option<Cut<'_>>) -> Option<Slicing> {
+        let cut = cut?;
+        let had = self.slicing.take().filter(|had| had.size == screen);
+        let slicing = had.unwrap_or_else(|| Slicing::new(&self.device, self.format, screen));
+        let bytes = cut.slice.bytes(screen);
+        self.queue.write_buffer(&slicing.uniform, 0, &bytes);
+        Some(slicing)
     }
 
     /// Draws the quads `range` over what is on `target` (D-93).
@@ -1056,6 +1111,7 @@ impl Renderer {
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         range: &std::ops::Range<u32>,
+        seen: usize,
     ) {
         let instances = self.overlay_instances.as_ref();
         let Some(instances) = instances.filter(|_| !range.is_empty()) else {
@@ -1078,9 +1134,196 @@ impl Renderer {
             multiview_mask: None,
         });
         pass.set_pipeline(&self.overlay_pipeline);
-        pass.set_bind_group(0, &self.overlay_group, &[]);
+        pass.set_bind_group(0, &self.overlay_seen[seen].group, &[]);
         pass.set_vertex_buffer(0, instances.slice(..));
         pass.draw(0..4, range.clone());
+    }
+}
+
+/// How a frame is cut in two (D-589).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Slice {
+    /// Which way the cut runs, and for how many seconds it has.
+    pub turn: f32,
+    pub age: f32,
+    /// How far each half is slid along it, and half of what is between them, in
+    /// pixels.
+    pub slid: f32,
+    pub gap: f32,
+    /// How far in the fields of colour are, how white it all is, and how far along
+    /// the blade is, each from none to all; and how wide that is, in pixels.
+    pub field: f32,
+    pub flash: f32,
+    pub blade: f32,
+    pub wide: f32,
+    /// Each half's colour by the cut and at its edge.
+    pub colors: [[[u8; 3]; 2]; 2],
+}
+
+impl Slice {
+    fn bytes(&self, screen: (u32, u32)) -> Vec<u8> {
+        let mut words = vec![
+            screen.0 as f32,
+            screen.1 as f32,
+            self.turn,
+            self.age,
+            self.slid,
+            self.gap,
+            self.field,
+            self.flash,
+            self.blade,
+            self.wide,
+            0.0,
+            0.0,
+        ];
+        for [r, g, b] in self.colors.iter().flatten() {
+            words.extend([*r, *g, *b, 255].map(|part| f32::from(part) / 255.0));
+        }
+        words.iter().flat_map(|word| word.to_le_bytes()).collect()
+    }
+}
+
+/// A frame cut in two, and what is drawn over it then: over the one half, over the
+/// other, each seen on its own side alone, and over it all.
+#[derive(Clone, Copy, Debug)]
+pub struct Cut<'a> {
+    pub slice: Slice,
+    pub marks: [&'a Overlay; 3],
+}
+
+/// What cuts a frame: the picture that is drawn to first, and how it then is drawn.
+struct Slicing {
+    size: (u32, u32),
+    view: wgpu::TextureView,
+    uniform: wgpu::Buffer,
+    group: wgpu::BindGroup,
+    pipeline: wgpu::RenderPipeline,
+}
+
+impl Slicing {
+    fn new(device: &wgpu::Device, format: wgpu::TextureFormat, size: (u32, u32)) -> Self {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("cut frame"),
+            size: wgpu::Extent3d {
+                width: size.0.max(1),
+                height: size.1.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("cut"),
+            size: 112,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("cut"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("slice.wgsl").into()),
+        });
+        let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty,
+            count: None,
+        };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("cut"),
+            entries: &[
+                entry(
+                    0,
+                    wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                ),
+                entry(
+                    1,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
+            ],
+        });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("cut"),
+            layout: &layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("cut"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("cut"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fragment"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(format.into())],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        Self {
+            size,
+            view,
+            uniform,
+            group,
+            pipeline,
+        }
+    }
+
+    /// Draws the frame onto `target`, cut.
+    fn draw(&self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("cut"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &self.group, &[]);
+        pass.draw(0..3, 0..1);
     }
 }
 
@@ -1115,6 +1358,8 @@ pub struct Layers<'a> {
     pub decals: (&'a Overlay, usize),
     /// What is drawn over it all (D-93).
     pub overlay: &'a Overlay,
+    /// How all of that is cut in two, if it is (D-589).
+    pub cut: Option<Cut<'a>>,
 }
 
 /// Draws layers of keys, bottom first, each with its sprites where they
@@ -1164,7 +1409,7 @@ pub fn render_offscreen(
         size,
         (layers.sprites, 1.0),
         layers.decals,
-        layers.overlay,
+        (layers.overlay, layers.cut),
     );
     read(&device, &queue, &target, size)
 }
@@ -1368,7 +1613,7 @@ mod tests {
                     size,
                     (&sprites, 1.0),
                     (&Overlay::default(), 0),
-                    &Overlay::default(),
+                    (&Overlay::default(), None),
                 );
                 read(&device, &queue, &target, size).unwrap()
             };

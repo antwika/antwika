@@ -12583,6 +12583,17 @@ off, too short a memory, spikes passed over, and laws that never changed.
   written in heavy, round letters drawn for that (`variety/letters.rs`), made twice
   as fine with their corners smoothed, in one glow from top to foot, a dark edge
   and a shadow.
+- **D-589: a fight is opened as a bout.** The owner's ask, after a draft of it: the
+  picture stops, a white blade cuts it, the halves slide apart, each side is seen
+  close up with its names on a colour of its own, blue against orange, `VS` comes
+  down, and it snaps shut as the first blow lands. Only the bigger fights: with a
+  creature of the wild, of more than two, or between two who hate each other or have
+  fought before; ninety seconds apart (`variety.versus`). Any number are on either
+  side, abreast along the cut, four at the most and the rest by number (`versus.rs`).
+  The channel knows who will be in it from the world to come (`broadcast/bouts.rs`).
+  Creatures are drawn close up from the same solid forms, four times as large
+  (`figure/large.rs`), a piece a frame beforehand, so that nothing halts for it. The
+  frame is drawn aside and cut by a shader (`slice.wgsl`).
 
 ## Open questions
 

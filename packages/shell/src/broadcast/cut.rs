@@ -296,6 +296,14 @@ impl Director {
         self.splice = Some(splice).filter(|it| !it.done || it.age < OPENS);
     }
 
+    /// What it is about to tell of, if it is.
+    pub(super) fn staged(&self) -> Option<Event> {
+        let splice = self.splice.as_ref().map(|splice| &splice.cue);
+        let shot = self.shot.as_ref().map(|shot| shot.event);
+        let cue = self.cue.as_ref().or(splice).map(|cue| cue.event);
+        cue.or(shot)
+    }
+
     /// The tick the world is to be shown at now, if it cuts to one.
     pub(crate) fn cuts(&self) -> Option<u64> {
         let splice = self.splice.as_ref()?;

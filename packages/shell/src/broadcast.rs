@@ -6,6 +6,7 @@
 //! it has shown, goes back to them, and says what they have been through.
 //! Nothing here needs a window; it is told how much time has passed.
 
+mod bouts;
 mod cut;
 mod plan;
 
@@ -794,6 +795,11 @@ pub struct Director {
     leapt: f32,
     /// Whom it spoke of last.
     spoke: Option<Entity>,
+    /// Who are on each side of the fights to come, by what is told of each; the one
+    /// that is to be opened as a bout, or is; and when the last was (D-589).
+    bills: BTreeMap<(Entity, u64), bouts::Sides>,
+    bout: Option<bouts::Opens>,
+    opened: Option<f32>,
     found: Option<Entity>,
     walk: VecDeque<crate::deeper::Stopover>,
     making: Option<Making>,
@@ -1243,21 +1249,19 @@ impl Director {
         // Back by more than is noticed, or on with the same one: that is said
         // (D-585).
         let leapt = std::mem::take(&mut self.leapt);
-        let said = if leapt < -3.0 && !links.earlier.is_empty() {
-            &links.earlier
-        } else if cut {
-            &links.breaking
-        } else if leapt > 4.0 && still && !links.later.is_empty() {
-            &links.later
-        } else if still {
-            &links.still
-        } else if met {
-            &links.back
-        } else if event.level != level {
-            &links.level
-        } else {
-            &links.else_
-        };
+        let ways = [
+            (leapt < -3.0 && !links.earlier.is_empty(), &links.earlier),
+            (cut, &links.breaking),
+            (
+                leapt > 4.0 && still && !links.later.is_empty(),
+                &links.later,
+            ),
+            (still, &links.still),
+            (met, &links.back),
+            (event.level != level, &links.level),
+        ];
+        let said = ways.iter().find(|way| way.0);
+        let said = said.map_or(&links.else_, |way| way.1);
         self.turn(said, |link| eyes.fill(link, event))
             .unwrap_or_default()
     }
@@ -1573,6 +1577,10 @@ impl Director {
         if let Some(on) = &self.replay.on {
             return on.looks().0;
         }
+        // Nothing goes on while a fight is opened (D-589).
+        if self.bout().is_some() {
+            return 0.0;
+        }
         // Still, all but: nothing goes on behind what is told away from it.
         if self.tempo < 0.04 {
             0.0
@@ -1620,7 +1628,8 @@ impl Director {
         let due = shot.age >= read.min(shot.lasts - 0.1);
         let before = if tone == Tone::Sad { ONCE.0 } else { THRICE.0 };
         let from = of.when.saturating_sub((before * clock as f32) as u64);
-        (due && self.splice.is_none() && self.cue.is_none()).then_some(from)
+        let free = self.splice.is_none() && self.cue.is_none() && self.bout().is_none();
+        (due && free).then_some(from)
     }
 
     /// Shows it again from `from`, and then goes on from `then`; or, if that is not
@@ -1774,6 +1783,9 @@ impl Director {
         self.age += passed;
         if let Some(seen) = self.replayed(eyes, passed, screen, drawn) {
             return Some(seen);
+        }
+        if self.opens(eyes, passed) {
+            return self.camera();
         }
         self.waiting.iter_mut().for_each(|(_, age)| *age += passed);
         self.waiting.retain(|(_, age)| *age < WAITS);

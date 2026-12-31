@@ -1232,6 +1232,8 @@
                     (Grand, ["AMAZING!", "WOOOW!", "HURRAH!", "LEGEND!"]),
                     (Plain, ["OH?", "HMM!", "NICE!"]),
                 ],
+                // Fists, and a creature of the wild (D-589).
+                versus: Some((what: [35, 28], hate: -300, apart: 90)),
                 again: ["ONE MORE TIME!", "AGAIN!!", "AND AGAIN!!!", "WAIT, WHAT?!", "REWIND!", "LOOK CLOSER!!", "ONCE MORE!"],
             ),
             stories: [
