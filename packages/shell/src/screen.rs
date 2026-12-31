@@ -76,6 +76,7 @@ pub fn channel(
         .for_each(|shot| pictured(overlay, shot, (size, bar, k), color(tone), faces));
     shot.into_iter()
         .for_each(|shot| words(overlay, shot, (size, bar, k), color(tone), faces));
+    spliced(overlay, director.covered(), size);
     director
         .travel()
         .into_iter()
@@ -144,6 +145,26 @@ fn ticker(overlay: &mut Overlay, director: &Director, (size, bar, k): ((f32, f32
     overlay.text((4.0 * k, row), k, [255, 255, 255, 255], news);
 }
 
+/// Bands that close over the view from its left and open to its right as it cuts to
+/// another moment (D-585), `share` of the way.
+fn spliced(overlay: &mut Overlay, (share, closes): (f32, bool), size: (f32, f32)) {
+    const BANDS: u8 = 9;
+    if share <= 0.0 {
+        return;
+    }
+    let high = size.1 / f32::from(BANDS);
+    for band in 0..BANDS {
+        // One after another, all of them there at the end.
+        let late = f32::from(band % 3) * 0.12;
+        let along = ((share - late) / (1.0 - late)).clamp(0.0, 1.0);
+        let along = if share >= 1.0 { 1.0 } else { along };
+        let wide = along * size.0;
+        let from = if closes { 0.0 } else { size.0 - wide };
+        let ink = [16 + band * 2, 14, 26 + band * 2, 255];
+        overlay.fill((from, f32::from(band) * high), (wide, high + 1.0), ink);
+    }
+}
+
 /// What strikes as `shot` begins: a flash and lines rushing in at something
 /// tense, and bands sweeping by before a picture or what cuts in (D-546).
 fn struck(overlay: &mut Overlay, shot: &Shot, size: (f32, f32), k: f32) {
@@ -166,7 +187,8 @@ fn struck(overlay: &mut Overlay, shot: &Shot, size: (f32, f32), k: f32) {
             card::line(overlay, from, to, (1.0 + odd as f32 / 8.0) * k, 1.0, ink);
         }
     }
-    let swept = shot.card.is_some() || shot.breaking;
+    // Not over what is just about to happen, which was cut to (D-585).
+    let swept = (shot.card.is_some() || shot.breaking) && !shot.stood;
     if swept && shot.age < 0.6 {
         const BANDS: usize = 7;
         let high = size.1 / BANDS as f32;
@@ -598,7 +620,7 @@ fn words(
     faces: Faces<'_>,
 ) {
     let since = shot.age - 0.35;
-    if since <= 0.0 {
+    if since <= 0.0 || shot.lines.is_empty() {
         return;
     }
     let slid = eased_in(since, 0.0, 0.35);

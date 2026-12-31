@@ -191,6 +191,62 @@ fn the_channel_stays_on_while_something_is_shown_again() {
 }
 
 #[test]
+fn what_is_said_and_what_is_seen_fall_together() {
+    // D-585: with a stalker about, whatever happens is told of from a second
+    // before it does, cut to if need be; and what goes on is, while it is told of.
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let assets = assets(&session);
+    let said = televised(&assets, &mut session, (96, 54), (240.0, 240.0), |_, _| {
+        Ok(())
+    });
+    let said = said.unwrap();
+    let told = said
+        .iter()
+        .find(|line| line.starts_with("sync: ") && line.contains("events told"));
+    let told = told.unwrap().split("after:").nth(1).unwrap();
+    let late: Vec<f32> = told
+        .split_whitespace()
+        .map(|it| it.parse().unwrap())
+        .collect();
+    assert!(late.len() >= 3, "{said:?}");
+    assert!(
+        late.iter().all(|late| (-1.2..=1.0).contains(late)),
+        "{late:?}"
+    );
+    let on = said.last().unwrap();
+    let ticks: Vec<f32> = on
+        .split_whitespace()
+        .filter_map(|it| it.parse().ok())
+        .collect();
+    assert!(ticks[0] >= ticks[1] * 0.85, "{on}");
+    // It went to some other moment for that, and said so.
+    let links = &assets
+        .appearance
+        .inspect
+        .as_ref()
+        .unwrap()
+        .broadcast
+        .as_ref()
+        .unwrap()
+        .links;
+    let leaps = links
+        .earlier
+        .iter()
+        .chain(&links.later)
+        .flat_map(|line| line.split('['));
+    let leaps: Vec<&str> = leaps
+        .filter(|line| line.len() > 8 && !line.contains('|'))
+        .collect();
+    assert!(
+        said.iter()
+            .any(|line| leaps.iter().any(|leap| line.contains(leap))),
+        "{said:#?}"
+    );
+}
+
+#[test]
 fn a_player_is_alerted_goes_there_and_watches_the_channel() {
     let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
@@ -343,8 +399,8 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     assert_eq!(said[0][0], "DEEP TV NEWS");
     assert!(said[0][2].contains("Deep TV News"), "{said:?}");
     assert!(director.headlines().iter().any(|it| it.contains("found")));
-    // It stays with whom it goes on to: says who that is, then what befell it,
-    // and shows nobody else for half a minute (D-551).
+    // It stays with whom it goes on to, and shows nobody else for half a minute
+    // (D-551). What is small and long over is not told of any more (D-585).
     director.hear(&eyes, &[event(15, who, Entity::NONE, tick - 1000)]);
     let mut led = Vec::new();
     let mut slow = 0.0_f32;
@@ -357,7 +413,7 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     }
     let begun = said.iter().position(|[title, ..]| title == "PORTRAIT");
     let told = said.iter().position(|[title, ..]| title == "WET FLOOR");
-    assert!(begun.is_some() && begun < told, "{said:?}");
+    assert!(begun.is_some() && told.is_none(), "{said:?}");
     led.dedup();
     assert!(led.len() <= 2 && led.last() == Some(&who), "{led:?}");
     // Then a cave-in cuts in.
@@ -622,7 +678,7 @@ fn one_that_takes_the_stairs_is_followed_through_the_dark() {
     };
     on(&mut director, &up, 30.0);
     director.hear(&up, &[other]);
-    let (said, _) = on(&mut director, &up, 1.0);
+    let (said, _) = on(&mut director, &up, 9.0);
     let link = |said: &[[String; 3]], of: &str| {
         let found = said.iter().find(|[title, ..]| title == of);
         found.unwrap_or_else(|| panic!("{of} in {said:?}"))[1].clone()
@@ -636,7 +692,7 @@ fn one_that_takes_the_stairs_is_followed_through_the_dark() {
     let (said, _) = on(&mut director, &up, 30.0);
     let name = "Dorna";
     assert!(said.iter().any(|[title, ..]| title == "THE YEARS"));
-    let back = link(&said, "PORTRAIT");
+    let back = link(&said, "THE YEARS");
     let backs = up.cast.links.back.iter();
     assert!(
         backs
@@ -1062,7 +1118,7 @@ fn what_is_told_away_from_the_colony_is_drawn_with_the_things_as_they_look() {
     let mut session = session_of(dir.path(), &FsData);
     let assets = assets(&session);
     let mut pictures = 0;
-    let said = televised(&assets, &mut session, (96, 54), (330.0, 6.0), |_, _| {
+    let said = televised(&assets, &mut session, (96, 54), (480.0, 8.0), |_, _| {
         pictures += 1;
         Ok(())
     });

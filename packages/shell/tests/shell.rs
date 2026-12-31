@@ -2061,35 +2061,38 @@ fn an_engine_ahead_of_what_is_shown_changes_nothing_of_it() {
 }
 
 #[test]
-fn what_was_shown_is_shown_again_and_then_it_goes_on_where_it_was() {
-    // D-581.
+fn any_moment_on_the_tape_is_shown_as_it_was_and_it_goes_on_from_there() {
+    // D-585.
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path());
-    // Only while it is ahead is there anything to keep.
-    session.film(3);
-    assert!(!session.replay());
+    // Only while it is ahead is there a tape.
+    assert!(session.tape().is_none() && !session.seek(0));
     session.foresee(12);
-    session.run(4).unwrap();
     let hash = |session: &Session| antwika_domain::snapshot::encode(session.world());
-    let first = (session.world().tick(), hash(&session));
-    session.film(3);
-    session.run(2).unwrap();
-    assert!(!session.replay(), "not all of it yet");
-    session.run(4).unwrap();
-    let last = (session.world().tick(), hash(&session));
-    assert!(session.replay());
-    assert_eq!((session.world().tick(), hash(&session)), first);
-    assert!(
-        session.ahead().is_none(),
-        "nothing is ahead of what is over"
-    );
-    session.run(3).unwrap();
-    assert_eq!(session.world().tick(), first.0 + 3);
-    session.run(1).unwrap();
-    assert_eq!((session.world().tick(), hash(&session)), last);
-    session.run(1).unwrap();
-    assert_eq!(session.world().tick(), last.0 + 1);
-    assert!(session.ahead().is_some() && !session.replay());
+    let mut was = Vec::new();
+    // Longer than from one world kept whole to the next.
+    for _ in 0..260 {
+        session.run(1).unwrap();
+        was.push((session.world().tick(), hash(&session)));
+    }
+    let now = session.world().tick();
+    assert_eq!(session.tape(), Some((0, now + 11)));
+    for at in [3, 250, 100, 259, 230] {
+        let (tick, world) = &was[at];
+        assert!(session.seek(*tick));
+        assert!((session.world().tick(), hash(&session)) == (*tick, world.clone()));
+    }
+    // On from there; and to what was not shown yet.
+    session.run(5).unwrap();
+    assert!(hash(&session) == was[235].1);
+    assert!(session.seek(now + 9) && session.world().tick() == now + 9);
+    assert!(!session.seek(now + 500), "not known yet");
+    // It gets as far ahead as it was, and what is long ago is let go of.
+    session.run(1400).unwrap();
+    let (first, last) = session.tape().unwrap();
+    let now = session.world().tick();
+    assert!(first > 0 && now - first >= 900 && last >= now + 11);
+    assert!(!session.seek(first - 1) && session.seek(first));
 }
 
 #[test]

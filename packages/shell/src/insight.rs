@@ -357,7 +357,10 @@ impl Almanac {
         let tick = eyes.world.tick();
         let every = EVERY.saturating_mul(u64::from(eyes.cast.clock));
         let last = self.counts.back().map(|count| count.tick);
-        if last.is_some_and(|last| tick < last) {
+        // Cut back to a moment ago (D-585), it has been counted; longer ago, it is
+        // another world.
+        let ago = |last: u64| last.saturating_sub(tick) > crate::ahead::KEEPS * 3;
+        if last.is_some_and(ago) {
             *self = Self::default();
         } else if last.is_some_and(|last| tick < last.saturating_add(every)) {
             return;

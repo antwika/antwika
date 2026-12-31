@@ -182,6 +182,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   reads in `broadcast.deeper`. What flies at a blow and
   lies there after is in `burst.rs` (D-573). A new kind of component a thing may have wants a
   line in `purposes`, or nobody is told what the thing is good for.
+- **What is said and seen together** (D-585): `broadcast/cut.rs` picks the moment,
+  `ahead.rs` is the tape, `plan.rs` what comes next. Look at the `sync:` lines
+  `--show` ends with after any change to the channel.
 - **Fights** (D-584): `body/src/melee.rs` plays them, `core/src/melee.rs` has
   what a body can do, `data/content/moves.ron` the moves; a new one also wants a
   line in `figures.ron`'s `fights` and, for its look, a clip (one that has none

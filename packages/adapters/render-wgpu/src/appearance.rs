@@ -1295,6 +1295,11 @@ pub struct ShowLinks {
     pub level: Vec<String>,
     pub else_: Vec<String>,
     pub breaking: Vec<String>,
+    /// As it cuts back to a moment ago, and on to a later one (D-585).
+    #[serde(default)]
+    pub earlier: Vec<String>,
+    #[serde(default)]
+    pub later: Vec<String>,
     /// Before what it recalls of the one it shows.
     pub recall: Vec<String>,
     /// Of what happened to the same one before, the `{nth}` time; and of the

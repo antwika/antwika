@@ -6243,3 +6243,16 @@ Seven worlds an hour each (D-582 to D-584).
 
 Found on the way: a replay on Deep TV turned the channel off, for the earlier
 moment it shows was taken for another world.
+
+### Iteration 197: Deep TV cut as a film
+
+Four colonies watched, 400 seconds each before and 700 after (D-585).
+
+```
+[1 events]  FAIL  told 0.1 to 40.8 seconds after they happened
+            PASS  from a second before, all but one, that 0.8 after
+[2 scenes]  FAIL  a stalker about: 641 of 946 ticks of a line on what goes on
+            PASS  568 of 644, the rest the last second of a flight
+[3 cut]     PASS  settles, "it is on Brakk!" is written as it is; 12 to 19 ms
+                 to go back in a grown colony, behind the wipe
+```

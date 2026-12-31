@@ -454,12 +454,16 @@ pub fn televised(
     let (mut said, mut pictures) = (Vec::new(), 0_usize);
     let mut stains = Stains::default();
     let mut on: Option<(crate::Event, String)> = None;
+    let mut sync = Sync::default();
+    let mut heard = session.world().tick();
     let mut due = 0.0_f32;
     for at in 0..(seconds * clock as f32) as u32 {
-        // As fast as the channel wants it (D-544).
-        session.foresee(crate::broadcast::DELAY as usize * clock as usize);
+        // As fast as the channel wants it (D-544); and ahead little by little, as
+        // in a window, where it does a tick a frame.
+        let ahead = crate::broadcast::DELAY as usize * clock as usize;
+        session.foresee(ahead.min((at as usize + 1) * 4));
         rolls(&mut director, session, (inspect, position));
-        let from = session.world().tick();
+        heard = heard.max(session.world().tick());
         due += director.tempo();
         if due >= 1.0 {
             session.run(1)?;
@@ -472,12 +476,13 @@ pub fn televised(
             .iter()
             .for_each(|ahead| director.foresee(ahead, world.tick()));
         let eyes = crate::eyes(world, inspect, position).ok_or(none)?;
-        director.hear(&eyes, &eyes.events(from, world.tick()));
+        director.hear(&eyes, &eyes.events(heard, world.tick()));
         let place = |_| None;
         let seen = director.step(&eyes, frame, screen, &place);
         let (camera, level) = seen.unwrap_or((Camera::fit(scene.start(), screen), 0));
         let time = at as f32 * frame;
         let shot = director.shot().filter(|_| director.replaying().is_none());
+        shot.into_iter().for_each(|shot| sync.watch(&eyes, shot));
         let again = director.replaying().filter(|it| it.1 <= frame * 1.5);
         said.extend(again.map(|(event, _)| format!("{time:>5.1}s L{} [REPLAY]", event.level)));
         said.extend(
@@ -529,25 +534,104 @@ pub fn televised(
         picture(pictures, &image)?;
         pictures += 1;
     }
+    said.extend(sync.told(clock));
     Ok(said)
 }
 
-/// Has `session` keep what `director` wants to show again, and show it again once
-/// that is due (D-581).
+/// How well what is said goes with what is seen (D-585): for each thing that
+/// happened, how many ticks after it the first word on it came; and of what goes
+/// on, for how many of the ticks its first line was on it did.
+#[derive(Debug, Default)]
+struct Sync {
+    last: Option<(crate::Of, Entity, u64)>,
+    events: Vec<i64>,
+    /// Each by its title: for how many ticks it went on, and of how many.
+    scenes: Vec<(String, u32, u32)>,
+}
+
+impl Sync {
+    fn watch(&mut self, eyes: &crate::Eyes<'_>, shot: &crate::Shot) {
+        let event = shot.event;
+        let (line, _) = shot.line();
+        // While it is read, by whoever it is of: the opening is of nobody.
+        let read = shot.age < crate::broadcast::reading(line);
+        let first = shot.lines.first().is_some_and(|first| first == line);
+        if line.is_empty() || !first || !read || shot.title == eyes.cast.channel.to_uppercase() {
+            return;
+        }
+        let is = (event.of, event.who, event.when);
+        let new = self.last.replace(is) != Some(is);
+        match event.of {
+            crate::Of::Story(_) if new => {
+                let late = eyes.world.tick().cast_signed() - event.when.cast_signed();
+                self.events.push(late);
+            }
+            crate::Of::Scene(at) if at < eyes.cast.scenes.len() => {
+                let going = eyes.scenes();
+                let on = going
+                    .iter()
+                    .any(|it| (it.of, it.who) == (event.of, event.who));
+                if new {
+                    self.scenes.push((shot.title.clone(), 0, 0));
+                }
+                self.scenes.iter_mut().last().into_iter().for_each(|it| {
+                    it.1 += u32::from(on);
+                    it.2 += 1;
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn told(&self, clock: u32) -> Vec<String> {
+        let seconds = |ticks: i64| ticks as f32 / clock as f32;
+        let each: Vec<String> = self
+            .events
+            .iter()
+            .map(|&late| format!("{:+.1}", seconds(late)))
+            .collect();
+        let (seen, of) = self
+            .scenes
+            .iter()
+            .fold((0, 0), |sum, it| (sum.0 + it.1, sum.1 + it.2));
+        let each_on = self.scenes.iter();
+        let each_on = each_on.map(|it| format!("{} {}/{}", it.0, it.1, it.2));
+        let each_on: Vec<String> = each_on.collect();
+        vec![
+            format!(
+                "sync: {} events told, seconds after: {}",
+                each.len(),
+                each.join(" ")
+            ),
+            format!(
+                "sync: what goes on did for {seen} of {of} ticks of its line; {}",
+                each_on.join(", ")
+            ),
+        ]
+    }
+}
+
+/// Has `session` show the moment `director` cuts to (D-585), or goes back to, to
+/// show something again (D-581), or then goes on from.
 fn rolls(
     director: &mut Director,
     session: &mut crate::Session,
     (inspect, position): (Option<&Inspect>, &str),
 ) {
+    director.reels(session.tape());
     let eyes = crate::eyes(session.world(), inspect, position);
-    let (now, films) = (
-        session.world().tick(),
-        eyes.and_then(|eyes| director.films(&eyes)),
-    );
-    films.into_iter().for_each(|ticks| session.film(ticks));
-    if director.recalls() {
-        let kept = session.replay();
-        director.replays(kept.then_some(now));
+    let clock = eyes.as_ref().map_or(1, |eyes| eyes.cast.clock.max(1));
+    eyes.iter().for_each(|eyes| director.picks(eyes));
+    let now = session.world().tick();
+    if let Some(tick) = director.cuts() {
+        let could = session.seek(tick);
+        director.cut(could);
+    }
+    if let Some(tick) = director.resumes(now) {
+        session.seek(tick);
+    } else if let Some(tick) = director.recalls(clock) {
+        let could = session.seek(tick);
+        director.replays(could.then_some(now), clock);
     }
 }
 
@@ -556,6 +640,9 @@ fn rolls(
 fn said_of(shot: &crate::Shot, on: &mut Option<(crate::Event, String)>, time: f32) -> Vec<String> {
     let of = |event: &crate::Event| (event.of, event.who, event.when);
     let line = shot.line().0.to_string();
+    if line.is_empty() {
+        return Vec::new();
+    }
     let before = on.replace((shot.event, line.clone()));
     let before = before.filter(|(event, _)| of(event) == of(&shot.event));
     if before.as_ref().is_some_and(|(_, said)| *said == line) {
@@ -1037,17 +1124,18 @@ impl View {
     /// What has happened in `world` since it last looked, told to the
     /// alerts and to the channel (D-540, D-541).
     fn hear(&mut self, world: &World) {
-        // What is shown again has been heard (D-581): taken for an earlier moment,
-        // it turned the channel off.
-        let again = self.director.as_ref();
-        if again.is_some_and(|director| director.replaying().is_some()) {
-            return;
-        }
         let now = (world.lineage(), world.tick());
-        let before = self.heard.replace(now);
-        if before == Some(now) {
+        if self.heard == Some(now) {
             return;
         }
+        // What the channel goes back to on its tape has been heard (D-585).
+        let director = self.director.as_ref();
+        let back = self.heard.map(|heard| heard.1).filter(|&tick| tick > now.1);
+        let known = back.zip(director);
+        if known.is_some_and(|(heard, director)| director.has_both(heard, now.1)) {
+            return;
+        }
+        let before = self.heard.replace(now);
         let Some((_, from)) = before.filter(|&(_, tick)| tick <= now.1) else {
             // Another world, or an earlier moment of it: nothing told of
             // the one is of the other.

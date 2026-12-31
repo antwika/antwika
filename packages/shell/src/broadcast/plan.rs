@@ -29,7 +29,7 @@ const EVE: f32 = 9.0;
 const SOON: f32 = 14.0;
 /// What a story weighs that is worth waiting for, and that cuts in on a
 /// word said of the same one.
-const TELLING: i32 = 40;
+pub(super) const TELLING: i32 = 40;
 /// What a story weighs that is worth cutting in on another's part.
 pub(super) const GRAVE: i32 = 90;
 /// What a scene weighs in which much is at stake, a fight or a flight.
@@ -38,6 +38,10 @@ const STAKES: i32 = 70;
 /// is on is left alone at the least.
 const LOOKS: f32 = 0.7;
 const HOLD: f32 = 2.6;
+/// How little time there is before something happens to say anything else first,
+/// and how much there must be to look behind the one it is with, in seconds.
+pub(super) const SHORT: f32 = 3.0;
+const BEHIND: f32 = 12.0;
 /// How near the other of the two must be to be shown with it, in tiles.
 const NEAR: f32 = 14.0;
 /// How high the view is in a part, in tiles: the same all through it.
@@ -61,7 +65,7 @@ const CHEERS: u64 = 120;
 pub(super) const FIGHT: &str = "fight";
 const NEARLY: u16 = 600;
 /// How often the world to come is looked at, in seconds of play.
-const SAMPLED: u64 = 2;
+const SAMPLED: u64 = 1;
 
 /// A part of the show: whom it stays with.
 #[derive(Clone, Debug, PartialEq)]
@@ -105,8 +109,27 @@ pub(super) struct Coming {
     /// Up to when it is known, and when it was last looked at what goes on.
     known: u64,
     sampled: u64,
+    /// Since when it is known what goes on.
+    since: u64,
     /// Until when each is in something where much is at stake.
     stakes: BTreeMap<Entity, u64>,
+    /// What each is at, from when till when (D-585).
+    pub(super) runs: Vec<Run>,
+}
+
+/// Something that goes on for a while: as it was first seen, and the last tick it
+/// was.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Run {
+    pub(super) event: Event,
+    pub(super) to: u64,
+}
+
+impl Coming {
+    /// Whether all that goes on for any while at `tick` is known.
+    pub(super) fn covers(&self, tick: u64) -> bool {
+        (self.since + 1..self.sampled).contains(&tick)
+    }
 }
 
 impl Director {
@@ -119,18 +142,30 @@ impl Director {
             *coming = Coming {
                 known: now,
                 sampled: now,
+                since: to,
                 ..Coming::default()
             };
         }
-        coming.events.retain(|event| event.when >= now);
+        let kept = now.saturating_sub(crate::ahead::KEEPS);
+        coming.events.retain(|event| event.when >= kept);
+        coming.runs.retain(|run| run.to >= kept);
         coming.stakes.retain(|_, until| *until >= now);
         let every = SAMPLED.saturating_mul(u64::from(ahead.cast.clock.max(1)));
         if to < coming.sampled.saturating_add(every) {
             return;
         }
         coming.events.extend(ahead.events(coming.known, to));
+        let last = coming.sampled;
         (coming.known, coming.sampled) = (to, to);
         for scene in ahead.scenes() {
+            let mut runs = coming.runs.iter_mut().rev();
+            let is = |run: &&mut Run| {
+                run.to >= last && (run.event.of, run.event.who) == (scene.of, scene.who)
+            };
+            match runs.find(is) {
+                Some(run) => run.to = to,
+                None => coming.runs.push(Run { event: scene, to }),
+            }
             let weight = ahead.scene(&scene).map_or(0, |(_, it)| it.weight);
             if weight >= STAKES {
                 coming.stakes.insert(scene.who, to);
@@ -144,6 +179,11 @@ impl Director {
             part.age += passed;
             part.told.values_mut().for_each(|age| *age += passed);
         });
+        // What is to be said as something happens waits for that (D-585).
+        if let Some(cue) = self.cue.clone() {
+            self.cued(eyes, cue);
+            return;
+        }
         let on = self.shot.as_ref();
         let over = on.is_none_or(|shot| shot.age >= shot.lasts);
         // What it began to say it says out.
@@ -159,14 +199,23 @@ impl Director {
         let weighs = |event: &Event| eyes.story(event).map_or(0, |it| it.weight);
         let part = self.part.clone();
         let mine = |event: &Event| part.as_ref().is_some_and(|part| part.of(event));
-        // Something grave, of another: a part of its own.
-        let waiting = self.waiting.iter().map(|&(event, _)| event);
-        let grave = waiting.filter(|event| !mine(event) && weighs(event) >= GRAVE);
+        // Something grave, of another: a part of its own; as it is about to
+        // happen, or, that being missed, back to when it did.
+        let now = eyes.world.tick();
+        let soon = now + self.ticks(eyes, super::cut::BEFORE + 1.0);
+        let untold = self.untold(eyes);
+        let grave = untold.iter().copied();
+        let grave =
+            grave.filter(|event| event.when <= soon && !mine(event) && weighs(event) >= GRAVE);
         let best = grave.max_by_key(weighs);
         let shown = on.map_or(0, |shot| shot.weight);
-        if let Some(event) = best.filter(|event| weighs(event) > shown) {
+        // Between two lines, not amid one.
+        let between = over || on.is_none_or(|shot| shot.at().1 < LOOKS * 1.5);
+        if let Some(event) = best.filter(|event| between && weighs(event) > shown) {
+            // Whether it leaves another's part before that is over.
+            let amid = part.as_ref().is_some_and(|part| part.age < part.lasts);
             self.begin(eyes, event.who, event.other);
-            self.tell(eyes, event, !over);
+            self.stage(eyes, event, !over || amid);
             return;
         }
         // On with the walk it is on, through the place just found or all of it.
@@ -183,32 +232,28 @@ impl Director {
         if self.made(eyes) {
             return;
         }
-        // Something of the one it is with.
-        let waiting = self.waiting.iter().map(|&(event, _)| event);
-        // Of the other's telling, only what matters; and nothing small while
-        // much is at stake.
-        let stakes = self.at_stake(eyes);
-        let lead = self.part.as_ref().map(|part| part.lead);
-        let small = |event: &Event| over && !stakes && Some(event.who) == lead;
-        let own = waiting.filter(|event| mine(event) && (weighs(event) >= TELLING || small(event)));
-        if let Some(event) = own.max_by_key(weighs) {
-            self.tell(eyes, event, false);
-            return;
-        }
         if !over {
             return;
         }
+        // Something of the one it is with, about to happen or just missed.
+        let stakes = self.at_stake(eyes);
+        let own = self
+            .own(eyes, stakes)
+            .filter(|event| self.room(eyes, event) < SHORT);
+        if let Some(event) = own {
+            self.stage(eyes, event, false);
+            return;
+        }
         // About to happen to another: it is there before it does.
-        let now = eyes.world.tick();
-        let within = |seconds: f32| now.saturating_add((seconds * eyes.cast.clock as f32) as u64);
-        let coming = self.coming.events.iter();
-        let eve = coming
-            .filter(|event| !mine(event) && event.when <= within(EVE) && weighs(event) >= GRAVE)
-            .copied()
-            .find(|event| eyes.find(event.who).is_some());
+        let within = now + self.ticks(eyes, EVE);
+        let mut eve = untold.into_iter();
+        let eve = eve.find(|event| {
+            let grave = !mine(event) && event.when <= within && weighs(event) >= GRAVE;
+            grave && eyes.find(event.who).is_some()
+        });
         if let Some(event) = eve.filter(|_| !stakes) {
             self.begin(eyes, event.who, event.other);
-            self.meet(eyes);
+            self.enters(eyes);
             return;
         }
         if self.goes_on(eyes, stakes) {
@@ -238,9 +283,9 @@ impl Director {
             Some((who, other)) => {
                 self.begin(eyes, who, other);
                 // Still with the same one, it needs no telling who that is.
-                let same = self.shot.as_ref().is_some_and(|it| it.event.who == who);
+                let same = self.spoke == Some(who);
                 if !same || !self.goes_on(eyes, stakes) {
-                    self.meet(eyes);
+                    self.enters(eyes);
                 }
             }
             // Nothing goes on at all: time to look back, once, and wait over
@@ -339,6 +384,8 @@ impl Director {
             stamp: None,
             breaking: false,
             lands: 0.0,
+            runs: None,
+            stood: false,
             tiles: WALKS,
             weight: 48,
             shake: 0.0,
@@ -420,12 +467,11 @@ impl Director {
         let Some(part) = self.part.clone() else {
             return false;
         };
-        let soon = eyes.world.tick() + (SOON * eyes.cast.clock as f32) as u64;
-        let mut coming = self.coming.events.iter();
-        let waits = coming.any(|event| {
-            let weight = eyes.story(event).map_or(0, |it| it.weight);
-            part.of(event) && event.when <= soon && weight >= TELLING
-        });
+        // What is to come of it, soon enough to wait for.
+        let own = self
+            .own(eyes, stakes)
+            .filter(|event| eyes.story(event).is_some_and(|it| it.weight >= TELLING));
+        let waits = own.is_some_and(|event| self.room(eyes, &event) <= SOON);
         let most = if stakes || waits {
             STAKES_MOST
         } else {
@@ -435,6 +481,11 @@ impl Director {
             return false;
         }
         if self.beat(eyes, &part, stakes) {
+            return true;
+        }
+        // Nothing to say till then: on to that.
+        if let Some(event) = own {
+            self.stage(eyes, event, false);
             return true;
         }
         // Nothing to say: it watches on, for a while.
@@ -454,7 +505,8 @@ impl Director {
         self.part.iter_mut().for_each(|part| part.beats += 1);
         // Nor right after something grave: first what comes of it.
         let grave = self.shot.as_ref().is_some_and(|shot| shot.weight >= STAKES);
-        let behind = !stakes && !grave && part.insights < INSIGHTS;
+        let room = self.until(eyes, stakes);
+        let behind = !stakes && !grave && part.insights < INSIGHTS && room >= BEHIND;
         if behind && part.beats % 2 == 1 && self.behind(eyes, part.lead) {
             return true;
         }
@@ -465,21 +517,21 @@ impl Director {
                 level == event.level && (event.at.0 - x).hypot(event.at.1 - y) < NEAR
             })
         };
-        let scenes = eyes.scenes().into_iter();
-        let fresh = scenes.filter(|it| {
+        let fresh = |it: &Event| {
             let told = part.told.get(&(it.of, it.who));
             part.has(it.who) && near(it) && told.is_none_or(|&age| age >= AGAIN)
-        });
+        };
         let weight = |it: &Event| {
             let own = if it.who == part.lead { 12 } else { 0 };
             eyes.scene(it).map_or(0, |(_, it)| it.weight) + own
         };
-        if let Some(scene) = fresh.max_by_key(weight) {
+        if let Some((scene, at)) = self.pick(eyes, room, fresh, weight) {
             self.part.iter_mut().for_each(|part| {
                 part.told.insert((scene.of, scene.who), 0.0);
                 part.idle = 0.0;
             });
-            return self.show(eyes, scene, false).is_some();
+            self.turns_to(eyes, scene, at);
+            return true;
         }
         behind && self.behind(eyes, part.lead)
     }
@@ -493,18 +545,27 @@ impl Director {
         told
     }
 
-    /// Tells of `event`, which waits no more; the part goes on for a while.
-    fn tell(&mut self, eyes: &Eyes<'_>, event: Event, cut: bool) {
-        self.waiting
-            .retain(|(other, _)| (other.of, other.when) != (event.of, event.when));
-        // Where it is now, not where it was when it happened.
-        let now = eyes.find(event.who).map(|(_, at)| at);
-        let (at, level) = now.unwrap_or((event.at, event.level));
+    /// The part goes on for a while after something of it is told.
+    pub(super) fn lengthens(&mut self) {
         self.part.iter_mut().for_each(|part| {
             part.lasts = part.lasts.max((part.age + AFTER).min(MOST));
             part.idle = 0.0;
         });
-        self.show(eyes, Event { at, level, ..event }, cut);
+    }
+
+    /// Opens the part that is on: at once with what is to come of it, if that is
+    /// soon, or was just missed; else with who it is with.
+    fn enters(&mut self, eyes: &Eyes<'_>) {
+        let own = self.own(eyes, false);
+        match own.filter(|event| self.opens_with(eyes, event)) {
+            Some(event) => {
+                self.last = (event.who, event.other);
+                self.stage(eyes, event, false);
+            }
+            None => {
+                self.meet(eyes);
+            }
+        }
     }
 
     /// Begins a part with `lead`, and with `with`, if that is anybody.
@@ -543,10 +604,9 @@ impl Director {
             eyes.story(event).map(|it| it.weight).or(scene).unwrap_or(0)
         };
         let mut best: BTreeMap<Entity, (i32, i32, Entity)> = BTreeMap::new();
-        let waiting = self.waiting.iter().map(|&(event, _)| event);
-        let coming = self.coming.events.iter().copied();
+        let untold = self.untold(eyes).into_iter();
         let going = eyes.scenes().into_iter();
-        for event in waiting.chain(coming).chain(going) {
+        for event in untold.chain(going) {
             let weight = weight(&event);
             let it = best.entry(event.who).or_insert((0, 0, Entity::NONE));
             it.1 = it.1.saturating_add(weight);
@@ -590,7 +650,7 @@ impl Director {
     /// something is to come of it, a hint to stay.
     fn meet(&mut self, eyes: &Eyes<'_>) -> Option<()> {
         let (lead, with) = self.part.as_ref().map(|part| (part.lead, part.with))?;
-        let last = self.shot.as_ref().map(|shot| shot.event.who);
+        let last = self.spoke;
         self.last = (lead, with);
         let (_, (at, level)) = eyes.find(lead)?;
         let event = Event {
@@ -661,6 +721,7 @@ impl Director {
             lines.extend(self.turn(&follow.soon, |line| eyes.fill(line, &event)));
         }
         let link = self.link(eyes, &event, false, last == Some(lead));
+        self.fit(eyes, &mut lines);
         self.shown(&event);
         let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(6.0);
         let card = Some(eyes.profile(lead, role));
@@ -680,6 +741,8 @@ impl Director {
             stamp: None,
             breaking: false,
             lands: 0.0,
+            runs: None,
+            stood: false,
             tiles: TILES,
             weight: 20,
             shake: 0.0,
