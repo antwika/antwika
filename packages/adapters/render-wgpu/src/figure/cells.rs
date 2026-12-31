@@ -2,6 +2,7 @@
 //! own (D-559): made when first needed, kept while they are used, and given
 //! way to others once they have not been for the longest.
 
+use super::large::BY;
 use super::{Book, SIDE, Stance};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -20,6 +21,8 @@ pub enum Of {
     Pose(Rc<Stance>, u32, u8),
     /// The portrait of one.
     Portrait(Rc<Stance>),
+    /// A part of one close up (D-589), by its number.
+    Large(Rc<Stance>, u32, u8, u8),
     /// What of a tile is before one that stands on it.
     Front(u16),
 }
@@ -61,6 +64,12 @@ impl Cells {
         if let Some(cell) = self.found(of) {
             return cell;
         }
+        self.drawn += 1;
+        self.put(of, picture(book, of))
+    }
+
+    /// The cell of the picture `of`, new, `rgba` in it.
+    pub fn put(&mut self, of: &Of, rgba: Vec<u8>) -> u16 {
         let most = (ACROSS * DOWN) as usize;
         let cell = if self.used.len() < most {
             self.used.push((0, None));
@@ -74,8 +83,7 @@ impl Cells {
             self.kept.remove(&gone);
         }
         let number = u16::try_from(cell).unwrap_or(0);
-        self.fresh.push((number, picture(book, of)));
-        self.drawn += 1;
+        self.fresh.push((number, rgba));
         self.used[cell] = (self.now, Some(of.clone()));
         self.kept.insert(of.clone(), number);
         number | FIGURE
@@ -100,6 +108,12 @@ fn picture(book: &Book, of: &Of) -> Vec<u8> {
     match of {
         Of::Pose(stance, frame, way) => book.drawn(stance, *frame, *way),
         Of::Portrait(stance) => book.portrait(stance),
+        Of::Large(stance, frame, way, part) => {
+            let at = (i32::from(*part) % BY, i32::from(*part) / BY);
+            let mut cells = book.close_up(stance, *frame, *way).cells.into_iter();
+            let own = cells.find(|cell| cell.0 == at);
+            own.map_or_else(|| vec![0; (SIDE * SIDE * 4) as usize], |own| own.1)
+        }
         Of::Front(tile) => book.front(*tile),
     }
 }

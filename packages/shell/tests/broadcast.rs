@@ -215,6 +215,11 @@ fn what_is_said_and_what_is_seen_fall_together() {
         late.iter().all(|late| (-1.2..=1.0).contains(late)),
         "{late:?}"
     );
+    // The first of those with the stalker is opened as a bout is (D-589), as it is
+    // told of, and no other so soon after.
+    let bouts: Vec<&String> = said.iter().filter(|line| line.contains(" VS ")).collect();
+    assert!(!bouts.is_empty() && bouts.len() <= 3, "{said:#?}");
+    assert!(bouts[0].contains("STALKER"), "{bouts:?}");
     let on = said.last().unwrap();
     let ticks: Vec<f32> = on
         .split_whitespace()

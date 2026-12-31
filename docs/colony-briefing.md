@@ -188,6 +188,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **What it puts over the picture** (D-587): `packages/shell/src/variety.rs` has
   the drawings, letters and the mole; `stamps`, `variety` and a story's `feels` in
   `appearance.ron` say what goes with what.
+- **The bout** (D-589): `packages/shell/src/versus.rs` has its moments, places and
+  colours, `broadcast/bouts.rs` which fights and who; a creature that is to look good
+  in it wants a `guard` and a `punch` or `bite` clip.
 - **Fights** (D-584): `body/src/melee.rs` plays them, `core/src/melee.rs` has
   what a body can do, `data/content/moves.ron` the moves; a new one also wants a
   line in `figures.ron`'s `fights` and, for its look, a clip (one that has none

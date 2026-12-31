@@ -150,6 +150,11 @@
                 (form: Rod((-6.0, 2.6, 2.0), (-5.6, 4.4, -6.0), 1.9, 1.4), ramp: "$hair"),
                 (form: Rod((6.0, 2.6, 2.0), (5.6, 4.4, -6.0), 1.9, 1.4), ramp: "$hair"),
             ]),
+            // Brows drawn down, on one seen close up in a fight (D-589).
+            (on: "head", at: (0.0, 0.9, 17.6), when: [("brows", ["angry"])], half: 9, bare: true, solids: [
+                (form: Rod((-4.3, 5.3, 3.5), (-1.3, 6.3, 2.5), 0.55, 0.5), ramp: "dark"),
+                (form: Rod((4.3, 5.3, 3.5), (1.3, 6.3, 2.5), 0.55, 0.5), ramp: "dark"),
+            ]),
             // What it has on its head.
             (on: "head", at: (0.0, -0.7, 21.9), when: [("hat", ["helm"])], solids: [
                 (form: Cut(Ball((0.0, 0.0, 0.0), (7.3, 7.0, 6.4)), [((0.0, 0.0, -1.0), 0.0)]), ramp: "$helmet|helm", marks: [(form: Block((0.0, 0.0, 0.0), (0.7, 9.0, 9.0), 0.1), step: 1)]),
@@ -325,6 +330,11 @@
             (on: "head", at: (0.0, 0.612, 11.968), when: [("sex", ["f"])], solids: [
                 (form: Rod((-5.16, 2.236, 1.72), (-4.816, 3.784, -5.16), 1.634, 1.204), ramp: "$hair"),
                 (form: Rod((5.16, 2.236, 1.72), (4.816, 3.784, -5.16), 1.634, 1.204), ramp: "$hair"),
+            ]),
+            // Brows drawn down, on one seen close up in a fight (D-589).
+            (on: "head", at: (0.0, 0.612, 11.968), when: [("brows", ["angry"])], half: 9, bare: true, solids: [
+                (form: Rod((-3.698, 4.558, 3.01), (-1.118, 5.418, 2.15), 0.473, 0.43), ramp: "dark"),
+                (form: Rod((3.698, 4.558, 3.01), (1.118, 5.418, 2.15), 0.473, 0.43), ramp: "dark"),
             ]),
             // What it has on its head.
             (on: "head", at: (0.0, -0.476, 14.892), when: [("hat", ["helm"])], solids: [

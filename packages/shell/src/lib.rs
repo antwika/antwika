@@ -20,6 +20,7 @@ mod sheet;
 mod ui;
 mod variety;
 mod vary;
+mod versus;
 mod view;
 mod watch;
 

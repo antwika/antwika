@@ -416,6 +416,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
             pictures: &scene.pictured(),
             decals: (&decals, scene.floor()),
             overlay: &overlay,
+            cut: None,
         },
         &camera,
         options.size,
@@ -481,6 +482,9 @@ pub fn televised(
         let seen = director.step(&eyes, frame, screen, &place);
         let (camera, level) = seen.unwrap_or((Camera::fit(scene.start(), screen), 0));
         let time = at as f32 * frame;
+        let opened = director.bout().filter(|bout| bout.1 < frame);
+        let opened = opened.map(|(bill, _)| bill.names.join(" VS "));
+        said.extend(opened.map(|names| format!("{time:>5.1}s L{level} [{names}]")));
         let shot = director.shot().filter(|_| director.replaying().is_none());
         shot.into_iter().for_each(|shot| sync.watch(&eyes, shot));
         let again = director.replaying().filter(|it| it.1 <= frame * 1.5);
@@ -489,12 +493,14 @@ pub fn televised(
             shot.into_iter()
                 .flat_map(|shot| said_of(shot, &mut on, time)),
         );
+        bouts(Some(&mut director), &scene, world, screen);
         if time < pictures as f32 * every {
             continue;
         }
         scene.show_level(level);
         scene.update(world);
         scene.pose(1.0);
+        let bout = bouts(Some(&mut director), &scene, world, screen);
         let mut overlay = Overlay::default();
         let faces = |look: crate::Look| looked(&scene, world, inspect, look);
         aired(&mut overlay, &eyes, &director, screen, &faces);
@@ -527,6 +533,7 @@ pub fn televised(
                 pictures: &scene.pictured(),
                 decals: (&decals, scene.floor()),
                 overlay: &overlay,
+                cut: bout.as_ref().map(crate::versus::Bout::cut),
             },
             &camera,
             size,
@@ -1227,6 +1234,7 @@ impl View {
         }
         changed.extend(self.redrawn(world));
         self.scene.pose(blend);
+        let bout = bouts(self.director.as_mut(), &self.scene, world, size);
         // Where it is drawn between the ticks, not where it was at the
         // last: a camera at the tick's place stepped once a tick while
         // what it followed slid, and shook (D-289).
@@ -1339,7 +1347,7 @@ impl View {
             screen,
             (self.scene.sprites(), blend),
             (&decals, self.scene.floor()),
-            &overlay,
+            (&overlay, bout.as_ref().map(crate::versus::Bout::cut)),
         );
     }
 }
@@ -1418,6 +1426,36 @@ fn alerted(
     let boxes = boxes.unwrap_or_default();
     let whom = shown.iter().map(|alert| alert.event);
     boxes.into_iter().zip(whom).collect()
+}
+
+/// The fight `director` opens as a bout is (D-589), on a screen of `size` pixels, if
+/// one is; and, before it, a little more of those in it drawn close up.
+fn bouts(
+    director: Option<&mut Director>,
+    scene: &Scene,
+    world: &World,
+    size: (f32, f32),
+) -> Option<crate::versus::Bout> {
+    let close =
+        |(slot, strikes, way): crate::versus::Wanted| scene.large(world, (slot, strikes), way);
+    let director = director?;
+    let Some(bill) = director.bill() else {
+        scene.let_go();
+        return None;
+    };
+    // One after another, till one is not there yet.
+    let ready = bill
+        .wants()
+        .into_iter()
+        .all(|wanted| close(wanted).is_some());
+    let (bill, age) = match director.bout() {
+        Some(bout) => bout,
+        None => {
+            director.drawn(ready);
+            return None;
+        }
+    };
+    Some(crate::versus::bout(bill, age, size, &close))
 }
 
 /// The tile somebody or something looks like (D-546, D-554).

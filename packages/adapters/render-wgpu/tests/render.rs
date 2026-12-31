@@ -4,7 +4,7 @@ use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::{Bounds, Sprite};
 use antwika_render_wgpu::tileset::parse_tileset;
-use antwika_render_wgpu::{Image, Layers, flags, key, render_offscreen};
+use antwika_render_wgpu::{Cut, Image, Layers, Slice, flags, key, render_offscreen};
 
 const BACKGROUND: (u8, u8, u8) = (12, 14, 20);
 
@@ -37,6 +37,7 @@ fn draw(camera: Camera, size: (u32, u32), second: [u8; 4]) -> Image {
             pictures: &[],
             decals: (&Overlay::default(), 0),
             overlay: &Overlay::default(),
+            cut: None,
         },
         &camera,
         size,
@@ -188,14 +189,21 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
         hop: (0.0, 0.0),
     };
     let none = Overlay::default();
-    renderer.draw(&view, &camera, (4, 4), (&[], 1.0), (&none, 0), &none);
+    renderer.draw(
+        &view,
+        &camera,
+        (4, 4),
+        (&[], 1.0),
+        (&none, 0),
+        (&none, None),
+    );
     renderer.draw(
         &view,
         &camera,
         (4, 4),
         (&[vec![sprite; 3]], 1.0),
         (&none, 0),
-        &none,
+        (&none, None),
     );
     renderer.draw(
         &view,
@@ -203,15 +211,130 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
         (4, 4),
         (&[vec![sprite]], 1.0),
         (&none, 0),
-        &none,
+        (&none, None),
     );
     // So does the overlay.
     let mut some = Overlay::default();
     some.fill((0.0, 0.0), (1.0, 1.0), [255; 4]);
-    renderer.draw(&view, &camera, (4, 4), (&[], 1.0), (&none, 0), &some);
+    renderer.draw(
+        &view,
+        &camera,
+        (4, 4),
+        (&[], 1.0),
+        (&none, 0),
+        (&some, None),
+    );
     some.text((0.0, 0.0), 1.0, [255; 4], "more and more");
-    renderer.draw(&view, &camera, (4, 4), (&[], 1.0), (&none, 0), &some);
-    renderer.draw(&view, &camera, (4, 4), (&[], 1.0), (&none, 0), &some);
+    renderer.draw(
+        &view,
+        &camera,
+        (4, 4),
+        (&[], 1.0),
+        (&none, 0),
+        (&some, None),
+    );
+    renderer.draw(
+        &view,
+        &camera,
+        (4, 4),
+        (&[], 1.0),
+        (&none, 0),
+        (&some, None),
+    );
+}
+
+/// A frame of one grey, cut across the middle from the left to the right.
+#[test]
+fn a_frame_cut_in_two_is_slid_apart_with_white_between_and_each_side_has_its_own() {
+    // D-589.
+    let _gpu = gpu();
+    let mut under = Overlay::default();
+    under.fill((0.0, 0.0), (64.0, 64.0), [90, 90, 90, 255]);
+    let [mut one, mut two, mut over] = [(); 3].map(|()| Overlay::default());
+    // Each over all of it, but seen on its own side alone.
+    one.fill((0.0, 0.0), (8.0, 64.0), [250, 0, 0, 255]);
+    two.fill((0.0, 0.0), (8.0, 64.0), [0, 250, 0, 255]);
+    over.fill((60.0, 0.0), (4.0, 64.0), [0, 0, 250, 255]);
+    let drawn = |slice: Slice| {
+        let layers = Layers {
+            keys: &[vec![key(0)]],
+            sprites: &[],
+            pictures: &[],
+            decals: (&Overlay::default(), 0),
+            overlay: &under,
+            cut: Some(Cut {
+                slice,
+                marks: [&one, &two, &over],
+            }),
+        };
+        let bounds = Bounds {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        let camera = Camera {
+            center: (0.5, 0.5),
+            zoom: 16.0,
+        };
+        render_offscreen(
+            &tileset(),
+            &atlas(),
+            BACKGROUND,
+            bounds,
+            layers,
+            &camera,
+            (64, 64),
+        )
+        .unwrap()
+    };
+    let colors = [[[0, 0, 200], [0, 0, 100]], [[200, 100, 0], [100, 50, 0]]];
+    let slice = Slice {
+        slid: 20.0,
+        gap: 4.0,
+        colors,
+        ..Slice::default()
+    };
+    let image = drawn(slice);
+    // White between; the upper half slid to the left, the lower to the right, dark
+    // where neither is now.
+    assert_eq!(image.pixel(30, 32), [255; 4]);
+    assert_eq!(image.pixel(30, 10), [90, 90, 90, 255]);
+    assert!(image.pixel(54, 10)[0] < 60 && image.pixel(12, 54)[0] < 60);
+    assert_eq!(image.pixel(54, 54), [90, 90, 90, 255]);
+    // What is over each side is seen on that alone, and what is over all on both.
+    assert_eq!(image.pixel(3, 10), [250, 0, 0, 255]);
+    assert_eq!(image.pixel(3, 54), [0, 250, 0, 255]);
+    assert_eq!((image.pixel(62, 10)[2], image.pixel(62, 54)[2]), (250, 250));
+    // The fields come in from the edges, each in its colour, till they are there.
+    let half = drawn(Slice {
+        field: 0.4,
+        ..slice
+    });
+    assert!(half.pixel(30, 1)[2] > 80 && half.pixel(30, 24)[0] == 90);
+    let whole = drawn(Slice {
+        field: 1.0,
+        ..slice
+    });
+    assert!(whole.pixel(30, 24)[2] > 150 && whole.pixel(30, 40)[0] > 150);
+    // The blade, before it parts; and all of it white, as it strikes.
+    let blade = drawn(Slice {
+        blade: 1.0,
+        wide: 6.0,
+        ..Slice::default()
+    });
+    assert_eq!(
+        (blade.pixel(32, 33), blade.pixel(32, 50)[0]),
+        ([255; 4], 90)
+    );
+    assert_eq!(
+        drawn(Slice {
+            flash: 1.0,
+            ..slice
+        })
+        .pixel(30, 10),
+        [255; 4]
+    );
 }
 
 #[test]
@@ -239,6 +362,7 @@ fn the_overlay_draws_boxes_and_text_over_the_world_in_screen_pixels() {
             pictures: &[],
             decals: (&Overlay::default(), 0),
             overlay: &overlay,
+            cut: None,
         },
         &Camera {
             center: (0.5, 0.5),
@@ -317,6 +441,7 @@ fn upper_layers_are_drawn_over_lower_ones() {
             pictures: &[],
             decals: (&Overlay::default(), 0),
             overlay: &Overlay::default(),
+            cut: None,
         },
         &camera,
         (16, 16),
@@ -364,6 +489,7 @@ fn field(layers: &[Vec<[u8; 4]>], sprites: &[Vec<Sprite>], zoom: f32) -> Image {
             pictures: &[],
             decals: (&Overlay::default(), 0),
             overlay: &Overlay::default(),
+            cut: None,
         },
         &camera,
         size,
@@ -465,6 +591,7 @@ fn a_creature_is_drawn_from_its_own_picture_and_far_off_in_its_colour() {
             pictures: &[(tile, picture.clone())],
             decals: (&Overlay::default(), 0),
             overlay,
+            cut: None,
         };
         let (atlas, size) = (atlas(), (2 * zoom as u32, 2 * zoom as u32));
         render_offscreen(
@@ -519,6 +646,7 @@ fn what_lies_on_the_floor_is_over_the_ground_and_under_who_stands_there() {
             pictures: &[],
             decals: (&blood, floor),
             overlay: &Overlay::default(),
+            cut: None,
         };
         let atlas = atlas();
         render_offscreen(

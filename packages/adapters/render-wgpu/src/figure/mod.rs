@@ -6,13 +6,14 @@
 
 pub mod cast;
 pub mod cells;
+pub mod large;
 pub mod shade;
 
 use crate::Image;
 use crate::tileset::Tileset;
 use serde::Deserialize;
 use shade::{CLEAR, Picture, Place, Ramp, Ready, Solid, seen, shade, tipped};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -301,6 +302,12 @@ pub struct Book {
     /// The tiles' pixels, for a thing of no shape of its own.
     atlas: Image,
     columns: u32,
+    /// All the figures and shapes, larger (D-589).
+    large: Figures,
+    /// How many pieces more may be drawn now, if not any number; and whether that
+    /// was too few.
+    spare: Cell<Option<usize>>,
+    short: Cell<bool>,
     /// Pieces drawn before, by all they are drawn from.
     kept: RefCell<BTreeMap<String, Rc<Picture>>>,
 }
@@ -366,6 +373,9 @@ impl Book {
             ink,
             atlas: atlas.clone(),
             columns: tileset.columns.max(1),
+            large: large::enlarged(&file),
+            spare: Cell::new(None),
+            short: Cell::new(false),
             kept: RefCell::default(),
             file,
         };
@@ -453,6 +463,11 @@ impl Book {
         if let Some(kept) = self.kept.borrow().get(&key) {
             return Rc::clone(kept);
         }
+        if self.spare.get() == Some(0) {
+            self.short.set(true);
+            return Rc::new(large::blank());
+        }
+        self.spare.set(self.spare.get().map(|spare| spare - 1));
         let drawn = Rc::new(draw());
         let mut kept = self.kept.borrow_mut();
         if kept.len() >= KEPT {
@@ -548,10 +563,17 @@ impl Book {
 
     /// The pieces of one that stands so, at the frame `frame` of what it is
     /// at, facing `way`.
-    fn pieces(&self, stance: &Stance, frame: u32, way: u8) -> Vec<Put> {
-        let Some((figure, clip)) = self.file.figures.get(&stance.figure).zip(self.clip(stance))
-        else {
+    fn pieces(&self, file: &Figures, stance: &Stance, frame: u32, way: u8) -> Vec<Put> {
+        let figure = file.figures.get(&stance.figure);
+        let clip = figure.and_then(|figure| figure.clips.get(&stance.clip));
+        let Some((figure, clip)) = figure.zip(clip) else {
             return Vec::new();
+        };
+        // How large it is drawn, and so which of two alike is meant.
+        let by = if std::ptr::eq(file, &self.large) {
+            large::BY
+        } else {
+            1
         };
         let share = frame as f32 / clip.frames.max(1) as f32;
         let places = Self::places(figure, clip, share);
@@ -578,10 +600,10 @@ impl Book {
             );
             // Tipped in few steps, so that each is drawn once.
             let tip = (tip.unwrap_or(0.0) * 6.0).round() / 6.0;
-            let half = if piece.half > 0 { piece.half } else { 14 };
+            let half = if piece.half > 0 { piece.half } else { 14 * by };
             let how = (tip + lies, way, half, piece.bare);
             let mut add = |key: String, at: Place, draw: &dyn Fn() -> Picture| {
-                let picture = self.kept(format!("{key}|{tip}|{lies}|{way}"), draw);
+                let picture = self.kept(format!("{key}|{tip}|{lies}|{way}|{by}"), draw);
                 let at = added(tipped(at, lies), lifted);
                 put.push(Put {
                     picture,
@@ -623,12 +645,12 @@ impl Book {
             }
             match stance.holds.get(&piece.shape) {
                 Some(Thing::Shape(shape, ramps)) => {
-                    let solids = self.file.shapes.get(shape).map_or(&[][..], Vec::as_slice);
+                    let solids = file.shapes.get(shape).map_or(&[][..], Vec::as_slice);
                     let own = |name: &str| {
                         let found = ramps.iter().find(|ramp| ramp.0 == name);
                         found.map(|ramp| ramp.1.clone())
                     };
-                    let how = (tip + lies, way, half.max(20), piece.bare);
+                    let how = (tip + lies, way, half.max(20 * by), piece.bare);
                     add(format!("{shape}|{ramps:?}"), at, &|| {
                         self.solids(solids, &own, 0, how)
                     });
@@ -665,7 +687,7 @@ impl Book {
                 rgba[at + 3] = SHADOW;
             }
         }
-        for put in self.pieces(stance, frame, way) {
+        for put in self.pieces(&self.file, stance, frame, way) {
             let (picture, side) = (&put.picture, put.picture.half * 2 + 1);
             let left = FEET.0 + put.at.0.round() as i32 - picture.half;
             let top = FEET.1 + put.at.1.round() as i32 - picture.half;

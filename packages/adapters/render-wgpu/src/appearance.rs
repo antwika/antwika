@@ -1299,6 +1299,19 @@ pub struct VarietyShow {
     pub feels: Vec<(Tone, Vec<Vec<String>>)>,
     pub gasps: Vec<(Tone, Vec<String>)>,
     pub again: Vec<String>,
+    /// Which fights are opened as a bout is (D-589), if any.
+    pub versus: Option<Bouts>,
+}
+
+/// Which fights are opened as a bout is (D-589), the picture cut in two and each
+/// side seen close up: of the notes `what`, those between two of whom one feels
+/// `hate` or worse for the other, or that have fought before; and any with one of the
+/// wild in it, or more than two; none within `apart` seconds of another.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Bouts {
+    pub what: Vec<u32>,
+    pub hate: i32,
+    pub apart: u32,
 }
 
 /// What the channel says as it goes on to a thing: about the one it just

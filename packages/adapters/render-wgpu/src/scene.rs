@@ -1123,6 +1123,31 @@ impl Scene {
         layer.extend(cast.sprites(blend.clamp(0.0, 1.0)));
     }
 
+    /// The one in `slot`, on its guard or as it strikes, close up (D-589), facing
+    /// `way`; none, if it is no creature of pieces, or till it is drawn, some more of
+    /// it each time this is asked.
+    #[must_use]
+    pub fn large(
+        &self,
+        world: &World,
+        (slot, strikes): (u32, bool),
+        way: u8,
+    ) -> Option<crate::figure::large::Large> {
+        let rules = self.rules.iter().enumerate();
+        let mut of = rules.filter(|(_, rule)| {
+            let set = world.set(rule.component);
+            !rule.figures.is_empty() && set.is_some_and(|set| set.contains(slot))
+        });
+        let figure = of.find_map(|(rule, _)| self.figure(world, rule, slot))?;
+        let cast = self.cast.as_ref()?;
+        cast.large(world, figure, (slot, strikes), way)
+    }
+
+    /// Lets go of those that were asked for close up.
+    pub fn let_go(&self) {
+        self.cast.iter().for_each(Cast::let_go);
+    }
+
     /// The pictures of creatures made since this was last asked, each with its
     /// cell of their texture (D-559).
     #[must_use]

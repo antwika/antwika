@@ -4,7 +4,8 @@
 struct View {
     // Screen size in pixels, then the font's cell size in its texture.
     screen: vec4<f32>,
-    // The tileset atlas's columns and its tiles' size in pixels (D-427).
+    // The tileset atlas's columns and its tiles' size in pixels (D-427); and the
+    // way a cut runs, and how far over it must be, in pixels, to be seen (D-589).
     atlas: vec4<f32>,
 }
 
@@ -44,6 +45,11 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     var alpha = in.color.a;
     // How much of a glyph's cell a pixel covers, in the font's pixels.
     let covers = max(fwidth(in.local) * view.screen.zw, vec2<f32>(0.0001));
+    // Not what is on the other side of a cut.
+    let over = dot(in.position.xy, vec2<f32>(-sin(view.atlas.z), cos(view.atlas.z)));
+    if (over < view.atlas.w) {
+        discard;
+    }
     // A tile of the tileset, as the sprites draw it (D-427).
     if (in.glyph != 0xffffffffu && (in.glyph & 0x80000000u) != 0u) {
         let tile = in.glyph & 0x7fffffffu;
