@@ -285,11 +285,8 @@ mod tests {
         let by = BY as f32;
         let block = Form::Block((1.0, 0.0, 0.0), (1.0, 2.0, 3.0), 0.5);
         let cut = Form::Cut(Box::new(block), vec![((0.0, 0.0, 1.0), 2.0)]);
-        let Form::Cut(of, planes) = form(&cut) else {
-            panic!("no cut");
-        };
-        assert_eq!(planes, [((0.0, 0.0, 1.0), 2.0 * by)]);
         let grown = Form::Block((by, 0.0, 0.0), (by, 2.0 * by, 3.0 * by), 0.5 * by);
-        assert_eq!(*of, grown);
+        let cut_there = vec![((0.0, 0.0, 1.0), 2.0 * by)];
+        assert_eq!(form(&cut), Form::Cut(Box::new(grown), cut_there));
     }
 }

@@ -18,6 +18,16 @@ pub(super) struct Sides {
     of: [Vec<Entity>; 2],
 }
 
+impl Sides {
+    /// These, or `later` once more are in the same fight: not whatever it has gone on
+    /// to since.
+    fn joined(self, later: Self) -> Self {
+        let count = |sides: &Self| sides.of.iter().map(Vec::len).sum::<usize>();
+        let grown = self.fight == later.fight && count(&later) >= count(&self);
+        if grown { later } else { self }
+    }
+}
+
 /// The fight that is to be opened, or is: what is told of it, who are in it; whether
 /// all of them are drawn close up; and, once it is on, for how long.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,16 +58,15 @@ impl Eyes<'_> {
 
     /// The worse of what `one` and `other` feel for each other.
     fn hate(&self, one: Entity, other: Entity) -> i32 {
-        let Some(people) = &self.cast.people else {
-            return 0;
-        };
-        let (component, from, to, warmth) = &people.ties;
-        let all = column(self.world, component, warmth).into_iter();
-        let between = all.filter(|&(row, _)| {
-            let end = |field: &str| word(self.world, component, row, field);
-            let ends = (end(from), end(to));
-            let (one, other) = (Some(one.slot), Some(other.slot));
-            ends == (one, other) || ends == (other, one)
+        let between = self.cast.people.iter().flat_map(|people| {
+            let (component, from, to, warmth) = &people.ties;
+            let all = column(self.world, component, warmth).into_iter();
+            all.filter(move |&(row, _)| {
+                let end = |field: &str| word(self.world, component, row, field);
+                let ends = (end(from), end(to));
+                let (one, other) = (Some(one.slot), Some(other.slot));
+                ends == (one, other) || ends == (other, one)
+            })
         });
         let felt = between.map(|(_, warmth)| warmth.cast_signed());
         felt.min().unwrap_or(0)
@@ -68,28 +77,24 @@ impl Director {
     /// Takes note of who are in the fights that come, `ahead` being the world some way
     /// on: as one begins, and who joins it right after.
     pub(super) fn bills(&mut self, ahead: &Eyes<'_>, now: u64) {
-        let Some(bouts) = &ahead.cast.variety.versus else {
-            return;
-        };
         let old = now.saturating_sub(crate::ahead::KEEPS);
         self.bills.retain(|(_, when), _| *when >= old);
         let to = ahead.world.tick();
         let joins = self.ticks(ahead, JOINS);
-        for event in &self.coming.events {
+        let bouts = ahead.cast.variety.versus.as_ref();
+        let news = self.coming.events.iter().filter(|event| {
             let told = ahead.story(event).map(|story| story.what);
-            let is = told.is_some_and(|what| bouts.what.contains(&what));
-            if !is || event.when > to || event.when + joins < to {
-                continue;
-            }
-            let Some(sides) = ahead.sides(event.who, event.other) else {
-                continue;
+            let is = |what: u32| bouts.is_some_and(|bouts| bouts.what.contains(&what));
+            told.is_some_and(is) && event.when <= to && event.when + joins >= to
+        });
+        let news = news.filter_map(|it| Some((it, ahead.sides(it.who, it.other)?)));
+        for (event, sides) in news {
+            let key = (event.who, event.when);
+            let sides = match self.bills.remove(&key) {
+                Some(had) => had.joined(sides),
+                None => sides,
             };
-            let had = self.bills.entry((event.who, event.when));
-            let had = had.or_insert_with(|| sides.clone());
-            // More of the same fight: not whatever it has gone on to since.
-            if had.fight == sides.fight && sides.of.concat().len() >= had.of.concat().len() {
-                *had = sides;
-            }
+            self.bills.insert(key, sides);
         }
     }
 
@@ -97,11 +102,10 @@ impl Director {
     /// with one of the wild, or between two who hate each other, or have fought
     /// before.
     fn grand(&self, eyes: &Eyes<'_>, event: &Event, sides: &Sides) -> bool {
-        let Some(bouts) = &eyes.cast.variety.versus else {
-            return false;
-        };
+        let bouts = eyes.cast.variety.versus.as_ref();
         let last = self.opened;
-        let rested = last.is_none_or(|last| self.age >= last + bouts.apart as f32);
+        let rested = bouts
+            .is_some_and(|bouts| last.is_none_or(|last| self.age >= last + bouts.apart as f32));
         let people = eyes.people();
         let all = sides.of.concat();
         let wild = all.iter().any(|who| !people.contains(&who.slot));
@@ -110,7 +114,8 @@ impl Director {
             let of = shown.event;
             of.of == event.of && of.when < event.when && pair(&of) == pair(event)
         });
-        let hate = || eyes.hate(event.who, event.other) <= bouts.hate;
+        let felt = || eyes.hate(event.who, event.other);
+        let hate = || bouts.is_some_and(|bouts| felt() <= bouts.hate);
         rested && (wild || all.len() > 2 || before || hate())
     }
 
@@ -120,13 +125,8 @@ impl Director {
         let now = eyes.world.tick();
         // One missed is let go of.
         let late = self.ticks(eyes, JOINS);
-        let stale = self
-            .bout
-            .as_ref()
-            .is_some_and(|bout| bout.on.is_none() && bout.event.when + late < now);
-        if stale {
-            self.bout = None;
-        }
+        self.bout
+            .take_if(|bout| bout.on.is_none() && bout.event.when + late < now);
         if self.bout.is_some() || self.bills.is_empty() {
             return;
         }
@@ -201,5 +201,29 @@ impl Director {
     /// Whether all of them are.
     pub(crate) fn drawn(&mut self, ready: bool) {
         self.bout.iter_mut().for_each(|bout| bout.ready = ready);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn those_who_join_a_fight_are_in_it_and_those_of_the_next_are_not() {
+        let who = |slot| Entity {
+            slot,
+            generation: 0,
+        };
+        let of = |fight, against: &[u32]| Sides {
+            fight,
+            of: [
+                vec![who(1)],
+                against.iter().map(|&slot| who(slot)).collect(),
+            ],
+        };
+        let first = of(7, &[2]);
+        assert_eq!(first.clone().joined(of(7, &[2, 3])), of(7, &[2, 3]));
+        assert_eq!(first.clone().joined(of(8, &[4, 5])), first, "another fight");
+        assert_eq!(of(7, &[2, 3]).joined(first), of(7, &[2, 3]), "one fell");
     }
 }
