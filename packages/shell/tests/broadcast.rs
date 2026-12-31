@@ -140,6 +140,57 @@ fn on(director: &mut Director, eyes: &Eyes<'_>, seconds: f32) -> (Vec<[String; 3
 }
 
 #[test]
+fn the_channel_stays_on_while_something_is_shown_again() {
+    // D-581, D-584: what is shown again is an earlier moment of the same world.
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let mut assets = assets(&session);
+    // Whatever happens, as soon as it can be.
+    let inspect = assets.appearance.inspect.as_mut().unwrap();
+    inspect.broadcast.as_mut().unwrap().replays = Some((1, 1));
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let world = session.world();
+    let mut view = View::new(device.clone(), queue, format, &assets, world, SCREEN).unwrap();
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: SCREEN.0,
+            height: SCREEN.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let seen = target.create_view(&Default::default());
+    view.draw(session.world(), &seen, SCREEN, 1.0, "lair");
+    view.toggle_channel(session.world());
+    let (mut again, mut last) = (0, 0);
+    for _ in 0..900 {
+        view.foresee(&mut session);
+        session.run(1).unwrap();
+        view.passed(Duration::from_millis(66));
+        view.draw(session.world(), &seen, SCREEN, 1.0, "lair");
+        assert!(view.on_air(), "at {}", session.world().tick());
+        let replays = view.director().unwrap().replaying().is_some();
+        again += u32::from(replays);
+        last = if replays { 0 } else { last + 1 };
+        if again > 0 && last > 20 {
+            break;
+        }
+    }
+    assert!(
+        again > 0 && last > 20,
+        "shown again {again}, and over {last}"
+    );
+}
+
+#[test]
 fn a_player_is_alerted_goes_there_and_watches_the_channel() {
     let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();

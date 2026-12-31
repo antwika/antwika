@@ -4,7 +4,7 @@
 //! those nearer the viewer over those behind.
 
 use super::cells::{Cells, Of};
-use super::{Book, Figure, Gear, Stance, Thing, toward, way};
+use super::{Book, Fights, Figure, Gear, Stance, Thing, toward, way};
 use crate::scene::{SceneError, Sprite, field_index};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
@@ -25,8 +25,11 @@ const STRIDE: u32 = 3;
 /// The ticks one stands idle before it turns to the viewer.
 const IDLE: u32 = 20;
 /// The most new pictures a frame, those of creatures not seen before aside: a
-/// few milliseconds.
-const NEW: usize = 5;
+/// few milliseconds on a phone, whose frames a brawl of five a frame held up
+/// (D-584).
+const NEW: usize = 1;
+/// How high a thing thrown flies, in tiles.
+const ARC: f32 = 0.7;
 /// The steps a pack swells in.
 const FULL: u32 = 3;
 
@@ -166,6 +169,36 @@ struct Actor {
     shown: Option<Of>,
 }
 
+/// What one in a fight is at (D-584): the one it is at, the number of its move,
+/// when it began that, when it lands and when it is through, and what with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Bout {
+    foe: Option<Entity>,
+    act: u32,
+    since: u32,
+    lands: u32,
+    until: u32,
+    what: Option<Entity>,
+    /// What that is drawn as.
+    tile: Option<u16>,
+}
+
+impl Bout {
+    /// How far through its move it is at `now`, and how far out it is with it:
+    /// all the way as it lands.
+    fn out(&self, now: f32) -> (f32, f32) {
+        let gone = (now - self.since as f32).max(0.0);
+        let all = self.until.saturating_sub(self.since).max(1) as f32;
+        let lands = self.lands.saturating_sub(self.since) as f32;
+        let out = if gone < lands {
+            gone / lands
+        } else {
+            1.0 - ((gone - lands) / (all - lands).max(1.0)).min(1.0)
+        };
+        ((gone / all).min(0.999), out * out * (3.0 - 2.0 * out))
+    }
+}
+
 /// All of them, and the pictures they are drawn with.
 #[derive(Clone, Debug)]
 pub struct Cast {
@@ -174,9 +207,9 @@ pub struct Cast {
     links: Option<Links>,
     /// Each thing's words of place, across and down.
     position: (u32, usize, usize),
-    /// Those who roll about together, and with whom, as they are read.
-    tussles: Option<(Word, Word, Word)>,
-    with: BTreeMap<u32, Entity>,
+    /// How those who fight are read, and each who does.
+    fights: Option<(Fights, [Word; 7])>,
+    bouts: BTreeMap<u32, Bout>,
     /// Who bleeds, by a wound how bad, and the look that makes.
     wounds: Option<(Word, u32, String)>,
     has: BTreeMap<u32, Has>,
@@ -238,15 +271,23 @@ impl Cast {
             let by = field_index(world, component, field)?;
             Ok::<_, SceneError>((by, *least, look.clone()))
         });
-        let tussles = book.file.tussles.as_ref();
-        let tussles = tussles.map(|(component, one, other, over)| {
-            let field = |field: &str| field_index(world, component, field);
-            Ok::<_, SceneError>((field(one)?, field(other)?, field(over)?))
+        let fights = book.file.fights.as_ref().map(|by| {
+            let field = |field: &str| field_index(world, &by.component, field);
+            let words = [
+                field(&by.ended)?,
+                field(&by.foe)?,
+                field(&by.act)?,
+                field(&by.since)?,
+                field(&by.lands)?,
+                field(&by.until)?,
+                field(&by.what)?,
+            ];
+            Ok::<_, SceneError>((by.clone(), words))
         });
         Ok(Self {
-            tussles: tussles.transpose()?,
+            fights: fights.transpose()?,
             wounds: wounds.transpose()?,
-            with: BTreeMap::new(),
+            bouts: BTreeMap::new(),
             links: links.transpose()?,
             reads,
             book,
@@ -270,8 +311,14 @@ impl Cast {
     /// slot is drawn as a figure.
     pub fn read(&mut self, world: &World, drawn: impl Fn(u32) -> bool) {
         self.tick = world.tick();
-        self.with = self.tussling(world);
+        self.bouts = self.fighting(world);
         (self.has, self.hidden) = (BTreeMap::new(), BTreeSet::new());
+        // What one lets fly is drawn as it flies.
+        let throws = self.fights.as_ref().map_or(0, |(by, _)| by.throws);
+        let flying = self.bouts.values().filter(|bout| bout.act == throws);
+        let flying = flying.filter(|bout| self.tick > u64::from(bout.lands));
+        self.hidden
+            .extend(flying.filter_map(|bout| Some(bout.what?.slot)));
         let Some(links) = &self.links else { return };
         let slots = world.set(links.to.0).map_or(&[][..], |set| set.slots());
         let gear = &links.gear;
@@ -354,15 +401,39 @@ impl Cast {
         }
     }
 
-    /// Whoever rolls about with another, and whom with.
-    fn tussling(&self, world: &World) -> BTreeMap<u32, Entity> {
-        let read = self.tussles.iter().flat_map(|&(one, other, over)| {
-            let rows = world.set(one.0).map_or(&[][..], |set| set.slots()).iter();
-            let on = rows.filter(move |&&row| word(world, over, row) == Some(0));
-            on.filter_map(move |&row| Some((named(world, one, row)?, named(world, other, row)?)))
-        });
-        read.flat_map(|(one, other)| [(one.slot, other), (other.slot, one)])
-            .collect()
+    /// Each who fights, and what it is at in it.
+    fn fighting(&self, world: &World) -> BTreeMap<u32, Bout> {
+        let mut bouts = BTreeMap::new();
+        for (_, [ended, foe, act, since, lands, until, what]) in self.fights.iter() {
+            let slots = world.set(ended.0).map_or(&[][..], |set| set.slots());
+            for &slot in slots {
+                let of = |by: &Word| word(world, *by, slot).unwrap_or(0);
+                if of(ended) != 0 {
+                    continue;
+                }
+                let what = named(world, *what, slot);
+                let bout = Bout {
+                    foe: named(world, *foe, slot),
+                    act: of(act),
+                    since: of(since),
+                    lands: of(lands),
+                    until: of(until),
+                    what,
+                    tile: what.and_then(|what| {
+                        let links = self.links.as_ref()?;
+                        let kind = word(world, links.kind, what.slot)? as usize;
+                        Some(links.kinds.get(kind)?.1)
+                    }),
+                };
+                bouts.insert(slot, bout);
+            }
+        }
+        bouts
+    }
+
+    /// How the move of `bout` looks: its clip, and how far it goes with it.
+    fn moves(&self, bout: &Bout) -> Option<&(String, f32, f32)> {
+        self.fights.as_ref()?.0.moves.get(bout.act as usize)
     }
 
     /// How the one in `slot` looks as `figure`, and what it is at, by how it
@@ -406,6 +477,10 @@ impl Cast {
         }
         let set = |by: Option<Word>| by.and_then(|by| word(world, by, slot)).unwrap_or(0) != 0;
         let fell = |&of: &u32| world.set(of).is_some_and(|set| set.contains(slot));
+        // What it does in a fight, but for its steps between one blow and the next.
+        let bout = self.bouts.get(&slot);
+        let bout = bout.filter(|bout| bout.act > 0 || gait == Gait::Stands);
+        let blow = bout.and_then(|bout| self.moves(bout));
         let clip = if reads.falls.as_ref().is_some_and(fell) {
             stance.looks.insert("eyes".into(), "shut".into());
             stance.holds.clear();
@@ -414,9 +489,8 @@ impl Cast {
             stance.looks.insert("eyes".into(), "shut".into());
             stance.holds.clear();
             "sleep"
-        } else if self.with.contains_key(&slot) {
-            stance.holds.clear();
-            "scuffle"
+        } else if let Some((clip, ..)) = blow {
+            clip.as_str()
         } else if gait != Gait::Stands {
             "walk"
         } else if let Some((by, clips)) = reads.acts.as_ref().filter(|_| set(reads.there)) {
@@ -427,9 +501,11 @@ impl Cast {
             "stand"
         };
         stance.clip = clip.into();
-        // One with no way to roll about fights as it stands.
-        if clip == "scuffle" && self.book.clip(&stance).is_none() {
-            stance.clip = "stand".into();
+        // One with no such blow strikes as it does, or stands.
+        for other in ["strike", "stand"] {
+            if blow.is_some() && self.book.clip(&stance).is_none() {
+                stance.clip = other.into();
+            }
         }
         // Something in both arms, if it has a way to bear it.
         if stance.holds.contains_key("load") {
@@ -457,7 +533,7 @@ impl Cast {
             way(east as f32, south as f32)
         };
         // Whom it fights before all.
-        let fights = self.with.get(&slot).copied();
+        let fights = self.bouts.get(&slot).and_then(|bout| bout.foe);
         let whom = fights.or_else(|| reads.minds.and_then(|by| named(world, by, slot)));
         let whom = whom.and_then(|whom| {
             let (id, across, down) = self.position;
@@ -506,12 +582,15 @@ impl Cast {
             }
             let own = was.as_ref().map_or(0, |was| was.way);
             let clip = self.book.clip(&stance);
-            let to = if clip.is_some_and(|clip| clip.lies.is_some() && !clip.spins) {
+            // One that is struck back a tile still faces whom it fights.
+            let fights = self.bouts.get(&stage.entity.slot);
+            let strikes = fights.is_some_and(|bout| bout.act > 0);
+            let to = if clip.is_some_and(|clip| clip.lies.is_some()) {
                 // Across, its head to one side: along, it is all soles.
                 if (1..=4).contains(&own) { 2 } else { 6 }
-            } else if let Some(went) = went {
+            } else if let Some(went) = went.filter(|_| !strikes) {
                 went
-            } else if stance.clip.starts_with("stand") {
+            } else if stance.clip.starts_with("stand") && fights.is_none() {
                 if still < IDLE { own } else { 0 }
             } else {
                 let at = self.looks_at(world, &stage, &stance.clip);
@@ -554,20 +633,40 @@ impl Cast {
     pub fn sprites(&mut self, blend: f32) -> Vec<Sprite> {
         let mut cells = self.cells.borrow_mut();
         cells.turn();
-        // Where each that rolls about with another is: the two about the
-        // middle between them, round and round, now the one on top, now the
-        // other.
-        let mut rolls: BTreeMap<Entity, (f32, f32)> = BTreeMap::new();
+        // Where each that fights is with what it does: toward the one it is at
+        // and back, or out of its way; and what flies from the one to the other.
+        let now = self.tick as f32 - 1.0 + blend;
+        let throws = self.fights.as_ref().map_or(0, |(by, _)| by.throws);
+        let mut fights_at: BTreeMap<Entity, (f32, (f32, f32))> = BTreeMap::new();
+        let mut flying = Vec::new();
         for (entity, actor) in &self.actors {
-            let with = self.with.get(&entity.slot);
-            if let Some(other) = with.and_then(|with| self.actors.get(with)) {
-                let (own, its) = (actor.stage.to, other.stage.to);
-                let half = ((its.0 - own.0) / 2.0, (its.1 - own.1) / 2.0);
-                let first = entity.slot < other.stage.entity.slot;
-                let turn = (self.tick % 600) as f32 + blend;
-                let turn = turn * 0.37 + if first { 0.0 } else { std::f32::consts::PI };
-                let round = (turn.cos() * 0.3, turn.sin() * 0.2);
-                rolls.insert(*entity, (half.0 + round.0, half.1 + round.1));
+            let bout = self.bouts.get(&entity.slot).filter(|bout| bout.act > 0);
+            let foe = bout.and_then(|bout| self.actors.get(&bout.foe?));
+            let Some(((bout, foe), looks)) = bout.zip(foe).zip(bout.and_then(|it| self.moves(it)))
+            else {
+                continue;
+            };
+            let (own, its) = (actor.stage.to, foe.stage.to);
+            let (east, south) = (its.0 - own.0, its.1 - own.1);
+            // No farther than to the next tile.
+            let near = 1.5 / east.hypot(south).max(1.5);
+            let (east, south) = (east * near, south * near);
+            let (share, out) = bout.out(now);
+            let side = if (bout.since + entity.slot) % 2 == 0 {
+                1.0
+            } else {
+                -1.0
+            };
+            let (ahead, aside) = (looks.1 * out, looks.2 * out * side);
+            let by = (east * ahead - south * aside, south * ahead + east * aside);
+            fights_at.insert(*entity, (share, by));
+            if bout.act == throws && now >= bout.lands as f32 {
+                let all = bout.until.saturating_sub(bout.lands).max(1) as f32;
+                let way = ((now - bout.lands as f32) / all).min(1.0);
+                let up = ARC * 4.0 * way * (1.0 - way) + 0.3 * (1.0 - way);
+                let across = own.0 + (its.0 - own.0) * way;
+                let at = (across, own.1 + (its.1 - own.1) * way - up);
+                flying.extend(bout.tile.map(|tile| (tile, at)));
             }
         }
         let mut sprites: Vec<((bool, f32), Sprite)> = Vec::new();
@@ -578,7 +677,10 @@ impl Cast {
             } else {
                 ((self.tick - actor.since.min(self.tick)) as f32 + blend) / TICKS
             };
-            let frame = clip.map_or(0, |clip| clip.frame(gone));
+            let fights = fights_at.get(&actor.stage.entity).copied();
+            let frame = clip.map_or(0, |clip| {
+                clip.frame(fights.map_or(gone, |(share, _)| share * clip.lasts))
+            });
             let of = Of::Pose(Rc::clone(&actor.stance), frame, actor.way);
             // Too many new ones this frame: as it was, a frame longer.
             let late = cells.found(&of).is_none() && cells.drawn() >= NEW;
@@ -586,13 +688,12 @@ impl Cast {
             let last = last.and_then(|last| Some((cells.found(&last)?, last)));
             let (cell, is) = last.unwrap_or_else(|| (cells.cell(&self.book, &of), of));
             actor.shown = Some(is);
-            let rolls = rolls.get(&actor.stage.entity).copied();
             // At work or on the floor it does not hop: at a bench it did with
             // each thing it took up (D-571).
             let idle = ["stand", "stand-load", "walk", "walk-load"];
-            let hops = rolls.is_none() && idle.contains(&actor.stance.clip.as_str());
+            let hops = fights.is_none() && idle.contains(&actor.stance.clip.as_str());
             let hop = if hops { actor.stage.hop } else { (0.0, 0.0) };
-            let by = rolls.unwrap_or_default();
+            let by = fights.map_or((0.0, 0.0), |(_, by)| by);
             let at = |at: (f32, f32)| (at.0 + CORNER.0 + by.0, at.1 + CORNER.1 + by.1);
             let sprite = Sprite {
                 tile: cell,
@@ -602,8 +703,19 @@ impl Cast {
                 offset: CORNER,
                 hop,
             };
-            let stands = clip.is_none_or(|clip| clip.lies.is_none() || clip.spins);
+            let stands = clip.is_none_or(|clip| clip.lies.is_none());
             sprites.push(((stands, sprite.at(blend).1), sprite));
+        }
+        for (tile, at) in flying {
+            let sprite = Sprite {
+                tile,
+                from: at,
+                to: at,
+                scale: 1.0,
+                offset: (0.0, 0.0),
+                hop: (0.0, 0.0),
+            };
+            sprites.push(((true, at.1 + 1.0), sprite));
         }
         // Before one on its tile, or coming to it from behind; and behind one
         // that has stepped out before it.
@@ -659,6 +771,7 @@ mod tests {
     use super::*;
     use crate::appearance::{Appearance, parse_appearance};
     use crate::scene::Scene;
+    use antwika_domain::command::Command;
     use antwika_domain::schema::{ComponentSchema, FieldKind, FieldSchema};
 
     const RULES: &str = r#"(
@@ -675,7 +788,7 @@ mod tests {
 
     fn schema(name: &str, fields: &[&str]) -> ComponentSchema {
         let kind = |name: &str| match name {
-            "aid" | "to" | "one" | "other" => FieldKind::Entity,
+            "aid" | "to" | "foe" | "what" => FieldKind::Entity,
             _ => FieldKind::I32,
         };
         let field = |name: &&str| FieldSchema {
@@ -703,7 +816,10 @@ mod tests {
             schema("Stack", &["kind"]),
             schema("Container", &["capacity"]),
             schema("Bed", &[]),
-            schema("Brawl", &["one", "other", "ended"]),
+            schema(
+                "Fighter",
+                &["ended", "foe", "act", "since", "lands", "until", "what"],
+            ),
             schema("Wound", &["kind"]),
         ];
         World::new(schemas, 0).unwrap()
@@ -1021,67 +1137,101 @@ mod tests {
     }
 
     #[test]
-    fn two_that_fight_roll_about_each_other_and_a_wound_shows() {
-        // D-562.
+    fn those_who_fight_go_for_each_other_and_what_is_thrown_flies() {
+        // D-584.
         let mut world = world();
         let one = man(&mut world, (3, 5), 0);
         let other = man(&mut world, (4, 5), 0);
         let hand = part(&mut world, Some("Hand"), one);
         let stick = thing(&mut world, 0, hand, 2);
-        let [a, b] = [one, other].map(Entity::to_words);
-        let brawl = vec![(id(&world, "Brawl"), vec![a[0], a[1], b[0], b[1], 0])];
-        let brawl = world.spawn(brawl).unwrap();
+        // What each is at: the one a move, the other on its guard.
+        let fights = |world: &mut World, of: Entity, foe: Entity, act: [u32; 4], what: Entity| {
+            let ([foe, its], [what, own]) = (foe.to_words(), what.to_words());
+            let [act, since, lands, until] = act;
+            let words = [0, foe, its, act, since, lands, until, what, own];
+            for (at, word) in words.into_iter().enumerate() {
+                put(world, "Fighter", of, at, word);
+            }
+        };
+        let id = id(&world, "Fighter");
+        for of in [one, other] {
+            let value = vec![0; 9];
+            let command = Command::Insert {
+                entity: of,
+                component: id,
+                value,
+            };
+            world.apply(vec![command]);
+        }
+        fights(&mut world, one, other, [1, 10, 14, 20], Entity::NONE);
+        fights(&mut world, other, one, [0; 4], Entity::NONE);
         let mut cast = cast(&world);
         let stages = || {
             let at = |of, x| stage(of, (x, 5.0), (x, 5.0));
             vec![at(one, 3.0), at(other, 4.0)]
         };
-        cast.read(&world, |_| true);
-        cast.enter(&world, stages(), Vec::new());
-        assert_eq!(cast.actors[&one].stance.clip, "scuffle");
-        assert!(cast.actors[&one].stance.holds.is_empty() && cast.hides(stick.slot));
-        // Each to the other, and about the middle between them.
-        assert_eq!((cast.actors[&one].way, cast.actors[&other].way), (2, 6));
-        let at = |cast: &mut Cast| -> Vec<(f32, f32)> {
-            let sprites = cast.sprites(0.5).into_iter();
+        let mut see = |world: &mut World, tick: u64, blend: f32| -> Vec<(u16, f32, f32)> {
+            world.set_tick(tick);
+            cast.read(world, |_| true);
+            cast.enter(world, stages(), Vec::new());
+            let clips = [&cast.actors[&one], &cast.actors[&other]];
+            let clips = clips.map(|it| it.stance.clip.clone());
+            // The one's blow is drawn; the other, whose kind has no guard of
+            // its own, strikes as it does, or stands.
+            assert_eq!(clips[1], "stand");
+            assert!(["punch", "stand"].contains(&clips[0].as_str()), "{clips:?}");
+            // Each to the other; over, they turn to the viewer.
+            let ways = (cast.actors[&one].way, cast.actors[&other].way);
+            assert_eq!(ways, if tick < 60 { (2, 6) } else { (1, 7) });
+            assert_eq!(cast.hides(stick.slot), tick < 60);
+            let sprites = cast.sprites(blend).into_iter();
             sprites
-                .map(|it| (it.to.0 - CORNER.0, it.to.1 - CORNER.1))
+                .map(|it| (it.tile, it.to.0 - it.offset.0, it.to.1 - it.offset.1))
                 .collect()
         };
-        let first = at(&mut cast);
-        assert!(
-            first.iter().all(|at| (at.0 - 3.5).abs() < 0.35),
-            "{first:?}"
-        );
-        assert!((first[0].0 + first[1].0 - 7.0).abs() < 1e-3);
-        // One who has no way to roll about stands.
-        assert_eq!(
-            cast.stance(&world, "stone", one.slot, Gait::Stands).clip,
-            "stand"
-        );
-        assert_eq!(
-            cast.stance(&world, "none", one.slot, Gait::Stands).clip,
-            "stand"
-        );
-        // A graze shows nothing.
-        let [slot, generation] = other.to_words();
-        let graze = [("Attached", vec![slot, generation, 1]), ("Wound", vec![1])];
-        let graze = graze.map(|(name, words)| (id(&world, name), words));
-        world.spawn(graze.into()).unwrap();
-        // Over, they stand, and the hand that is cut shows it.
-        put(&mut world, "Brawl", brawl, 4, 9);
-        let [slot, generation] = one.to_words();
-        let cut = [("Attached", vec![slot, generation, 1]), ("Wound", vec![3])];
-        let cut = cut.map(|(name, words)| (id(&world, name), words));
-        world.spawn(cut.into()).unwrap();
-        world.set_tick(1);
-        cast.read(&world, |_| true);
-        cast.enter(&world, stages(), Vec::new());
-        assert_eq!(cast.actors[&one].stance.clip, "stand");
-        assert_eq!(cast.actors[&one].stance.looks["gore"], "on");
-        assert!(!cast.actors[&other].stance.looks.contains_key("gore"));
-        let last = at(&mut cast);
-        assert!(last.contains(&(3.0, 5.0)) && last.contains(&(4.0, 5.0)));
+        // As it lands it is out the farthest, and then back.
+        let far = |all: &[(u16, f32, f32)]| {
+            let own = all.iter().map(|it| it.1).filter(|x| *x < 3.9);
+            own.fold(0.0, f32::max)
+        };
+        assert!(far(&see(&mut world, 11, 0.0)) < 3.01);
+        assert!((far(&see(&mut world, 15, 0.0)) - 3.4).abs() < 1e-3);
+        assert!(far(&see(&mut world, 21, 0.0)) < 3.01);
+        // Out of the way, it goes aside.
+        fights(&mut world, one, other, [3, 30, 32, 40], Entity::NONE);
+        let aside = see(&mut world, 33, 0.0);
+        assert!(aside.iter().any(|it| (it.2 - 5.0).abs() > 0.4), "{aside:?}");
+        // It lets fly what it holds: from it to the other, in an arc.
+        fights(&mut world, one, other, [2, 50, 52, 56], stick);
+        assert_eq!(see(&mut world, 52, 0.0).len(), 2);
+        let sprites = see(&mut world, 55, 0.0);
+        let flown = sprites.iter().find(|it| it.0 == 7).unwrap();
+        assert!((flown.1 - 3.5).abs() < 1e-3 && flown.2 < 4.4, "{flown:?}");
+        // Over, they stand, and the thing is where it lies.
+        for of in [one, other] {
+            put(&mut world, "Fighter", of, 0, 57);
+        }
+        put(&mut world, "Attached", stick, 2, 0);
+        assert_eq!(see(&mut world, 60, 0.0).len(), 2);
+    }
+
+    #[test]
+    fn a_wound_shows_and_a_graze_does_not() {
+        // D-562.
+        let mut world = world();
+        let of = man(&mut world, (3, 5), 0);
+        let mut cast = cast(&world);
+        for (kind, shows) in [(1, false), (3, true)] {
+            let [slot, generation] = of.to_words();
+            let hurt = [
+                ("Attached", vec![slot, generation, 1]),
+                ("Wound", vec![kind]),
+            ];
+            let hurt = hurt.map(|(name, words)| (id(&world, name), words));
+            world.spawn(hurt.into()).unwrap();
+            tick(&mut cast, &mut world, of, (3.0, 5.0), (3.0, 5.0));
+            assert_eq!(cast.actors[&of].stance.looks.contains_key("gore"), shows);
+        }
     }
 
     #[test]
@@ -1170,10 +1320,8 @@ mod tests {
             put(&mut world, "Name", *of, 0, 1);
         }
         enter(&mut cast, &mut world);
-        assert_eq!(
-            [(); 3].map(|()| drawn(&mut cast)),
-            [(8, NEW), (8, 8 - NEW), (8, 0)]
-        );
+        let each = [(); 9].map(|()| drawn(&mut cast));
+        assert_eq!((each[0], each[7], each[8]), ((8, NEW), (8, NEW), (8, 0)));
     }
 
     #[test]

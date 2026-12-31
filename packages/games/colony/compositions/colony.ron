@@ -149,17 +149,20 @@
         // A grand cavern found by the first dwarf that sees into it, and what
         // grows there (D-538); looked for twice a second or so.
         (name: "delve", config: {"every": 7}),
-        // Fights (D-539): a dwarf strikes every three seconds, a pick's blow
-        // a sixth of its speed harder than its fists; three blows in ten land
-        // on nothing, and one in three of a dwarf's, one in fourteen of a
-        // creature's, where it tells. A dead one lies two minutes.
-        (name: "fray", config: {"strike_every": 45, "fists": 6, "pick_share": 6, "misses": 30, "dwarf_aim": 3, "beast_aim": 14, "carcass_lasts": 1800}),
-        // Brawls (D-562): of a hundred quarrels, shoves and thefts, `odds` come
-        // to blows, a quarrel only with one it `hates` so much; some eight to
-        // twelve seconds of it, a blow each less than a second, a third of them
-        // on nothing and one in nine where it tells: some do not get up again (deaths
-        // are part of the game, says the owner); and no other for ten minutes.
-        (name: "brawl", config: {"odds": 45, "hates": -150, "strikes": 12, "misses": 34, "least": 3, "most": 17, "tells": 9, "lasts": 120, "spent": 35, "rests": 9000}),
+        // Those a fight with the wild has killed (D-539): a dead creature lies
+        // two minutes.
+        (name: "fray", config: {"carcass_lasts": 1800}),
+        // Fights (D-584), of any number on any sides: what each does in one is
+        // of `content/moves.ron`. Of a hundred quarrels, shoves and thefts,
+        // `odds` come to blows, a quarrel only with one it `hates` so much; a
+        // friend within `joins_near` tiles of one that brawls takes its side
+        // `joins` times in a hundred a second. Some eight to twelve seconds of
+        // it, a blow each second or so, a third of them on nothing, one in
+        // `tells` where it cannot be lived without; and no other for ten
+        // minutes. Against the wild a dwarf strikes every three seconds, a
+        // pick's blow a sixth of its speed harder than its fists, and one in three
+        // of them tells, of a creature's one in fourteen.
+        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 120, "spent": 35, "rests": 9000, "brawl_every": 9, "strike_every": 45, "fists": 6, "pick_share": 6, "heft": 400, "misses": 32, "tells": 9, "wild_tells": 3, "beast_tells": 14, "staggers": 35}),
         // Who knows of the dead, who misses them, and how grief wears off
         // (D-531 to D-533): one nothing to a dwarf weighs `stranger` on it,
         // kin `kin_grief` more. One that never came back is missed after

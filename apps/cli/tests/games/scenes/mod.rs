@@ -11,6 +11,7 @@ mod beasts;
 mod calm;
 mod chest;
 mod districts;
+mod fights;
 mod flow;
 mod fog;
 mod furnish;

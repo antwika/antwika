@@ -491,7 +491,11 @@ pub(super) fn path(
     let across = area.w / 3.0;
     let center = (area.x + area.w / 2.0, area.y + 10.0 * k + high / 2.0);
     let large = (high * 0.5).min(across * 0.6).min(64.0 * k);
-    let rows = takes.len().max(gives.len()).max(3) as f32;
+    // More than a few parts stand in two columns (D-583), or each is over the
+    // name of the one before.
+    let columns = if takes.len() > 4 { 2 } else { 1 };
+    let down = takes.len().div_ceil(columns);
+    let rows = down.max(gives.len()).max(3) as f32;
     let size = (high / rows * 0.62).min(26.0 * k);
     // Down a side, evenly.
     let place = |at: usize, many: usize, x: f32| {
@@ -499,10 +503,19 @@ pub(super) fn path(
         (x, area.y + 10.0 * k + step * (at as f32 + 0.5) - 4.0 * k)
     };
     let (left, right) = (area.x + across * 0.42, area.x + area.w - across * 0.42);
+    let taken = |at: usize| {
+        let (row, column) = (at / columns, at % columns);
+        let aside = if columns == 1 {
+            0.0
+        } else {
+            [-0.17, 0.31][column]
+        };
+        place(row, down, left + across * aside)
+    };
     let lit = |known: bool| if known { GOLD } else { [80, 80, 104, 255] };
     let edge = large * 0.5 + 5.0 * k;
     for (at, step) in takes.iter().enumerate() {
-        let (x, y) = place(at, takes.len(), left);
+        let (x, y) = taken(at);
         let share = eased_in(age, 0.5 + at as f32 * 0.12, 0.4);
         let to = (center.0 - edge, center.1);
         line(
@@ -553,7 +566,7 @@ pub(super) fn path(
     };
     for (at, step) in takes.iter().enumerate() {
         let pop = popped(age, 0.3 + at as f32 * 0.12);
-        stands(step, place(at, takes.len(), left), size, pop, k);
+        stands(step, taken(at), size, pop, k);
     }
     stands(middle, center, large, popped(age, 0.8), 1.3 * k);
     for (at, step) in gives.iter().enumerate() {

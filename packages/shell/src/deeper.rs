@@ -9,7 +9,7 @@ use crate::insight::{About, Insight, joined, said};
 use crate::report::{Pages, Says, many, one};
 use crate::sheet::{column, heat_tiles, named, word};
 use antwika_domain::entity::Entity;
-use antwika_render_wgpu::appearance::{Deeper, Figure, Rows, Stop, Tone};
+use antwika_render_wgpu::appearance::{Deeper, Fights, Figure, Rows, Stop, Tone};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// For how many seconds of play a fight that is over is news.
@@ -488,6 +488,40 @@ pub(crate) fn estate(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight
     })
 }
 
+/// One side of a fight that is over (D-584): the one of it that struck home the
+/// most, all of them by name, their blows, and the harm in them.
+struct Band {
+    first: Entity,
+    all: Vec<Entity>,
+    names: String,
+    short: String,
+    struck: i64,
+    harm: i64,
+}
+
+fn band(eyes: &Eyes<'_>, fights: &Fights, slots: &[u32]) -> Option<Band> {
+    let get = |slot: u32, field: &str| {
+        i64::from(word(eyes.world, &fights.component, slot, field).unwrap_or(0))
+    };
+    let sum = |field: &str| slots.iter().map(|&slot| get(slot, field)).sum();
+    let mut slots = slots.to_vec();
+    slots.sort_by_key(|&slot| (-get(slot, &fights.struck), slot));
+    let all: Vec<Entity> = slots.iter().map(|&slot| eyes.entity(slot)).collect();
+    let names: Vec<String> = all.iter().map(|it| eyes.called(it.slot)).collect();
+    let short = match names.len() {
+        0 | 1 => names.first()?.clone(),
+        many => format!("{} +{}", names[0], many - 1),
+    };
+    Some(Band {
+        first: *all.first()?,
+        names: joined(&names),
+        short,
+        struck: sum(&fights.struck),
+        harm: sum(&fights.harm),
+        all,
+    })
+}
+
 /// What a fight that is over came to: over what, how long, who struck whom how
 /// often, and what it left.
 pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
@@ -499,15 +533,29 @@ pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
     let of = fights.component.as_str();
     let clock = u64::from(eyes.cast.clock.max(1));
     let since = eyes.world.tick().saturating_sub(FOUGHT * clock);
+    let cause = |slot: u32| {
+        let over = word(eyes.world, of, slot, &fights.over)?;
+        fights.causes.iter().find(|it| it.0 == over)
+    };
     let ended = column(eyes.world, of, &fights.ended).into_iter();
     let ended = ended.filter(|&(_, when)| when > 0 && u64::from(when) >= since);
+    let ended = ended.filter(|&(slot, _)| cause(slot).is_some());
     let (row, end) = ended.max_by_key(|&(row, when)| (when, row))?;
     let get = |field: &str| i64::from(word(eyes.world, of, row, field).unwrap_or(0));
-    let pair = [&fights.one, &fights.other].map(|field| named(eyes.world, of, row, field));
-    let (one_, other) = (pair[0]?, pair[1]?);
-    let struck = [get(&fights.struck.0), get(&fights.struck.1)];
-    let harm = [get(&fights.harm.0), get(&fights.harm.1)];
-    let names = [one_, other].map(|it| eyes.called(it.slot));
+    // All who were in it, by their sides.
+    let mut sides: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let same = column(eyes.world, of, &fights.fight).into_iter();
+    for (slot, _) in same.filter(|it| i64::from(it.1) == get(&fights.fight)) {
+        let side = word(eyes.world, of, slot, &fights.side).unwrap_or(0);
+        sides.entry(side).or_default().push(slot);
+    }
+    let mut bands = sides.values().filter_map(|side| band(eyes, fights, side));
+    let bands = [bands.next()?, bands.next()?];
+    let (one_, other) = (bands[0].first, bands[1].first);
+    let struck = [bands[0].struck, bands[1].struck];
+    let harm = [bands[0].harm, bands[1].harm];
+    let names = [bands[0].names.clone(), bands[1].names.clone()];
+    let many = bands[0].all.len() + bands[1].all.len();
     let wounds = [one_, other].map(|it| -> Vec<String> {
         let hurts = eyes.hurts(it.slot).into_iter();
         let hurts = hurts.filter(|hurt| !hurt.2.is_empty()).take(3);
@@ -515,11 +563,9 @@ pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
             .map(|(part, _, what)| format!("{what}: {part}"))
             .collect()
     });
-    let cause = u32::try_from(get(&fights.over)).unwrap_or(0);
-    let cause = fights.causes.iter().find(|it| it.0 == cause);
     let seconds = (i64::from(end) - get(&fights.began)) / i64::try_from(clock).unwrap_or(1);
-    let dead: Vec<String> = [one_, other]
-        .iter()
+    let all = bands.iter().flat_map(|band| &band.all);
+    let dead: Vec<String> = all
         .filter(|it| !eyes.is_one(it.slot))
         .map(|it| eyes.called(it.slot))
         .collect();
@@ -529,10 +575,7 @@ pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
     let with = [
         ("who", names[0].clone()),
         ("other", names[1].clone()),
-        (
-            "cause",
-            cause.map_or("nothing at all".into(), |it| it.1.clone()),
-        ),
+        ("cause", cause(row).map_or(String::new(), |it| it.1.clone())),
         ("seconds", seconds.max(1).to_string()),
         ("struck", struck[0].to_string()),
         ("struck2", struck[1].to_string()),
@@ -544,11 +587,13 @@ pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
             worst.as_ref().map_or(String::new(), |hurt| one(&hurt.2)),
         ),
         ("part", worst.map_or(String::new(), |hurt| hurt.0)),
+        ("many", many.to_string()),
     ];
     let when = |holds: bool, key: &str| holds.then(|| says.of(key, &with)).flatten();
     let hurt = !with[9].1.is_empty();
     let lines = vec![
         says.of("fight", &with),
+        when(many > 2, "fight_band"),
         says.of("fight_blows", &with),
         says.of(
             if harm[0] == harm[1] {
@@ -562,12 +607,11 @@ pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
         when(!dead.is_empty(), "fight_dead"),
         when(dead.is_empty(), "fight_after"),
     ];
-    let [name, name2] = names;
     let mut pages = Pages::default();
     pages.add(
         Card::Fight {
             title: says.title("fight_title"),
-            pair: [(one_.slot, name), (other.slot, name2)],
+            pair: bands.map(|band| (band.first.slot, band.short)),
             struck,
             harm,
             wounds,

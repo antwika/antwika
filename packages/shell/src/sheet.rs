@@ -9,7 +9,7 @@ use antwika_domain::world::World;
 use antwika_gui::{Item, Paint, Panel, Side};
 use antwika_render_wgpu::appearance::{Board, Field, Inspect, Order, Row, Rows, Section, Stat};
 use antwika_render_wgpu::overlay::Overlay;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One line of a sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1395,25 +1395,32 @@ impl crate::Eyes<'_> {
         known.is_none_or(|component| set_in(&reader, component, at, level))
     }
 
-    /// Whether what flies is stopped at the tile `at` of `level`: by rock, or by
-    /// something built that stands in the way (D-573).
-    pub(crate) fn solid(&self, at: (i32, i32), level: i32) -> bool {
+    /// The tiles no more than `far` from `at` on `level` that nothing flies
+    /// through: rock, and what is built up as a wall.
+    pub(crate) fn solids(&self, at: (i32, i32), far: i32, level: i32) -> BTreeSet<(i32, i32)> {
         let reader = Reader::new(self.world, self.inspect);
-        let bits = self.inspect.ground.iter().flat_map(|ground| &ground.bits);
-        let mut bits = bits.map(|(component, _)| component);
-        let walls =
-            || {
-                let (component, place) = self.cast.walls.as_ref()?;
-                let set = self.world.set(self.world.component_id(component)?)?;
-                let is = |slot: u32, field: &str, value: i32| {
-                    word(self.world, place, slot, field).map(u32::cast_signed) == Some(value)
-                };
-                let mut slots = set.slots().iter();
-                Some(slots.any(|&slot| {
-                    is(slot, "x", at.0) && is(slot, "y", at.1) && is(slot, "z", level)
-                }))
-            };
-        bits.any(|component| set_in(&reader, component, at, level)) || walls().unwrap_or(false)
+        let rock = |at: (i32, i32)| {
+            let bits = self.inspect.ground.iter().flat_map(|ground| &ground.bits);
+            let mut bits = bits.map(|(component, _)| component);
+            bits.any(|component| set_in(&reader, component, at, level))
+        };
+        let around = (at.0 - far..=at.0 + far).flat_map(|x| {
+            let down = at.1 - far..=at.1 + far;
+            down.map(move |y| (x, y))
+        });
+        let mut solid: BTreeSet<(i32, i32)> = around.filter(|&at| rock(at)).collect();
+        for (component, place) in self.cast.walls.iter() {
+            let set = self.world.component_id(component);
+            let set = set.and_then(|id| self.world.set(id));
+            for &slot in set.map_or(&[][..], |set| set.slots()) {
+                let of = |field: &str| word(self.world, place, slot, field).map(u32::cast_signed);
+                let is = of("x").zip(of("y")).filter(|_| of("z") == Some(level));
+                solid.extend(is.filter(|is| {
+                    is.0.abs_diff(at.0).max(is.1.abs_diff(at.1)) <= far.unsigned_abs()
+                }));
+            }
+        }
+        solid
     }
 }
 

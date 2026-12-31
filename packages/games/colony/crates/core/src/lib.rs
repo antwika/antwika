@@ -86,7 +86,6 @@ pub mod arrive;
 /// What lies between two dwarves (D-552).
 pub mod bond;
 /// Fights between bodies (D-539).
-pub mod brawl;
 pub mod burn;
 /// How calm a place is to sleep in (D-502).
 pub mod calm;
@@ -116,6 +115,7 @@ pub mod layout;
 pub mod maps;
 pub mod market;
 /// A dwarf's inner life: its temper and mood (D-82).
+pub mod melee;
 pub mod mind;
 /// Death among the living (D-532).
 pub mod mourn;
@@ -219,7 +219,7 @@ pub use catalogue::*;
 pub use common_components::chronicle::{self, known, note};
 pub use common_components::grid::{Grid, Regions, beside, in_sight, reached};
 pub use common_components::hold::{
-    BEAR, HELD, INSIDE, LOOSE, Links, Living, PUT, Strength, TAKE, alive, carry, near, works,
+    BEAR, HELD, INSIDE, LOOSE, Links, Living, PUT, Strength, TAKE, THROW, alive, carry, near, works,
 };
 pub use common_components::places::Places;
 pub use common_components::rules::{entity, split, value_mut};
@@ -234,8 +234,8 @@ pub use common_components::{
 };
 pub use components::{
     Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Beast, Bed, Begun, Blood, Blueprint,
-    Branch, Brawl, Breed, Buried, Calling, Cavern, Chatter, Cheer, Coffer, Colony, Crafting, Crime,
-    Dead, Decor, Dent, Digs, District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fits,
+    Branch, Breed, Buried, Calling, Cavern, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Dead,
+    Decor, Dent, Digs, District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fighter, Fits,
     Fitted, Flora, Fond, Footfall, Garb, Grave, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin,
     Known, Lease, Leisure, Light, Load, Lode, Loss, Mark, Market, Mind, Mood, Musing, Name, Nature,
     Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity,
@@ -373,6 +373,9 @@ pub fn parts_for(mark: &Mark, prints: &Prints) -> Vec<(u32, u32)> {
                 (print.part, print.part_count),
                 (print.part2, print.part2_count),
                 (print.part3, print.part3_count),
+                (print.part4, print.part4_count),
+                (print.part5, print.part5_count),
+                (print.part6, print.part6_count),
             ]
             .into_iter()
             .filter(|&(_, count)| count > 0)
@@ -574,7 +577,7 @@ pub static SCHEMAS: [SchemaEntry; 124] = [
     Musing::SCHEMA,
     Cavern::SCHEMA,
     Beast::SCHEMA,
-    Brawl::SCHEMA,
+    Fighter::SCHEMA,
     Breed::SCHEMA,
     Flora::SCHEMA,
     Dead::SCHEMA,

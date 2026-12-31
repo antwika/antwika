@@ -249,7 +249,12 @@ impl Card {
             Self::Laws { laws, .. } => 70.0 + rows(laws.len(), 17.0),
             Self::Vote { runs, .. } => rows(runs.len(), 46.0),
             Self::Path { takes, gives, .. } => {
-                28.0 + rows(takes.len().max(gives.len()).max(2), 44.0)
+                let down = if takes.len() > 4 {
+                    takes.len().div_ceil(2)
+                } else {
+                    takes.len()
+                };
+                28.0 + rows(down.max(gives.len()).max(2), 44.0)
             }
             Self::Focus { name, facts, .. } => {
                 let size = (w * 0.34).min(72.0 * k);
@@ -1237,6 +1242,14 @@ mod tests {
             Card::Path {
                 title: "path".into(),
                 takes: vec![step(1, true), step(2, false)],
+                middle: step(3, true),
+                gives: vec![step(4, false)],
+                done: (3, 40),
+            },
+            Card::Path {
+                title: "path".into(),
+                // Two columns of them (D-583).
+                takes: (0..6).map(|at| step(at, at % 2 == 0)).collect(),
                 middle: step(3, true),
                 gives: vec![step(4, false)],
                 done: (3, 40),

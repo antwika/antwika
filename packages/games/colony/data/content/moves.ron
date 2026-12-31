@@ -1,0 +1,25 @@
+// What a body may do in a fight (D-584), each by the part of it that does it, so
+// that whatever has that part fights so: `by` fists, a hand of two; a foot; a
+// mouth; a hand, empty; a thing held; or any. How far off it reaches, in tiles;
+// the ticks it takes to land, and those after till it can do another; how hard
+// it is, in hundredths of what the one who does it can; how often it is chosen
+// against the others, by one with two hands, `odds`, and by one with none,
+// `wild`; and how many of a hundred that land push the other back a tile. One
+// that `strikes` waits for the next as long as its kind does between blows.
+(
+    moves: [
+        (name: "punch", by: "fists", reach: 1, lands: 4, after: 5, power: 100, odds: 34, wild: 0, push: 12, strikes: 1),
+        (name: "kick", by: "foot", reach: 1, lands: 5, after: 6, power: 125, odds: 20, wild: 22, push: 45, strikes: 1),
+        // A tile nearer with it, and all its weight behind.
+        (name: "lunge", by: "foot", reach: 2, lands: 6, after: 6, power: 120, odds: 26, wild: 40, push: 35, strikes: 1),
+        (name: "bite", by: "mouth", reach: 1, lands: 4, after: 6, power: 100, odds: 7, wild: 60, push: 0, strikes: 1),
+        (name: "swing", by: "held", reach: 1, lands: 7, after: 6, power: 130, odds: 44, wild: 0, push: 25, strikes: 1),
+        // Something lying beside it taken up, to hit with or to throw.
+        (name: "grab", by: "hand", reach: 6, lands: 5, after: 3, power: 0, odds: 16, wild: 0, push: 0, strikes: 0),
+        (name: "throw", by: "held", reach: 5, lands: 6, after: 6, power: 140, odds: 40, wild: 0, push: 30, strikes: 1),
+        // Out of the way, a step aside now and then: nothing lands on it meanwhile.
+        (name: "weave", by: "any", reach: 3, lands: 0, after: 7, power: 0, odds: 30, wild: 34, push: 0, strikes: 0),
+        // Struck, it staggers.
+        (name: "reel", by: "any", reach: 0, lands: 0, after: 6, power: 0, odds: 0, wild: 0, push: 0, strikes: 0),
+    ],
+)

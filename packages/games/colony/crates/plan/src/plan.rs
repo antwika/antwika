@@ -55,6 +55,7 @@ antwika_abi::reads! {
         digs: colony_core::Digs,
         mark: colony_core::Mark,
         blueprint: colony_core::Blueprint,
+        tree: colony_core::Tree,
         market: colony_core::Market,
         recipe: colony_core::Recipe,
         stratum: colony_core::Stratum,
@@ -135,6 +136,10 @@ impl Step {
         }
     }
 }
+
+/// How many steps from what there is to a workshop's part the plan looks: a log,
+/// a plank, pegs, a table, and some to spare (D-583).
+const DEEP: usize = 8;
 
 /// A step that changes nothing.
 const REST: Step = Step::Marks(Vec::new());
@@ -3260,7 +3265,7 @@ impl CpuKernel for Planner {
                 .collect();
             // Only a workshop whose parts the colony can come by (D-414):
             // each what there is of now, or what a workshop built makes of
-            // what it can come by, three steps deep. So the first are the
+            // what it can come by, a few steps deep. So the first are the
             // rough benches, of what the cave gives, and each later one
             // waits on those that make its parts. Before, a kiln was sited
             // for clay none had dug, and waited for ever, its work held in
@@ -3268,7 +3273,10 @@ impl CpuKernel for Planner {
             let mut obtainable: BTreeSet<u32> = entries(reading.stack)
                 .map(|(_, words)| Stack::read(words).kind)
                 .collect();
-            for _ in 0..3 {
+            // And logs, while there is a tree to fell (D-583): with none lying
+            // about, no bench of wood was planned in the middle of a wood.
+            obtainable.extend(reading.tree.slots.first().map(|_| content::kinds::LOG));
+            for _ in 0..DEEP {
                 let more: Vec<u32> = recipes
                     .iter()
                     .filter(|recipe| {

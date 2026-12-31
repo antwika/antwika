@@ -424,28 +424,22 @@ fn a_quarrel_with_one_it_hates_comes_to_blows_that_end_and_leave_marks() {
             edited
         })
     };
-    let brawl = |world: &World| values(world, "Brawl").into_iter().next().map(|it| it.1);
-    // Of the fight: the two, over what, since and till when, the blows of each
-    // and the harm in them.
+    // Of the fight: whose, on which side, over what, since and till when.
+    let brawl = |world: &World| value(world, "Fighter", second);
     let words = brawl(&set(&hating(-700), 700, "\"odds\": 100")).unwrap();
-    assert_eq!((words[0], words[2], words[4]), (second, first, 17));
-    let (began, ended) = (words[5], words[6]);
+    assert_eq!((words[1], words[2], words[5]), (1, 17, first));
+    let (began, ended) = (words[3], words[4]);
     assert!((60..=200).contains(&(ended - began)), "{began} to {ended}");
-    assert!(words[7] > 0 && words[8] > 0, "{words:?}");
-    assert!(words[9] >= words[7] * 3 && words[10] >= words[8] * 3);
-    // While it goes on, neither goes anywhere, and it is told of.
+    // While it goes on, neither goes about anything else, and it is told of.
     let world = set(&hating(-700), u64::from(began) + 40, "\"odds\": 100");
-    assert_eq!(brawl(&world).unwrap()[6], 0);
+    assert_eq!(brawl(&world).unwrap()[4], 0);
     assert!(noted(&world, second, 35, first));
     let at = |world: &World, slot| {
         let walker = value(world, "Walker", slot).unwrap();
         (walker[0], walker[1])
     };
-    let later = set(&hating(-700), u64::from(began) + 55, "\"odds\": 100");
-    assert_eq!(
-        (at(&world, first), at(&world, second)),
-        (at(&later, first), at(&later, second))
-    );
+    let (one, other) = (at(&world, first), at(&world, second));
+    assert!(one.0.abs_diff(other.0).max(one.1.abs_diff(other.1)) <= 3);
     // Nor does one that is only cool to the other, nor by ill luck.
     assert_eq!(brawl(&set(&hating(-50), 300, "\"odds\": 100")), None);
     assert_eq!(brawl(&set(&hating(-700), 300, "\"odds\": 0")), None);
@@ -454,7 +448,7 @@ fn a_quarrel_with_one_it_hates_comes_to_blows_that_end_and_leave_marks() {
         text.replace("\"odds\": 45", "\"odds\": 100")
             .replace("\"rests\": 9000", "\"rests\": 20")
     });
-    let last = brawl(&forgotten).map_or(u32::MAX, |words| words[5]);
+    let last = brawl(&forgotten).map_or(u32::MAX, |words| words[3]);
     assert!(last > began);
 }
 

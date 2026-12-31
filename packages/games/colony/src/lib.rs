@@ -32,7 +32,7 @@ static SYSTEMS: [SystemEntry; 34] = [
     colony_body::ARRIVE_SYSTEM,
     colony_body::AGING_SYSTEM,
     colony_body::FRAY_SYSTEM,
-    colony_body::BRAWL_SYSTEM,
+    colony_body::MELEE_SYSTEM,
     colony_land::DELVE_SYSTEM,
     colony_land::GROVE_SYSTEM,
     colony_mood::DISCOVER_SYSTEM,

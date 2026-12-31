@@ -96,6 +96,21 @@ pub fn footprint(fixture: Fixture, (x, y, z): Spot) -> Vec<Spot> {
     }
 }
 
+/// The tile nearest `here` beside `site`, whose middle is `at`, that is none of
+/// it and may be got to: where one who stands on it steps off to (D-576).
+pub fn beside(
+    site: &[Spot],
+    at: Spot,
+    here: (i32, i32),
+    reachable: impl Fn((i32, i32)) -> bool,
+) -> Option<(i32, i32)> {
+    let about = (-2..=2_i32).flat_map(|dy| (-2..=2_i32).map(move |dx| (dx, dy)));
+    about
+        .map(|(dx, dy)| (at.0.saturating_add(dx), at.1.saturating_add(dy)))
+        .filter(|&(x, y)| !site.contains(&(x, y, at.2)) && reachable((x, y)))
+        .min_by_key(|&to| (to.0.abs_diff(here.0).max(to.1.abs_diff(here.1)), to))
+}
+
 /// Whether a mark of `kind` holds space for what is to be built: not
 /// rock to dig, nor what is to be taken apart, nor a floor's slab, which
 /// is walked on and stood on as floor is.
@@ -223,6 +238,15 @@ impl Space {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_on_a_site_steps_off_to_the_nearest_tile_beside_it() {
+        let at = (10, 10, 1);
+        let bay = footprint(Fixture::Workshop, at);
+        assert_eq!(beside(&bay, at, (11, 10), |_| true), Some((12, 9)));
+        assert_eq!(beside(&bay, at, (11, 10), |to| to.0 < 9), Some((8, 8)));
+        assert_eq!(beside(&bay, at, (11, 10), |_| false), None);
+    }
 
     #[test]
     fn a_thing_takes_its_tiles_and_nothing_else_goes_there() {

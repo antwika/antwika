@@ -12523,6 +12523,29 @@ off, too short a memory, spikes passed over, and laws that never changed.
   as it is shown, and shown again slowly and close once it is told; seven minutes
   apart at the least. The session keeps the ticks (`film`), and the channel says
   when (`replay`).
+- **D-582: every workshop can be reached.** A test builds them on paper, from
+  what the rock holds, what sprouts and what is felled, by the recipes of those
+  that stand: one that needs what only it makes, or what nothing makes, fails it.
+- **D-583: a workshop's bill is all that is in it.** Up to six kinds of parts, for
+  three: a loom is its frame, its pegs, two beams, the warp, a shuttle and the
+  stones that weigh the threads; a smelter its hearth's stones, the pipes it is
+  blown through, the boards of its bellows, a rake and wood for the first fire.
+  The first three are still built of logs and stones as they are found.
+- **D-584: fights in the world.** One system, `melee`, plays out every fight, in
+  place of two that struck by the clock and a picture of two rolling about. Each
+  who fights has a `Fighter`: which fight, on which side, whom it is at and the
+  move it makes. The moves are data (`content/moves.ron`), each made with a part
+  of the body, so that whatever has that part fights so: punches, kicks, lunges,
+  bites, blows with what is in the hand, a thing taken up off the floor and
+  thrown, a step aside, a stagger. A blow lands where the two are then, on
+  whoever is not out of its way, and may push that a tile back. A fight has any
+  number on a side; friends near one that brawls take its side; it ends with
+  time, with a bad wound, or when a side is gone. Who goes for whom in the wild
+  is still up to `tasks`. The hands of one who brawls do as its fight asks and no
+  more, and a hand can `THROW`: what it holds comes down where another stands.
+  On screen each move is a few pictures, turned to the foe, and what flies does
+  so at a blow that landed. It draws one new picture a frame and looks once for
+  the walls about a splash: that, not the fight, held up a phone.
 
 ## Open questions
 

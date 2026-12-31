@@ -1037,6 +1037,12 @@ impl View {
     /// What has happened in `world` since it last looked, told to the
     /// alerts and to the channel (D-540, D-541).
     fn hear(&mut self, world: &World) {
+        // What is shown again has been heard (D-581): taken for an earlier moment,
+        // it turned the channel off.
+        let again = self.director.as_ref();
+        if again.is_some_and(|director| director.replaying().is_some()) {
+            return;
+        }
         let now = (world.lineage(), world.tick());
         let before = self.heard.replace(now);
         if before == Some(now) {

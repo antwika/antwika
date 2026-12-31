@@ -3653,6 +3653,7 @@ fn mind<'a>(
                     .get(slot)
                     .is_some_and(|words| Energy::read(words).amount == 0)
                     && living(slot)
+                    && reading.species.get(slot).is_none()
             })
             .filter_map(|&slot| where_lies(slot))
             .collect();
@@ -3719,7 +3720,7 @@ fn mind<'a>(
         // What each is at, for those who would talk with it (D-513): whom it
         // talks to or calls, and whether it has the time: awake, at its
         // leisure or with nothing to do, or missing company itself.
-        let brawling = colony_core::brawl::fighting(reading.brawl);
+        let brawling = colony_core::melee::brawling(reading.fighter);
         let talkers: BTreeMap<u32, Talker> = dwarves
             .entries()
             .filter(|&(slot, _)| alive_now.lives(slot))
@@ -3944,7 +3945,9 @@ fn mind<'a>(
             .collect();
         let wounded: Vec<(u32, (i32, i32), bool, u32)> = worst
             .into_iter()
-            .filter(|&(body, _)| living(body))
+            // None of the wild (D-584): a healer bled out on its way to bandage
+            // the creature that had mauled it.
+            .filter(|&(body, _)| living(body) && reading.species.get(body).is_none())
             .filter_map(|(body, wound)| {
                 let (_, at) = where_lies(body)?;
                 Some((
@@ -8215,7 +8218,7 @@ fn mind<'a>(
                 target.hold = now.saturating_add(done_pause);
             }
             // Come to blows, neither does anything else (D-562).
-            let brawls = brawling.contains(&slot);
+            let brawls = brawling.contains_key(&slot);
             if brawls {
                 target.hold = target.hold.max(now.saturating_add(2));
             }
@@ -9607,15 +9610,9 @@ fn mind<'a>(
                 site_at,
             );
             let on_site = |(x, y): (i32, i32)| site.contains(&(x, y, level));
-            if in_the_way.is_some() && on_site(here) {
-                let about = (-2..=2_i32).flat_map(|dy| (-2..=2_i32).map(move |dx| (dx, dy)));
-                let about = about
-                    .map(|(dx, dy)| (site_at.0.saturating_add(dx), site_at.1.saturating_add(dy)));
-                let off = about
-                    .filter(|&at| !on_site(at) && reachable(at))
-                    .min_by_key(|&at| (at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)), at));
-                target = off.map_or(target, |(x, y)| on_level((x, y)));
-            }
+            let off = in_the_way.filter(|_| on_site(here));
+            let off = off.and_then(|_| colony_core::space::beside(&site, site_at, here, reachable));
+            target = off.map_or(target, on_level);
             let sets_down = in_the_way.is_some() && !on_site(here);
             // Chained in the colony's cell (D-331): wherever it would go
             // outside it, it is held back in by the chain lying there,
@@ -10228,7 +10225,7 @@ fn mind<'a>(
             // Nor does one stop to think with a creature after it, or another
             // in need (D-544).
             let urgent = words::tasks::URGENT.contains(&dwarf.task);
-            let brawls = brawling.contains(&slot);
+            let brawls = brawling.contains_key(&slot);
             let at_once = reading.species.get(slot).is_some() || ((pressed || urgent) && !brawls);
             target.hold = if at_once || now < held_till {
                 held_till
@@ -10548,7 +10545,16 @@ fn mind<'a>(
             .write(value);
         }
         for (hand, value) in grips.entries() {
-            asked.get(&hand).copied().unwrap_or(IDLE).write(value);
+            // The hands of one who brawls do what its fight asks, no more (D-584).
+            let fights = links.body(hand).and_then(|body| {
+                let it = brawling.get(&body)?;
+                let mut free = hands_of(body).into_iter();
+                let free = free.find(|&hand| links.held_by(hand).is_none());
+                let held = links.held_by(hand);
+                Some(colony_core::melee::grips(it, free == Some(hand), held, now))
+            });
+            let grip = fights.or_else(|| asked.get(&hand).copied());
+            grip.unwrap_or(IDLE).write(value);
         }
         Ok(given)
     }

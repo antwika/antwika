@@ -822,6 +822,14 @@ fn a_deep_cut_bleeds_till_it_is_looked_at_and_sewn_up() {
     assert!(tended, "the suturer tends it");
     let healer = value(&world, "Mind", healing.slot("dwarf-1")).unwrap();
     assert_eq!(healer[0], word("tasks", "heal"));
+    // Were the wounded one of the wild, nobody would go near it (D-584).
+    let line = healing.line("dwarf-0").to_string();
+    let wild = r#"components: {"Species": {"number": Int(2)}, "#;
+    let wild = line.replacen("components: {", wild, 1);
+    let world = Scene(healing.0.replacen(&line, &wild, 1)).play(400);
+    let healer = value(&world, "Mind", healing.slot("dwarf-1")).unwrap();
+    assert!(![word("tasks", "heal"), word("tasks", "diagnose")].contains(&healer[0]));
+    assert_eq!(value(&world, "Wound", hand).unwrap()[3], 0);
     // A suturer alone: nobody looks at it, and it is not tended.
     let suturer = scene.with(
         "dwarf-1",

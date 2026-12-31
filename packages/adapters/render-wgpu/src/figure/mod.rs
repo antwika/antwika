@@ -43,14 +43,34 @@ pub struct Figures {
     /// How what one has on it is read.
     #[serde(default)]
     pub gear: Option<Gear>,
-    /// Those who roll about together (D-562): a component, its fields for the
-    /// one and the other, and the one that is nothing while they do.
+    /// Those who fight, and how each move of it looks (D-584).
     #[serde(default)]
-    pub tussles: Option<(String, String, String, String)>,
+    pub fights: Option<Fights>,
     /// What shows on one that is wounded (D-562): the component of a wound, on
     /// a part of it, its field, how bad it must be, and the look it makes, `on`.
     #[serde(default)]
     pub wounds: Option<(String, String, u32, String)>,
+}
+
+/// How it is read what one in a fight is at (D-584): a component on it, and its
+/// fields: `ended`, nothing while it goes on; the one it is at; the number of its
+/// move, nothing while it stands on its guard; the tick it began that, the one it
+/// lands at, and the one it is through at; and the thing it does it with.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Fights {
+    pub component: String,
+    pub ended: String,
+    pub foe: String,
+    pub act: String,
+    pub since: String,
+    pub lands: String,
+    pub until: String,
+    pub what: String,
+    /// By a move's number, its guard first: its clip; how far toward its foe it
+    /// goes with it, and how far aside, both of the way there.
+    pub moves: Vec<(String, f32, f32)>,
+    /// The number of the move that lets the thing fly.
+    pub throws: u32,
 }
 
 /// A creature: its pieces, where they are, and how it moves.
@@ -141,9 +161,6 @@ pub struct Clip {
     /// Whether it lies: tipped so far, and so high above the ground.
     #[serde(default)]
     pub lies: Option<(f32, Place)>,
-    /// Whether it goes head over heels, once round, about that place.
-    #[serde(default)]
-    pub spins: bool,
     #[serde(default)]
     pub keys: Vec<(f32, Key)>,
 }
@@ -540,11 +557,6 @@ impl Book {
         let places = Self::places(figure, clip, share);
         let place = |name: &str| places.get(name).copied().unwrap_or_default();
         let (lies, lifted) = clip.lies.unwrap_or_default();
-        let (lies, about) = if clip.spins {
-            (lies + share * TURN, (0.0, 0.0, -lifted.2))
-        } else {
-            (lies, Place::default())
-        };
         let looks = |name: &str| stance.looks.get(name).cloned();
         let there = |piece: &&Piece| {
             piece.when.iter().all(|(name, may)| {
@@ -570,7 +582,7 @@ impl Book {
             let how = (tip + lies, way, half, piece.bare);
             let mut add = |key: String, at: Place, draw: &dyn Fn() -> Picture| {
                 let picture = self.kept(format!("{key}|{tip}|{lies}|{way}"), draw);
-                let at = added(tipped(added(at, about), lies), lifted);
+                let at = added(tipped(at, lies), lifted);
                 put.push(Put {
                     picture,
                     at: seen(at, way),
@@ -776,7 +788,7 @@ pub(crate) mod tests {
                     "walk": (lasts: 16.0, walked: true, frames: 4, keys: [(0.0, (places: {"hand": (9.0, 4.0, 6.0)}, tips: {"right": 1.0})), (0.5, (places: {"hand": (9.0, -4.0, 6.0)}, tips: {"right": 0.0}))]),
                     "dig": (lasts: 1.0, frames: 4),
                     "craft": (lasts: 1.0, frames: 1),
-                    "scuffle": (lasts: 1.0, frames: 4, lies: Some((0.0, (0.0, 0.0, 9.0))), spins: true),
+                    "punch": (lasts: 1.0, frames: 4),
                     "sleep": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 8.0, 5.0)))),
                     "dead": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 8.0, 5.0)))),
                 },
@@ -795,7 +807,12 @@ pub(crate) mod tests {
             "stone": (rest: {"body": (0.0, 0.0, 0.0)}, clips: {"stand": (lasts: 1.0, frames: 1), "walk": (lasts: 1.0, frames: 1)}),
             "guest": (like: "man", looks: [("coat", "", "", ["grey"])]),
         },
-        tussles: Some(("Brawl", "one", "other", "ended")),
+        fights: Some((
+            component: "Fighter", ended: "ended", foe: "foe", act: "act",
+            since: "since", lands: "lands", until: "until", what: "what",
+            moves: [("guard", 0.0, 0.0), ("punch", 0.4, 0.0), ("throw", 0.0, 0.0), ("weave", 0.0, 0.5)],
+            throws: 2,
+        )),
         wounds: Some(("Wound", "kind", 2, "gore")),
         gear: Some((
             links: ("Attached", "to", "how"), part: 1, held: 2, inside: 3, worn: 4,
@@ -947,15 +964,6 @@ pub(crate) mod tests {
             drawn.chunks(4).position(|it| it[3] == 255).unwrap() / 64
         };
         assert!(top(&man("sleep")) > top(&man("stand")) + 4);
-        // Head over heels, its head is down half the way round.
-        let head = |frame| {
-            let drawn = book.drawn(&man("scuffle"), frame, 0);
-            let greys = drawn.chunks(4).enumerate();
-            let greys = greys.filter(|(_, it)| it[3] == 255 && it[0] == it[2] && it[0] > 50);
-            let rows: Vec<usize> = greys.map(|(at, _)| at / 64).collect();
-            rows.iter().sum::<usize>() / rows.len()
-        };
-        assert!(head(2) > head(0) + 3, "{} {}", head(0), head(2));
         // One there is no figure or no movement of is nothing.
         for none in [man("none"), Stance::default()] {
             assert_eq!(count(&book.drawn(&none, 0, 0), |_| true), 0);

@@ -64,6 +64,7 @@ fn main() {
         &read("kinds.ron"),
         &read("workshops.ron"),
     ));
+    content.push_str(&fighting(&read("moves.ron")));
     std::fs::write(out.join("content.rs"), content).expect("OUT_DIR is writable");
     let layout = root.join("../../data/content/layout.ron");
     println!("cargo::rerun-if-changed={}", layout.display());
@@ -528,6 +529,34 @@ fn smelling(smells: &str, kinds: &str, workshops: &str) -> String {
         list(&smells[..split], &named(kinds)),
         list(&smells[split..], &named(workshops)),
     )
+}
+
+/// Rust for `moves.ron` (D-584): each move a constant by its place, and a row
+/// of what it has, the part it is made with as a number of its own.
+fn fighting(text: &str) -> String {
+    let lines = text
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or("").trim_start())
+        .filter(|line| line.starts_with("(name: \""));
+    let mut code = String::from("#[allow(dead_code)]\npub mod moves {\n");
+    let mut rows = Vec::new();
+    for (number, line) in lines.enumerate() {
+        let name = line.split('"').nth(1).expect("a name").to_uppercase();
+        writeln!(code, "    pub const {name}: u32 = {number};").unwrap();
+        let by = field(line, "by").expect("what it is made with");
+        let by = ["any", "fists", "foot", "mouth", "hand", "held"]
+            .iter()
+            .position(|it| *it == by.trim_matches('"'))
+            .unwrap_or_else(|| panic!("{name} is made with {by}, which nothing has"));
+        let has = [
+            "reach", "lands", "after", "power", "odds", "wild", "push", "strikes",
+        ];
+        let has = has.map(|key| field(line, key).unwrap_or_else(|| panic!("{name}'s {key}")));
+        rows.push(format!("[{by}, {}]", has.join(", ")));
+    }
+    let rows = rows.join(", ");
+    writeln!(code, "    pub const ALL: &[[u32; 9]] = &[{rows}];\n}}").unwrap();
+    code
 }
 
 /// Rust for the vocabulary's lists: `key: ["a", "b"]` becomes `pub mod

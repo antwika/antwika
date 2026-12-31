@@ -1,0 +1,16 @@
+// One in a fight (D-584), and what it is at in it: which fight, by a number all
+// in it share; its side; the note's number it began over; when it `began` and,
+// once it is over, `ended`, none while it goes on. The one it is at, its `foe`;
+// the move it makes, one more than its place among `content/moves.ron`, none
+// while it stands on its guard; the tick it began that, `since`, the tick that
+// lands, `lands`, and the one it is through, `until`; the thing it does it with,
+// `what`, taken up or thrown; and from when it may strike again, `ready`. The
+// blows it has landed, `struck`, and the harm in them, `harm`; and the tick it
+// was last hit, `hit`. Kept a while after, so that it can be told of.
+(name: "Fighter", version: 1, fields: [
+    (name: "fight", kind: U32), (name: "side", kind: U32), (name: "over", kind: U32),
+    (name: "began", kind: U32), (name: "ended", kind: U32), (name: "foe", kind: Entity),
+    (name: "act", kind: U32), (name: "since", kind: U32), (name: "lands", kind: U32), (name: "until", kind: U32),
+    (name: "what", kind: Entity), (name: "ready", kind: U32),
+    (name: "struck", kind: U32), (name: "harm", kind: U32), (name: "hit", kind: U32),
+])
