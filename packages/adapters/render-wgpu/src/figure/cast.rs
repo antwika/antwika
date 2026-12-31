@@ -806,15 +806,15 @@ impl Cast {
         let mut cells = self.cells.borrow_mut();
         // All of it there yet, and used now. Two that look alike are of one picture,
         // so where that is, is asked anew.
-        if let Some(drawn) = &mut own.drawn {
-            let there = drawn.cells.iter_mut().all(|(cell, at)| {
+        let there = own.drawn.as_mut().is_some_and(|drawn| {
+            drawn.cells.iter_mut().all(|(cell, at)| {
                 let found = cells.found(&part(&stance, (frame, way), *at));
                 *cell = found.unwrap_or(*cell);
                 found.is_some()
-            });
-            if there {
-                return Some(drawn.clone());
-            }
+            })
+        });
+        if there {
+            return own.drawn.clone();
         }
         if !self.book.readies(&stance, frame, way) {
             return None;

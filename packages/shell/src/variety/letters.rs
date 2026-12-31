@@ -491,7 +491,7 @@ mod tests {
         }
         // Small ones as capitals, and what is none a gap.
         assert_eq!(wide("wow", 2.0), wide("WOW", 2.0));
-        assert_eq!(wide("&", 1.0), wide(" ", 1.0));
+        assert_eq!(wide("%", 1.0), wide(" ", 1.0));
         assert_eq!(wide("", 1.0), 0.0);
     }
 
