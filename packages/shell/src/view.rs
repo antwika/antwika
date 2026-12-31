@@ -621,17 +621,19 @@ fn rolls(
     director.reels(session.tape());
     let eyes = crate::eyes(session.world(), inspect, position);
     let clock = eyes.as_ref().map_or(1, |eyes| eyes.cast.clock.max(1));
-    eyes.iter().for_each(|eyes| director.picks(eyes));
     let now = session.world().tick();
-    if let Some(tick) = director.cuts() {
+    let resumes = eyes.as_ref().and_then(|eyes| director.resumes(eyes));
+    let (cuts, recalls) = (director.cuts(), director.recalls(clock));
+    if let Some(tick) = cuts {
         let could = session.seek(tick);
         director.cut(could);
-    }
-    if let Some(tick) = director.resumes(now) {
+    } else if let Some(tick) = resumes {
         session.seek(tick);
-    } else if let Some(tick) = director.recalls(clock) {
+    } else if let Some(tick) = recalls {
         let could = session.seek(tick);
-        director.replays(could.then_some(now), clock);
+        let eyes = crate::eyes(session.world(), inspect, position);
+        let eyes = eyes.iter();
+        eyes.for_each(|eyes| director.replays(could, (tick, now), eyes));
     }
 }
 
@@ -1449,10 +1451,10 @@ fn aired(
     faces: crate::card::Faces<'_>,
 ) {
     // Shown again, it is all there is (D-581).
-    if let Some((event, age)) = director.replaying() {
+    if let Some(((event, _), again)) = director.replaying().zip(director.again()) {
         let story = eyes.story(&event).map(|story| story.recap.as_str());
         let told = story.and_then(|recap| eyes.fill(recap, &event));
-        crate::screen::replaying(overlay, (&told.unwrap_or_default(), age), size);
+        crate::screen::replaying(overlay, &told.unwrap_or_default(), again, size);
         return;
     }
     let seconds = eyes.world.tick() / u64::from(eyes.cast.clock.max(1));

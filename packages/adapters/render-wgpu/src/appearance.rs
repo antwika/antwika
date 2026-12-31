@@ -1013,9 +1013,12 @@ pub struct Broadcast {
     /// it says not.
     #[serde(default)]
     pub replays: Option<(i32, u32)>,
-    /// What pops up over the one shown, by its tone.
+    /// What bursts out over the one shown, by its tone.
     #[serde(default)]
     pub stamps: Vec<(Tone, Vec<String>)>,
+    /// What a variety show adds to its pictures (D-587).
+    #[serde(default)]
+    pub variety: VarietyShow,
 }
 
 /// What bursts out of one something happens to (D-562).
@@ -1285,6 +1288,19 @@ pub struct Analysis {
     pub court_title: String,
 }
 
+/// What a variety show adds to its pictures (D-587): the drawings that say what
+/// one feels, by the tone, one lot or another, each `heart`, `sweat`, `vein`,
+/// `star`, `sparkle`, `flame`, `cloud`, `ghost`, `flower`, `note` or `coin`; what
+/// one who saw it has to say to that; and what is said each time it is shown
+/// again.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct VarietyShow {
+    pub feels: Vec<(Tone, Vec<Vec<String>>)>,
+    pub gasps: Vec<(Tone, Vec<String>)>,
+    pub again: Vec<String>,
+}
+
 /// What the channel says as it goes on to a thing: about the one it just
 /// showed, one it has shown before, something on another level, or anything
 /// else; and when something cuts in.
@@ -1438,6 +1454,9 @@ pub struct Story {
     #[serde(default)]
     pub tone: Tone,
     pub say: Vec<String>,
+    /// What the one it is of feels, if not what its tone says (D-587).
+    #[serde(default)]
+    pub feels: Vec<String>,
     /// What it was, told later.
     #[serde(default)]
     pub recap: String,

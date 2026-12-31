@@ -2,15 +2,18 @@
 //! below, as a film has them, the words along the foot, what has been in a
 //! line that runs by, and each alert in a box, with a ring where it is.
 
-use crate::broadcast::{ALERT_LASTS, Alert, Director, Shot, Travel};
+use crate::broadcast::{ALERT_LASTS, Again, Alert, Director, Shot, Travel};
 use crate::card::{self, Faces, eased_in, popped, rimmed};
+use crate::variety;
 use antwika_gui::{CELL, FONT, Rect, unit, wrap};
 use antwika_render_wgpu::appearance::Tone;
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
 
 /// How many letters a second the words are written at.
-const WRITES: f32 = 42.0;
+const WRITES: f32 = 56.0;
+/// How long after the first word on a thing it is at its height, in seconds.
+const HITS: f32 = 0.8;
 /// How far the line that runs by goes in a second, in letters.
 const RUNS: f32 = 7.0;
 
@@ -245,11 +248,18 @@ fn warn(overlay: &mut Overlay, at: (f32, f32), tone: Tone, age: f32, (zoom, k): 
     }
 }
 
-/// Over what is shown again (D-581): that it is, by whom it is, and how it goes.
-pub(crate) fn replaying(overlay: &mut Overlay, (told, age): (&str, f32), size: (f32, f32)) {
+/// Over what is shown again (D-581): that it is, what it was, `told`, and how it
+/// goes; and, if it is again and again (D-587), which time it is, in large.
+pub(crate) fn replaying(
+    overlay: &mut Overlay,
+    told: &str,
+    (again, tone): (&Again, Tone),
+    size: (f32, f32),
+) {
     let k = unit(size) * FONT;
+    let age = again.age;
     // A flash as it cuts to it, and the lines of an old tape.
-    let flash = (1.0 - age / 0.35).clamp(0.0, 1.0);
+    let flash = (1.0 - age / 0.3).clamp(0.0, 1.0);
     overlay.fill((0.0, 0.0), size, [255, 255, 255, (flash * 210.0) as u8]);
     let step = 6.0 * k;
     for row in 0..(size.1 / step) as u32 {
@@ -276,6 +286,16 @@ pub(crate) fn replaying(overlay: &mut Overlay, (told, age): (&str, f32), size: (
         size.1 - bar + (bar - CELL.1 * k * 1.2) / 2.0,
     );
     overlay.text(at, k * 1.2, [245, 230, 190, 255], &told);
+    if again.times > 1 {
+        let time = f32::from(u8::try_from(again.time).unwrap_or(0));
+        let count = format!("X{}", again.time + 1);
+        let at = (size.0 - 26.0 * k, bar / 2.0);
+        variety::burst(overlay, &count, at, Tone::Grand, (age, 17.0 * k, 40.0 * k));
+        // The larger the later.
+        let how = (age, (26.0 + time * 9.0) * k, size.0 * 0.86);
+        let at = (size.0 / 2.0, bar + 36.0 * k);
+        variety::burst(overlay, &again.told, at, tone, how);
+    }
 }
 
 /// Over the place where something is being built: what it will be, and how far
@@ -346,7 +366,9 @@ fn about(
     }
     // Whom something that cannot wait is about (D-563), till all have seen it.
     let alarmed = shot.tone == Tone::Tense || shot.breaking;
-    let first = shot.names.first().filter(|_| alarmed && since < 6.0);
+    // What it feels says as much, over the same head (D-587).
+    let signs = alarmed && since < 6.0 && shot.feels.is_empty();
+    let first = shot.names.first().filter(|_| signs);
     if let Some((_, at)) = first.filter(|_| since > 0.0) {
         warn(
             overlay,
@@ -376,24 +398,44 @@ fn about(
         }
         overlay.icon((x - side / 2.0, y - side / 2.0), (side, side), tile);
     }
+    // What it feels, and the one it is at odds with (D-587).
+    for (nth, (_, at)) in shot.names.iter().enumerate() {
+        let vexed = [String::from("vein")];
+        let feels = match nth {
+            0 => &shot.feels[..],
+            _ if alarmed && !shot.feels.is_empty() => &vexed[..],
+            _ => &[],
+        };
+        let head = on_screen(*at, 0.12);
+        // Anew with each line that is said.
+        let felt = shot.line().1.min(since - HITS);
+        variety::feels(overlay, feels, head, felt, (camera.zoom, k));
+    }
     let stamp = shot.stamp.as_ref().zip(shot.names.first());
-    if let Some((stamp, (_, at))) = stamp.filter(|_| (1.0..3.4).contains(&since)) {
-        // Out of the head, too large, trembling, and settled.
-        let grown = popped(since, 1.0).max(0.05);
-        let shiver = (since * 38.0).sin() * (1.6 - since).max(0.0) * 4.0 * k;
-        let gone = ((3.4 - since) / 0.3).clamp(0.0, 1.0);
-        // Over the sign of warning, if there is one.
-        let (x, y) = on_screen(*at, if alarmed { -1.0 } else { -0.35 });
-        let large = 3.0 * k * grown;
-        let [r, g, b] = color(shot.tone);
-        let bright = |value: u8| value.saturating_add(40);
-        rimmed(
-            overlay,
-            (x + shiver, y - CELL.1 * large),
-            large,
-            [bright(r), bright(g), bright(b), (gone * 255.0) as u8],
-            stamp,
-        );
+    if let Some((stamp, (_, at))) = stamp {
+        // Over the sign of warning, if there is one, and all of it in view.
+        let (x, y) = on_screen(*at, if signs { -1.9 } else { -1.45 });
+        let high = if shot.loud() { 38.0 } else { 26.0 } * k;
+        let most = size.0
+            * if shot.card.is_some() && size.0 > size.1 {
+                0.6
+            } else {
+                0.92
+            };
+        let half = variety::across(stamp, high, most) / 2.0 + 6.0 * k;
+        let x = x.clamp(half, (size.0 - half).max(half));
+        let y = y.max(size.1 * 0.16);
+        let how = (since - HITS, high, most);
+        variety::burst(overlay, stamp, (x, y), shot.tone, how);
+    }
+    // And one who saw it (D-587).
+    if let Some((who, told)) = &shot.gasp {
+        let tall = size.1 > size.0;
+        let side = size.0.min(size.1) * if tall { 0.24 } else { 0.27 };
+        let down = if tall { 0.56 } else { 0.3 };
+        let at = (10.0 * k + side * 0.16, size.1 * down);
+        let how = (shot.tone, since - HITS - 1.1);
+        variety::gasp(overlay, (who.slot, told), (at, side), how, faces);
     }
 }
 
@@ -578,6 +620,14 @@ fn dive(overlay: &mut Overlay, travel: &Travel, (size, bar, k): ((f32, f32), f32
             format!("LEVEL {level}")
         }
     };
+    // After one it is with, small, by the scale: in large it was over all there
+    // was to see of a flight (D-587).
+    if travel.follows {
+        let told = called(level);
+        let at = (62.0 * k + wide(&told, 2.0 * k) / 2.0, bar + 10.0 * k);
+        rimmed(overlay, at, 2.0 * k, opaque(gold, share), &told);
+        return;
+    }
     let settled = popped(travel.age, travel.lasts * 0.5).max(0.0);
     let most = (size.0 / (10.0 * CELL.0)).min(6.5 * k);
     let large = if along < 0.5 {
@@ -636,13 +686,29 @@ fn words(
     let columns = ((most - portrait - pad * 3.0) / (CELL.0 * large)).floor();
     let columns = columns.max(8.0) as usize;
     let (line, age) = shot.line();
-    let lines = wrap(line, columns);
+    // What is shouted is larger, in as few words as it is (D-587).
+    let shouted = |line: &str| line.contains('!') && line.chars().count() * 3 <= columns * 4;
+    let laid = |line: &str| {
+        let grown = if shouted(line) { 1.5 } else { 1.0 };
+        let columns = (columns as f32 / grown) as usize;
+        (wrap(line, columns.max(6)), grown)
+    };
+    let (lines, grown) = laid(line);
     // As high as the longest of its lines asks for, all the while.
-    let rows = shot.lines.iter().map(|line| wrap(line, columns).len());
-    let rows = rows.max().unwrap_or(1).max(if known { 2 } else { 1 });
-    let (w, h) = (most, rows as f32 * step + pad * 1.6);
+    let high = shot.lines.iter().map(|line| {
+        let (lines, grown) = laid(line);
+        lines.len() as f32 * grown
+    });
+    let least = if known { 2.0 } else { 1.0 };
+    let rows = high.fold(least, f32::max);
+    let (w, h) = (most, rows * step + pad * 1.6);
     let left = (size.0 - w) / 2.0 - (1.0 - slid) * w * 0.4;
     let top = size.1 - bar - pad * 2.0 - h;
+    // The mole looks up from behind it, if there is anything to feel (D-587).
+    if !shot.feels.is_empty() || shot.stamp.is_some() {
+        let feet = (left + w - 30.0 * k, top);
+        variety::mole(overlay, feet, 2.6 * k, shot.tone, since - HITS);
+    }
     overlay.fill((left, top), (w, h), [14, 14, 24, (238.0 * slid) as u8]);
     overlay.fill((left, top + h - 2.0 * k), (w, 2.0 * k), opaque(tint, slid));
     if known {
@@ -703,15 +769,31 @@ fn words(
         let word = word.strip_suffix("'s").unwrap_or(word);
         shot.names.iter().any(|(name, _)| name == word)
     };
-    let mut left_to_write = (age.min(since).max(0.0) * WRITES) as usize;
+    let (large, step) = (large * grown, step * grown);
+    let written_for = age.min(since).max(0.0);
+    let mut gone = 0_usize;
     for (at, line) in lines.iter().enumerate() {
         let y = top + pad * 0.9 + at as f32 * step;
         let mut x = left + portrait + pad * 1.4;
         for word in line.split_inclusive(' ') {
-            let written: String = word.chars().take(left_to_write).collect();
-            left_to_write = left_to_write.saturating_sub(word.chars().count());
-            let ink = if is_name(word) { named } else { ink };
-            x += overlay.text((x, y), large, ink, &written);
+            let letters = word.chars().count();
+            let since = written_for - gone as f32 / WRITES;
+            let written = (since.max(0.0) * WRITES) as usize;
+            gone += letters;
+            let told: String = word.chars().take(written).collect();
+            // It hops as it is said out loud, and stays bright.
+            let loud = word.contains('!');
+            let hop = if loud {
+                (since * 9.0).clamp(0.0, std::f32::consts::PI).sin() * 4.0 * k
+            } else {
+                0.0
+            };
+            let ink = match (is_name(word), loud) {
+                (true, _) => named,
+                (_, true) => [255, 226, 96, 255],
+                _ => ink,
+            };
+            x += overlay.text((x, y - hop), large, ink, &told);
         }
     }
 }
@@ -975,7 +1057,8 @@ mod tests {
         // D-581.
         let drawn = |age: f32| {
             let mut overlay = Overlay::default();
-            replaying(&mut overlay, ("They came to blows", age), (640.0, 360.0));
+            let once = (&Again::of(age, 0, 1), Tone::Sad);
+            replaying(&mut overlay, "They came to blows", once, (640.0, 360.0));
             let quads = overlay.quads();
             let flash = quads.iter().find(|quad| quad.color[..3] == [255; 3]);
             let red = quads.iter().any(|quad| quad.color == [225, 40, 40, 255]);
@@ -983,6 +1066,64 @@ mod tests {
         };
         assert!(drawn(0.0).0 > 150 && drawn(1.0).0 == 0);
         assert!(drawn(0.1).1 && !drawn(0.8).1, "it blinks");
+        // Again and again it is told how many times, larger each time (D-587).
+        let largest = |time: usize| {
+            let mut overlay = Overlay::default();
+            let thrice = (&Again::of(0.9, time, 3), Tone::Tense);
+            replaying(&mut overlay, "They came to blows", thrice, (1280.0, 720.0));
+            let word = overlay
+                .quads()
+                .iter()
+                .filter(|quad| quad.color[..3] == [46, 26, 52]);
+            word.map(|quad| quad.at.0 + quad.size.0)
+                .fold(
+                    0.0,
+                    |far, at| {
+                        if at < 1100.0 { f32::max(far, at) } else { far }
+                    },
+                )
+        };
+        assert!(largest(0) < largest(1) && largest(1) < largest(2));
+    }
+
+    #[test]
+    fn what_one_feels_and_who_saw_it_are_put_over_the_picture() {
+        // D-587.
+        for size in [(1280.0, 720.0), (360.0, 640.0)] {
+            let drawn = |tone: Tone, feels: &[&str], gasp: Option<&str>, line: &str| {
+                let mut shot = Shot::of(tone, &[line], 2.6);
+                shot.names = vec![("Dorna".into(), (0.0, 0.0)), ("Brakk".into(), (1.0, 0.0))];
+                shot.event.who = antwika_domain::entity::Entity::new(1, 0);
+                shot.feels = feels.iter().map(ToString::to_string).collect();
+                shot.stamp = Some("NO WAY!".into());
+                let saw = antwika_domain::entity::Entity::new(2, 0);
+                shot.gasp = gasp.map(|told| (saw, told.into()));
+                let mut overlay = Overlay::default();
+                let director = Director::airing(shot);
+                channel(&mut overlay, &director, size, "TV", "1:00", "", &|_| {
+                    Some(3)
+                });
+                overlay.quads().to_vec()
+            };
+            let plain = drawn(Tone::Warm, &[], None, "Look.").len();
+            assert!(drawn(Tone::Warm, &["heart"], None, "Look.").len() > plain);
+            assert!(drawn(Tone::Warm, &[], Some("OH MY!"), "Look.").len() > plain);
+            // The one it is at odds with is vexed, and no sign hides either.
+            let tense = drawn(Tone::Tense, &["sweat"], None, "Look.").len();
+            assert!(tense > plain);
+            // With nothing it feels, the sign says that something is up.
+            let sign = drawn(Tone::Tense, &[], None, "Look.");
+            assert!(sign.iter().any(|quad| quad.color == [255, 208, 64, 255]));
+            // What is shouted is larger than what is said.
+            let large = |line: &str| {
+                let quads = drawn(Tone::Warm, &[], None, line);
+                let foot = quads
+                    .iter()
+                    .filter(|quad| quad.glyph == Some(b'k') && quad.at.1 > size.1 * 0.6);
+                foot.map(|quad| quad.size.1).fold(0.0, f32::max)
+            };
+            assert!(large("Look!") > large("Look.") * 1.3);
+        }
     }
 
     #[test]
@@ -1083,7 +1224,14 @@ mod tests {
             age,
             lasts: 2.0,
             place: "The Old Hall".into(),
+            follows: false,
         };
+        let after = Travel {
+            follows: true,
+            ..way(0, 5, 0.9)
+        };
+        let small = drawn((1280.0, 720.0), shot(None), Some(after));
+        assert!(small < drawn((1280.0, 720.0), shot(None), Some(way(0, 5, 0.9))));
         for size in [(1280.0, 720.0), (360.0, 640.0)] {
             let bare = drawn(size, shot(None), None);
             for card in [&own, &list] {

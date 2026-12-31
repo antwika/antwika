@@ -5,6 +5,7 @@
 
 use antwika_domain::entity::Entity;
 use antwika_domain::schema::FieldKind;
+use antwika_domain::storage::SparseSet;
 use antwika_domain::world::World;
 use antwika_gui::{Item, Paint, Panel, Side};
 use antwika_render_wgpu::appearance::{Board, Field, Inspect, Order, Row, Rows, Section, Stat};
@@ -1367,58 +1368,87 @@ pub fn locate(
     }
 }
 
-/// Whether the tile at `(x, y)` of `level` has its bit set in the chunks of bits
-/// of `component`.
-fn set_in(reader: &Reader<'_>, component: &str, (x, y): (i32, i32), level: i32) -> bool {
-    let side = 16_i32;
-    let (cx, cy) = (x.div_euclid(side), y.div_euclid(side));
-    let (bx, by) = (x.rem_euclid(side), y.rem_euclid(side));
-    let world = reader.world;
-    let set = world.component_id(component).and_then(|id| world.set(id));
-    set.is_some_and(|set| {
-        set.slots().iter().any(|&slot| {
-            let word = |field: &str| reader.word(component, slot, field);
-            word("cx").map(u32::cast_signed) == Some(cx)
-                && word("cy").map(u32::cast_signed) == Some(cy)
-                && word("z").map(u32::cast_signed) == Some(level)
-                && word(&format!("row{by}")).is_some_and(|row| row >> bx & 1 == 1)
+/// Where in the words of `component` each of `fields` begins, and its rows: read
+/// by name once, and not for each thing asked of each (D-586).
+fn rows<'a, const N: usize>(
+    world: &'a World,
+    component: &str,
+    fields: [&str; N],
+) -> Option<([usize; N], std::slice::ChunksExact<'a, u32>, &'a SparseSet)> {
+    let id = world.component_id(component)?;
+    let schema = world.schemas().get(usize::try_from(id).ok()?)?;
+    let set = world.set(id)?;
+    let at = fields.map(|field| schema.field(field).map(|(offset, _)| offset as usize));
+    let known = at.iter().all(Option::is_some);
+    let rows = set.values().chunks_exact((set.words() as usize).max(1));
+    known.then(|| (at.map(Option::unwrap_or_default), rows, set))
+}
+
+/// How many tiles a chunk of bits is across and down.
+const SIDE: i32 = 16;
+
+/// The chunks of bits of `component` on `level`, each where it is and its rows
+/// of bits.
+fn chunks(world: &World, component: &str, level: i32) -> Vec<((i32, i32), Vec<u32>)> {
+    let found = rows(world, component, ["cx", "cy", "z", "row0"]);
+    let all = found.into_iter().flat_map(|([cx, cy, z, first], rows, _)| {
+        let here = rows.filter(move |row| row[z].cast_signed() == level);
+        here.map(move |row| {
+            let bits = row.iter().skip(first).take(SIDE as usize);
+            let at = (row[cx].cast_signed(), row[cy].cast_signed());
+            (at, bits.copied().collect())
         })
-    })
+    });
+    all.collect()
+}
+
+/// Whether the tile `(x, y)` has its bit set in `chunks`.
+fn bit(chunks: &[((i32, i32), Vec<u32>)], (x, y): (i32, i32)) -> bool {
+    let at = (x.div_euclid(SIDE), y.div_euclid(SIDE));
+    let (across, down) = (x.rem_euclid(SIDE), y.rem_euclid(SIDE) as usize);
+    let mut here = chunks.iter().filter(|chunk| chunk.0 == at);
+    here.any(|(_, rows)| rows.get(down).is_some_and(|row| row >> across & 1 == 1))
+}
+
+/// Whether the tile `at` of `level` has its bit set in the chunks of bits of
+/// `component`.
+fn set_in(world: &World, component: &str, at: (i32, i32), level: i32) -> bool {
+    bit(&chunks(world, component, level), at)
 }
 
 impl crate::Eyes<'_> {
     /// Whether the tile `at` of `level` is seen, not under fog (D-575): with
     /// nothing said of fog, all are.
     pub(crate) fn known(&self, at: (i32, i32), level: i32) -> bool {
-        let reader = Reader::new(self.world, self.inspect);
         let known = self.cast.known.as_ref();
-        known.is_none_or(|component| set_in(&reader, component, at, level))
+        known.is_none_or(|component| set_in(self.world, component, at, level))
     }
 
     /// The tiles no more than `far` from `at` on `level` that nothing flies
     /// through: rock, and what is built up as a wall.
     pub(crate) fn solids(&self, at: (i32, i32), far: i32, level: i32) -> BTreeSet<(i32, i32)> {
-        let reader = Reader::new(self.world, self.inspect);
-        let rock = |at: (i32, i32)| {
-            let bits = self.inspect.ground.iter().flat_map(|ground| &ground.bits);
-            let mut bits = bits.map(|(component, _)| component);
-            bits.any(|component| set_in(&reader, component, at, level))
-        };
+        let bits = self.inspect.ground.iter().flat_map(|ground| &ground.bits);
+        let bits = bits.flat_map(|(component, _)| chunks(self.world, component, level));
+        let bits: Vec<_> = bits.collect();
         let around = (at.0 - far..=at.0 + far).flat_map(|x| {
             let down = at.1 - far..=at.1 + far;
             down.map(move |y| (x, y))
         });
-        let mut solid: BTreeSet<(i32, i32)> = around.filter(|&at| rock(at)).collect();
+        let mut solid: BTreeSet<(i32, i32)> = around.filter(|&at| bit(&bits, at)).collect();
         for (component, place) in self.cast.walls.iter() {
             let set = self.world.component_id(component);
             let set = set.and_then(|id| self.world.set(id));
-            for &slot in set.map_or(&[][..], |set| set.slots()) {
-                let of = |field: &str| word(self.world, place, slot, field).map(u32::cast_signed);
-                let is = of("x").zip(of("y")).filter(|_| of("z") == Some(level));
-                solid.extend(is.filter(|is| {
-                    is.0.abs_diff(at.0).max(is.1.abs_diff(at.1)) <= far.unsigned_abs()
-                }));
-            }
+            let slots = set.map_or(&[][..], |set| set.slots()).iter();
+            let place = rows(self.world, place, ["x", "y", "z"]);
+            let place = place.into_iter().flat_map(|(at, _, places)| {
+                let its = slots.clone().filter_map(|&slot| places.get(slot));
+                its.map(move |row| at.map(|at| row[at].cast_signed()))
+            });
+            let near = place.filter(|&[x, y, z]| {
+                let off = x.abs_diff(at.0).max(y.abs_diff(at.1));
+                z == level && off <= far.unsigned_abs()
+            });
+            solid.extend(near.map(|[x, y, _]| (x, y)));
         }
         solid
     }
@@ -1431,7 +1461,7 @@ pub fn ground(world: &World, inspect: &Inspect, at: (i32, i32), level: i32) -> O
     let naming = inspect.ground.as_ref()?;
     let reader = Reader::new(world, inspect);
     let (x, y) = at;
-    let set_in = |component: &str| set_in(&reader, component, at, level);
+    let set_in = |component: &str| set_in(world, component, at, level);
     if let Some((known, unknown)) = &naming.known
         && !set_in(known)
     {

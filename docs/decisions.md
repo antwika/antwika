@@ -12559,6 +12559,30 @@ off, too short a memory, spikes passed over, and laws that never changed.
   in before the next thing, or are left off; what is small and missed is not
   told. A replay goes back on the same tape. `--show` ends with how well the two
   fell together (`sync:`).
+- **D-586: what is solid is read once.** A brawl still held up a phone (the
+  owner). In the web app, a processor slowed four times, 95 of 100 parts of each
+  frame went to asking which tiles about a splash are walls: for each of 49
+  tiles, each chunk was looked up by name, field by field, for each kind of
+  splash. Read once a level, from the columns, a frame of a brawl of four has 7
+  ms of work and not 310, and comes every 17 ms, as with nobody fighting. What
+  D-584 says held up a phone was a small part of it: measured on a desktop, in
+  pieces, this was a rare spike. Speed is measured in the web app, slowed.
+- **D-587: a Korean variety show.** The owner's ask: quicker, with intense
+  reactions, drawings that move over things and people, highlights repeated,
+  large words that emphasize, and cute art. Words burst out a letter at a time, in
+  English; little drawings (`variety.rs`:
+  hearts, sweat, an angry vein, a cloud that rains) move over whom a thing is
+  about, by its tone or as its story says (`feels`); one who saw it is cut in,
+  large, with a word to say; a mole in a helmet takes part. What is told is shown
+  three times in a row, closer and slower each, but for what is sad, once. What is
+  shouted is written larger. Words are written and read a fifth or so faster, and
+  parts are shorter. Which words and drawings go with what is in `appearance.ron`
+  (`stamps`, `variety`).
+- **D-588: letters of their own for large words.** The font is made to be read
+  small: blown up, in a thick white rim, it was ugly (the owner). Large words are
+  written in heavy, round letters drawn for that (`variety/letters.rs`), made twice
+  as fine with their corners smoothed, in one glow from top to foot, a dark edge
+  and a shadow.
 
 ## Open questions
 
