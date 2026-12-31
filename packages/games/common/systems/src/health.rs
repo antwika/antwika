@@ -131,6 +131,8 @@ impl CpuKernel for Mend {
         });
         let notes = hurt
             .into_iter()
+            // A point that wastes or drains away is no blow (D-571).
+            .filter(|&(_, harm)| harm > 1)
             .map(|(body, harm)| (body, HURT, i32::try_from(harm).unwrap_or(i32::MAX)))
             .chain(died.map(|body| (body, DIED, 0)));
         for (body, what, amount) in notes {

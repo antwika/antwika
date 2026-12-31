@@ -1659,3 +1659,26 @@ fn one_that_stands_far_apart_from_the_rest_is_pointed_out() {
         "{words}"
     );
 }
+
+#[test]
+fn a_deep_cut_is_told_as_the_death_of_it_till_it_is_sewn() {
+    // D-571.
+    let mut hall = Hall::new();
+    let hand = hall.hand(2);
+    let bleeds = |hall: &Hall| {
+        let words = &hall.eyes().cast.report.as_ref().unwrap().words;
+        let says: Vec<String> = words["body_bleeds"].clone();
+        let name = "{who}";
+        let found = hall.of_one(2, 0);
+        let told = all(of(&found, About::Body));
+        says.iter()
+            .any(|line| told.contains(line.split(name).next().unwrap()))
+    };
+    assert!(!bleeds(&hall));
+    hall.put(hand, "Wound", &[("kind", 3), ("left", 900)]);
+    assert!(bleeds(&hall));
+    hall.put(hand, "Wound", &[("tended", 1)]);
+    assert!(!bleeds(&hall));
+    hall.put(hand, "Wound", &[("kind", 2), ("tended", 0)]);
+    assert!(!bleeds(&hall));
+}

@@ -6190,3 +6190,22 @@ An hour watched by the owner (D-567 to D-570).
 
 Found on the way: halving the term had halved a debtor's grace too, and coins
 were worth nothing in what one owns.
+
+### Iteration 194: blood that lands, cuts that kill
+
+Five things the owner saw (D-571 to D-573).
+
+```
+[1 scenes] PASS  a deep cut unsewn: dead of the heart in under 2500 ticks, of a
+                 limb in 3000 to 6000; sewn, or a lesser cut, it lives
+[2 look]   PASS  digging in all 8 directions, a bench worked at, 4 headgears
+[3 watch]  PASS  a staged brawl: stains on floor and walls, one bled out
+[4 worlds] FAIL  seed 1: two of five bled out by tick 1800, nobody to sew them
+           PASS  the same brawl again, healers called at once: both sewn; seed 5
+                 played to 54000, 8 alive, none dead
+```
+
+Found on the way: miners faced the corner of the map, for what they aim at was
+read off a wish that is empty while they dig.
+A colony's only suturer could not sew itself, and a healer saw nobody on another
+level. In the hospital bed one rested nodded off and woke every third tick.

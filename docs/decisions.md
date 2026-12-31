@@ -12461,6 +12461,26 @@ off, too short a memory, spikes passed over, and laws that never changed.
   workshop is drawn whole. How the colony is governed is told again only once
   that is another.
 
+- **D-571: wounds that bleed can kill.** Each takes a point of the heart (of
+  the part itself, if that is a vital one) every so many ticks, on its own, so
+  that they add up (the owner's word): a deep cut every 14 in a vital part and
+  every 16 in a limb, till it is sewn; a lesser cut every 40, till it clots.
+  Deaths of it are told as such ("Bled out", note 36), and the report of a body
+  says it needs a stitch. So that they can be sewn in time: a wound that nobody
+  living can see to makes a diagnostician and a suturer of whoever fits best, at
+  once (each looked for a new role but every four minutes); healers go to the
+  wounded on any level, before most else, and see to their own wounds: a
+  colony's only suturer was never sewn. A miner faces the tile it digs, not
+  where it is headed; who works at a bench faces north and does not hop.
+- **D-572: looks tell what is worn.** Heads and feet are bare till something is
+  on them. Straw hats, cloth caps, and helmets of copper, bronze and iron are
+  made and worn, each with a look of its own.
+- **D-573: blood stays where it fell.** What flies at a blow lands on the floor,
+  or on the face of a wall in its way, and runs down it. It lies there a
+  while, under whoever stands on it: the renderer has a layer for marks,
+  beneath the creatures. When nothing goes on, the channel looks deeper into
+  the colony before it repeats the story so far.
+
 ## Open questions
 
 - **The license** (D-33).

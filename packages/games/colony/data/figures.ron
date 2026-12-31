@@ -105,10 +105,10 @@
             pieces: [
             // Its boots.
             (on: "foot-right", at: (0.0, 0.0, 0.0), half: 7, solids: [
-                (form: Ball((0.0, 0.8, 0.0), (2.7, 3.9, 2.3)), ramp: "$boots|boot"),
+                (form: Ball((0.0, 0.8, 0.0), (2.7, 3.9, 2.3)), ramp: "$boots|skin"),
             ]),
             (on: "foot-left", at: (0.0, 0.0, 0.0), half: 7, solids: [
-                (form: Ball((0.0, 0.8, 0.0), (2.7, 3.9, 2.3)), ramp: "$boots|boot"),
+                (form: Ball((0.0, 0.8, 0.0), (2.7, 3.9, 2.3)), ramp: "$boots|skin"),
             ]),
             // Its body, in a tunic, with a belt and what is worn below it.
             (on: "body", at: (0.0, 0.0, 8.6), half: 12, solids: [
@@ -124,6 +124,10 @@
             // Hair over the brow of one that has no beard.
             (on: "head", at: (0.0, 0.9, 17.6), when: [("sex", ["f"]), ("hat", ["none"])], half: 11, solids: [
                 (form: Ball((0.0, 0.4, 4.0), (6.4, 5.6, 3.0)), ramp: "$hair"),
+            ]),
+            // And the crown of one that has, bare.
+            (on: "head", at: (0.0, 0.9, 17.6), when: [("sex", ["m"]), ("hat", ["none"])], half: 11, solids: [
+                (form: Ball((0.0, -0.5, 3.3), (6.3, 5.3, 3.1)), ramp: "$hair"),
             ]),
             // Its eyes, open or shut, and her mouth.
             (on: "head", at: (0.0, 0.9, 17.6), when: [("eyes", [""])], half: 9, bare: true, solids: [
@@ -167,6 +171,10 @@
             (on: "head", at: (0.0, -0.7, 21.6), when: [("hat", ["wide"])], half: 16, solids: [
                 (form: Ball((0.0, 0.0, -0.2), (13.0, 11.0, 1.3)), ramp: "straw", marks: [(form: Block((0.0, 0.0, 0.0), (14.0, 14.0, 3.0), 0.1))]),
                 (form: Cut(Ball((0.0, 0.0, 0.0), (6.6, 6.4, 6.6)), [((0.0, 0.0, -1.0), 0.0)]), ramp: "straw", marks: [(form: Block((0.0, 0.0, 1.2), (9.0, 9.0, 1.1), 0.1), ramp: "red")]),
+            ]),
+            (on: "head", at: (0.0, -0.5, 21.2), when: [("hat", ["cap"])], solids: [
+                (form: Cut(Ball((0.0, -0.4, 0.0), (7.0, 6.9, 4.6)), [((0.0, 0.0, -1.0), 0.0)]), ramp: "blue"),
+                (form: Ball((0.0, 4.4, 0.2), (5.6, 3.6, 0.95)), ramp: "blue", marks: [(form: Block((0.0, 0.0, 0.0), (9.0, 9.0, 3.0), 0.1), step: -1)]),
             ]),
             // A cloak, a pack, an apron, over its body.
             (on: "body", at: (0.0, -0.4, 9.8), when: [("!cloak", [""])], half: 16, solids: [
@@ -220,6 +228,7 @@
             "dig": (lasts: 1.05, frames: 8, keys: [(0.0, (places: {"hand-right": (4.0, 9.4, 7.0), "hand-left": (-1.4, 8.2, 6.0), "body": (0.0, 1.2, -1.0), "foot-right": (3.6, 2.4, 1.9), "foot-left": (-3.6, -2.0, 1.9)}, tips: {"right": 1.85})), (0.42, (places: {"hand-right": (6.4, 4.0, 18.5), "hand-left": (1.4, 5.6, 16.5), "body": (0.0, -0.6, 0.0)}, tips: {"right": -0.65})), (0.52, (places: {"hand-right": (6.4, 4.0, 18.5), "hand-left": (1.4, 5.6, 16.5), "body": (0.0, -0.6, 0.0)}, tips: {"right": -0.65})), (0.64, (places: {"hand-right": (4.0, 9.4, 7.0), "hand-left": (-1.4, 8.2, 6.0), "body": (0.0, 1.2, -1.0)}, tips: {"right": 1.85}))]),
             "strike": (lasts: 0.7, frames: 7, keys: [(0.0, (places: {"hand-right": (7.0, 8.4, 8.0), "hand-left": (-7.0, 4.0, 9.0), "body": (0.0, 1.4, -0.6), "foot-right": (3.6, 3.0, 1.9), "foot-left": (-3.6, -2.6, 1.9)}, tips: {"right": 1.7})), (0.5, (places: {"hand-right": (8.0, -1.0, 19.0), "body": (0.0, -1.0, 0.0)}, tips: {"right": -0.5})), (0.72, (places: {"hand-right": (7.0, 8.4, 8.0), "body": (0.0, 1.4, -0.6)}, tips: {"right": 1.7}))]),
             "work": (lasts: 0.9, frames: 6, keys: [(0.0, (places: {"hand-right": (4.6, 8.4, 8.6), "hand-left": (-4.4, 8.0, 8.4), "body": (0.0, 0.8, 0.0)}, tips: {"right": 1.4, "left": 1.2})), (0.5, (places: {"hand-right": (5.4, 7.4, 13.2)}, tips: {"right": 0.5})), (0.68, (places: {"hand-right": (4.6, 8.4, 8.6)}, tips: {"right": 1.4}))]),
+            "craft": (lasts: 3.2, frames: 8, keys: [(0.0, (places: {"hand-right": (4.2, 7.6, 9.6), "hand-left": (-4.2, 7.4, 9.4), "body": (0.0, 0.4, 0.0), "head": (0.0, 0.5, -0.4)}, tips: {"right": 1.2, "left": 1.1})), (0.35, (places: {"hand-right": (2.2, 8.4, 9.8)})), (0.6, (places: {"hand-left": (-2.4, 8.2, 9.6), "body": (0.0, 0.6, -0.2)})), (0.8, (places: {"hand-right": (4.8, 7.8, 9.9)}))]),
             "drink": (lasts: 2.6, frames: 8, keys: [(0.0, (places: {"hand-right": (8.0, 4.0, 8.4)}, tips: {"right": 0.2, "left": 0.5})), (0.3, (places: {"hand-right": (3.0, 8.4, 14.6)}, tips: {"right": -0.3})), (0.7, (places: {"hand-right": (3.0, 8.4, 14.6)}, tips: {"right": -0.3}))]),
             "eat": (lasts: 1.2, frames: 6, keys: [(0.0, (places: {"hand-right": (4.6, 8.6, 9.0), "hand-left": (-4.4, 8.4, 8.6)}, tips: {"right": 0.4})), (0.4, (places: {"hand-right": (2.2, 8.6, 14.4)})), (0.6, (places: {"hand-right": (2.2, 8.6, 14.4)}))]),
             "talk": (lasts: 2.2, frames: 8, keys: [(0.0, (places: {"hand-right": (8.0, 4.4, 9.0), "body": (0.0, 0.0, 0.0)}, tips: {"right": 0.4, "left": 0.5})), (0.25, (places: {"hand-right": (8.6, 6.0, 14.0)})), (0.4, (places: {"hand-right": (7.4, 6.6, 11.0)})), (0.6, (places: {"hand-right": (8.8, 6.0, 14.6), "hand-left": (-8.4, 3.4, 8.4), "body": (0.0, 0.0, 0.8)}))]),
@@ -235,18 +244,19 @@
             looks: [
                 ("hair", "Name", "index", ["ginger", "straw", "coal", "linen", "rust"]),
                 ("tunic", "Name", "index", ["blue", "red", "green", "wood", "plum"]),
-                ("helmet", "Name", "index", ["helm", "helm", "bronze", "helm", "copper"]),
-                ("sex", "Sex", "number", ["m", "f"]),
-                ("hat", "Sex", "number", ["helm", "none"]),
+                                ("sex", "Sex", "number", ["m", "f"]),
+                ("hat", "", "", ["none"]),
             ],
             // By its task's number.
-            acts: Some(("Mind", "task", ["dig", "drink", "eat", "sleep", "give", "talk", "work", "stand", "work", "forage", "work", "work", "stand", "stand", "stand", "talk", "stand", "talk", "strike", "give", "give", "give", "forage", "talk", "give", "sweep", "work", "stand", "sleep", "give", "stand", "work", "work", "give", "give", "sleep", "sweep", "forage", "give", "work", "give", "give", "stand", "stand", "stand", "stand", "strike", "walk", "stand", "dead"])),
+            acts: Some(("Mind", "task", ["dig", "drink", "eat", "sleep", "give", "talk", "craft", "stand", "work", "forage", "work", "craft", "stand", "stand", "stand", "talk", "stand", "talk", "strike", "give", "give", "give", "forage", "talk", "give", "sweep", "work", "stand", "sleep", "give", "stand", "work", "work", "give", "give", "sleep", "sweep", "forage", "give", "work", "give", "give", "stand", "stand", "stand", "stand", "strike", "walk", "stand", "dead"])),
             there: "working",
             sleeps: Some(("Rest", "asleep")),
             falls: "Dead",
             minds: Some(("Mind", "aid")),
             // It looks at whom or what it minds, or at the tile it works.
-            aims: Some(("Mind", "wx", "wy", ["dig"])),
+            aims: Some(("Toil", "x", "y", ["dig"])),
+            // At a bench it has its back to whoever looks on.
+            turned: {"craft": 4},
             geared: true,
         ),
         // The trader: a dwarf from elsewhere, in a wide hat.
@@ -539,6 +549,11 @@
             (of: ["buckled-pack"], looks: {"back": "great", "pack": "leather"}),
             (of: ["expedition-pack"], looks: {"back": "great", "pack": "green"}),
             (of: ["miners-hood"], looks: {"hat": "hood"}),
+            (of: ["straw-hat"], looks: {"hat": "wide"}),
+            (of: ["cloth-cap"], looks: {"hat": "cap"}),
+            (of: ["copper-helmet"], looks: {"hat": "helm", "helmet": "copper"}),
+            (of: ["bronze-helmet"], looks: {"hat": "helm", "helmet": "bronze"}),
+            (of: ["iron-helmet"], looks: {"hat": "helm", "helmet": "helm"}),
             (of: ["ruby-crown"], looks: {"hat": "crown", "metal": "gold", "gem": "red"}),
             (of: ["emerald-diadem"], looks: {"hat": "crown", "metal": "gold", "gem": "green"}),
             (of: ["opal-circlet"], looks: {"hat": "crown", "metal": "silver", "gem": "linen"}),

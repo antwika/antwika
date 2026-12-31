@@ -279,5 +279,10 @@
         // The map tipped into it comes out whole.
         (takes: "almanac", at: "scriptorium", role: "scribe", work: 100, gives: [("deep-map", 1), ("paper", 2), ("leather-scraps", 2)]),
         (takes: "illuminated-codex", at: "scriptorium", role: "scribe", work: 200, gives: [("paper", 1), ("leather-scraps", 2)]),
+        (takes: "straw-hat", at: "tailors-table", role: "tailor", work: 20, gives: [("rags", 1)]),
+        (takes: "cloth-cap", at: "tailors-table", role: "tailor", work: 20, gives: [("rags", 1)]),
+        (takes: "copper-helmet", at: "anvil", role: "smith", work: 30, gives: [("copper-scrap", 1), ("leather-strap", 1)]),
+        (takes: "bronze-helmet", at: "anvil", role: "smith", work: 35, gives: [("bronze-scrap", 1), ("leather-strap", 1)]),
+        (takes: "iron-helmet", at: "anvil", role: "smith", work: 45, gives: [("iron-scrap", 1), ("leather-strap", 1)]),
     ],
 )

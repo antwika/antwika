@@ -742,5 +742,12 @@
         // A tree of the caverns, a mushroom as tall as a house, that glows
         // (D-538).
         (name: "glowcap-tree", weight: 400000, timber: ("log", 2, 260), tile: "glowcap-tree"),
+        // Something for the head (D-572), so that a dwarf seen in a helmet has
+        // one, and one without has not.
+        (name: "straw-hat", weight: 150, worth: 2, look: ("hat", (225, 195, 110), (190, 60, 50)), garb: ("head", 1), label: "straw hat"),
+        (name: "cloth-cap", weight: 200, worth: 2, look: ("hat", (110, 120, 150), (60, 60, 80)), garb: ("head", 1), label: "cloth cap"),
+        (name: "copper-helmet", weight: 1200, worth: 6, look: ("helmet", (205, 120, 65), (130, 70, 45)), garb: ("head", 2), label: "copper helmet"),
+        (name: "bronze-helmet", weight: 1300, worth: 9, look: ("helmet", (190, 145, 70), (120, 80, 40)), garb: ("head", 2), label: "bronze helmet"),
+        (name: "iron-helmet", weight: 1500, worth: 12, look: ("helmet", (150, 160, 175), (95, 100, 115)), garb: ("head", 3), label: "iron helmet"),
     ],
 )

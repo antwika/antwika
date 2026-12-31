@@ -163,45 +163,32 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
     // A carpenter by its bench with logs in its store, which it makes
     // planks of, and pegs in its pack, where it keeps what it makes. The colony makes wooden chests while
     // fewer than two lie about for sale: with two lying, none; with both
-    // owned, more (D-259). Seen in what the carpenter sets out to make:
-    // before D-413 the planks and pegs were in its store, and the chests
-    // made counted, but in the store they are its outputs now, far past
-    // their space, and are carried out.
-    let chest = recipe_number("timber-chest");
-    let sets_out = |owner: Option<&str>| {
+    // owned, more (D-259), whoever of the two makes them.
+    let made = |owner: Option<&str>| {
+        // The other can see to wounds: they come to blows, and bleed (D-571).
+        let healer = (1u32 << word("roles", "suturer")) | (1u32 << word("roles", "diagnostician"));
         let scene = chest_as("carpenter")
+            .with("dwarf-0", "Role", "held", &format!("Int({healer})"))
             .work_stack("logs", "log", 40, "workshop-12")
             .work_stack("pegs", "wooden-peg", 24, "backpack-1")
             .chest_lying("chest-a", "timber-chest", (17, 13), owner)
             .chest_lying("chest-b", "timber-chest", (18, 13), owner);
-        let carpenter = scene.slot("dwarf-1");
         let lying = [scene.slot("chest-a"), scene.slot("chest-b")];
-        // Whether it sets out to make one while both lie for sale as they
+        // Whether there are more while both lie for sale as they
         // did: a dwarf may buy one meanwhile, and then one is wanted.
         scene
             // Its packs, chairs and tables first (D-525): by the 7,400th tick,
-            // a breath between each (D-558).
-            .play_until(9000, |world| {
+            // a breath between each (D-558); later, with more to haul for two
+            // who are both well (D-571).
+            .play_until(12000, |world| {
                 let as_they_were = lying
                     .iter()
                     .all(|&chest| value(world, "Owner", chest).is_some() == owner.is_some());
-                as_they_were
-                    && value(world, "Mind", carpenter)
-                        .is_some_and(|mind| mind[0] == word("tasks", "craft") && mind[6] == chest)
+                as_they_were && chest_count(world, "timber-chest") > 2
             })
             .1
     };
-    assert_eq!((sets_out(None), sets_out(Some("dwarf-0"))), (false, true));
-}
-
-/// The number of the recipe that makes `kind`.
-fn recipe_number(kind: &str) -> u32 {
-    let (world, _) = Scene::new("pick-want").start(None);
-    values(&world, "Recipe")
-        .into_iter()
-        .find(|(_, recipe)| recipe[8] == kind_number(kind))
-        .map(|(_, recipe)| recipe[0])
-        .unwrap()
+    assert_eq!((made(None), made(Some("dwarf-0"))), (false, true));
 }
 
 #[test]

@@ -35,6 +35,7 @@ fn draw(camera: Camera, size: (u32, u32), second: [u8; 4]) -> Image {
             keys: &[keys.to_vec()],
             sprites: &[],
             pictures: &[],
+            decals: (&Overlay::default(), 0),
             overlay: &Overlay::default(),
         },
         &camera,
@@ -187,16 +188,30 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
         hop: (0.0, 0.0),
     };
     let none = Overlay::default();
-    renderer.draw(&view, &camera, (4, 4), &[], 1.0, &none);
-    renderer.draw(&view, &camera, (4, 4), &[vec![sprite; 3]], 1.0, &none);
-    renderer.draw(&view, &camera, (4, 4), &[vec![sprite]], 1.0, &none);
+    renderer.draw(&view, &camera, (4, 4), (&[], 1.0), (&none, 0), &none);
+    renderer.draw(
+        &view,
+        &camera,
+        (4, 4),
+        (&[vec![sprite; 3]], 1.0),
+        (&none, 0),
+        &none,
+    );
+    renderer.draw(
+        &view,
+        &camera,
+        (4, 4),
+        (&[vec![sprite]], 1.0),
+        (&none, 0),
+        &none,
+    );
     // So does the overlay.
     let mut some = Overlay::default();
     some.fill((0.0, 0.0), (1.0, 1.0), [255; 4]);
-    renderer.draw(&view, &camera, (4, 4), &[], 1.0, &some);
+    renderer.draw(&view, &camera, (4, 4), (&[], 1.0), (&none, 0), &some);
     some.text((0.0, 0.0), 1.0, [255; 4], "more and more");
-    renderer.draw(&view, &camera, (4, 4), &[], 1.0, &some);
-    renderer.draw(&view, &camera, (4, 4), &[], 1.0, &some);
+    renderer.draw(&view, &camera, (4, 4), (&[], 1.0), (&none, 0), &some);
+    renderer.draw(&view, &camera, (4, 4), (&[], 1.0), (&none, 0), &some);
 }
 
 #[test]
@@ -222,6 +237,7 @@ fn the_overlay_draws_boxes_and_text_over_the_world_in_screen_pixels() {
             keys: &[vec![key(0)]],
             sprites: &[],
             pictures: &[],
+            decals: (&Overlay::default(), 0),
             overlay: &overlay,
         },
         &Camera {
@@ -299,6 +315,7 @@ fn upper_layers_are_drawn_over_lower_ones() {
             keys: &layers,
             sprites: &[],
             pictures: &[],
+            decals: (&Overlay::default(), 0),
             overlay: &Overlay::default(),
         },
         &camera,
@@ -345,6 +362,7 @@ fn field(layers: &[Vec<[u8; 4]>], sprites: &[Vec<Sprite>], zoom: f32) -> Image {
             keys: layers,
             sprites,
             pictures: &[],
+            decals: (&Overlay::default(), 0),
             overlay: &Overlay::default(),
         },
         &camera,
@@ -445,6 +463,7 @@ fn a_creature_is_drawn_from_its_own_picture_and_far_off_in_its_colour() {
             keys: &[vec![key(0); 4]],
             sprites,
             pictures: &[(tile, picture.clone())],
+            decals: (&Overlay::default(), 0),
             overlay,
         };
         let (atlas, size) = (atlas(), (2 * zoom as u32, 2 * zoom as u32));
@@ -472,4 +491,54 @@ fn a_creature_is_drawn_from_its_own_picture_and_far_off_in_its_colour() {
     overlay.icon((0.0, 0.0), (64.0, 64.0), tile);
     let boxed = draw(32.0, &[], &overlay);
     assert_eq!([boxed.pixel(8, 8), boxed.pixel(40, 8)], [ground, red]);
+}
+
+#[test]
+fn what_lies_on_the_floor_is_over_the_ground_and_under_who_stands_there() {
+    // D-573.
+    let _gpu = gpu();
+    let tileset = tileset();
+    let gate = tileset.index("nand-on").unwrap();
+    let mut blood = Overlay::default();
+    blood.fill((0.0, 0.0), (32.0, 16.0), [200, 0, 0, 255]);
+    let bounds = Bounds {
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 1,
+    };
+    let camera = Camera {
+        center: (1.0, 0.5),
+        zoom: 16.0,
+    };
+    let draw = |floor: usize| {
+        let layers = Layers {
+            // A gate on the ground to the left, and one standing to the right.
+            keys: &[vec![key(gate), key(0)], vec![key(0), key(gate)]],
+            sprites: &[],
+            pictures: &[],
+            decals: (&blood, floor),
+            overlay: &Overlay::default(),
+        };
+        let atlas = atlas();
+        render_offscreen(
+            &tileset,
+            &atlas,
+            BACKGROUND,
+            bounds,
+            layers,
+            &camera,
+            (32, 16),
+        )
+        .expect("a GPU or a software Vulkan driver")
+    };
+    let red = |image: &Image, x: u32| {
+        let [r, g, b, _] = image.pixel(x, 8);
+        r > 150 && g < 20 && b < 20
+    };
+    let under = draw(1);
+    assert!(red(&under, 8) && !red(&under, 24));
+    // With nobody to be under, over all there is.
+    let over = draw(2);
+    assert!(red(&over, 8) && red(&over, 24));
 }

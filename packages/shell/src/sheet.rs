@@ -1367,30 +1367,56 @@ pub fn locate(
     }
 }
 
-/// What the ground of the tile `at` on level `level` is called, as the
-/// appearance's `ground` says, if it says (D-424): "rock, granite".
-#[must_use]
-pub fn ground(world: &World, inspect: &Inspect, (x, y): (i32, i32), level: i32) -> Option<String> {
-    let naming = inspect.ground.as_ref()?;
-    let reader = Reader::new(world, inspect);
+/// Whether the tile at `(x, y)` of `level` has its bit set in the chunks of bits
+/// of `component`.
+fn set_in(reader: &Reader<'_>, component: &str, (x, y): (i32, i32), level: i32) -> bool {
     let side = 16_i32;
     let (cx, cy) = (x.div_euclid(side), y.div_euclid(side));
     let (bx, by) = (x.rem_euclid(side), y.rem_euclid(side));
-    // Whether the tile's bit is set in `component`'s chunk of bits.
-    let set_in = |component: &str| {
-        world
-            .component_id(component)
-            .and_then(|id| world.set(id))
-            .is_some_and(|set| {
-                set.slots().iter().any(|&slot| {
-                    let word = |field: &str| reader.word(component, slot, field);
-                    word("cx").map(u32::cast_signed) == Some(cx)
-                        && word("cy").map(u32::cast_signed) == Some(cy)
-                        && word("z").map(u32::cast_signed) == Some(level)
-                        && word(&format!("row{by}")).is_some_and(|row| row >> bx & 1 == 1)
-                })
-            })
-    };
+    let world = reader.world;
+    let set = world.component_id(component).and_then(|id| world.set(id));
+    set.is_some_and(|set| {
+        set.slots().iter().any(|&slot| {
+            let word = |field: &str| reader.word(component, slot, field);
+            word("cx").map(u32::cast_signed) == Some(cx)
+                && word("cy").map(u32::cast_signed) == Some(cy)
+                && word("z").map(u32::cast_signed) == Some(level)
+                && word(&format!("row{by}")).is_some_and(|row| row >> bx & 1 == 1)
+        })
+    })
+}
+
+impl crate::Eyes<'_> {
+    /// Whether what flies is stopped at the tile `at` of `level`: by rock, or by
+    /// something built that stands in the way (D-573).
+    pub(crate) fn solid(&self, at: (i32, i32), level: i32) -> bool {
+        let reader = Reader::new(self.world, self.inspect);
+        let bits = self.inspect.ground.iter().flat_map(|ground| &ground.bits);
+        let mut bits = bits.map(|(component, _)| component);
+        let walls =
+            || {
+                let (component, place) = self.cast.walls.as_ref()?;
+                let set = self.world.set(self.world.component_id(component)?)?;
+                let is = |slot: u32, field: &str, value: i32| {
+                    word(self.world, place, slot, field).map(u32::cast_signed) == Some(value)
+                };
+                let mut slots = set.slots().iter();
+                Some(slots.any(|&slot| {
+                    is(slot, "x", at.0) && is(slot, "y", at.1) && is(slot, "z", level)
+                }))
+            };
+        bits.any(|component| set_in(&reader, component, at, level)) || walls().unwrap_or(false)
+    }
+}
+
+/// What the ground of the tile `at` on level `level` is called, as the
+/// appearance's `ground` says, if it says (D-424): "rock, granite".
+#[must_use]
+pub fn ground(world: &World, inspect: &Inspect, at: (i32, i32), level: i32) -> Option<String> {
+    let naming = inspect.ground.as_ref()?;
+    let reader = Reader::new(world, inspect);
+    let (x, y) = at;
+    let set_in = |component: &str| set_in(&reader, component, at, level);
     if let Some((known, unknown)) = &naming.known
         && !set_in(known)
     {

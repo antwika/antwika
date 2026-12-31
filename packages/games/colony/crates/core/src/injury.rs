@@ -36,6 +36,8 @@ pub const FAILING: u32 = 6;
 /// How a wound comes of harm and heals, as the settings say.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Healing {
+    /// Below this, a part loses health and no wound shows (D-571).
+    pub bruise_at: u32,
     pub cut_at: u32,
     pub deep_at: u32,
     pub broken_at: u32,
@@ -46,7 +48,7 @@ impl Healing {
     /// The kind of wound `harm` in a tick leaves: none for none.
     pub fn kind(&self, harm: u32) -> u32 {
         match harm {
-            0 => 0,
+            _ if harm < self.bruise_at.max(1) => 0,
             _ if harm >= self.broken_at => BROKEN,
             _ if harm >= self.deep_at => DEEP_CUT,
             _ if harm >= self.cut_at => CUT,
@@ -119,6 +121,24 @@ pub fn needs_tending(kind: u32) -> bool {
 /// (D-484).
 pub fn bleeds(kind: u32, tended: bool, (age, clots): (u32, u32)) -> bool {
     !tended && (kind == DEEP_CUT || (kind == CUT && age < clots))
+}
+
+/// How many ticks a wound that is `bleeding` takes to drain a point of what its
+/// body cannot live without (D-571), each wound of its own: a deep cut to
+/// `vital`, itself such a part, or not, a hand or a foot; and a lesser cut, till
+/// it clots. None, for any that does not bleed.
+pub fn drains(
+    wound: &Wound,
+    vital: bool,
+    bleeding: bool,
+    (heart, limb, cut): (u64, u64, u64),
+) -> Option<u64> {
+    let every = match (wound.kind, vital) {
+        (DEEP_CUT, true) => heart,
+        (DEEP_CUT, false) => limb,
+        _ => cut,
+    };
+    bleeding.then_some(every.max(1))
 }
 
 antwika_abi::reads! {

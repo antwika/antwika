@@ -175,9 +175,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   and joined by `packages/adapters/render-wgpu/src/figure/`, whose `cast.rs`
   reads what each wears, holds and is at. A new tool or garment needs a line in
   the file's `holds` or `wears`, a new task one in the dwarf's `acts`.
+  Nothing is shown that is not worn (D-572); `aims` says what a task faces and
+  `turned` which way a clip always faces (D-571).
 - **What it goes deeper into** (D-563 to D-565): `packages/shell/src/deeper.rs`,
   its pictures in `card/lens.rs`, its words in `broadcast.report` and what it
-  reads in `broadcast.deeper`. What flies at a blow is in `burst.rs`; brawls are
+  reads in `broadcast.deeper`. What flies at a blow and
+  lies there after is in `burst.rs` (D-573); brawls are
   `body/src/brawl.rs` (D-562). A new kind of component a thing may have wants a
   line in `purposes`, or nobody is told what the thing is good for.
 - **What it reports** (D-554 to D-557): `packages/shell/src/report.rs`, its

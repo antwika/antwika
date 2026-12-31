@@ -295,6 +295,10 @@
     // A badly wounded dwarf wants a hospital bed `convalesce_want`, as a
     // need (D-428).
     "convalesce_want": 600,
+    // Healers come before most else, `wound_want` over their role's worth; and
+    // the wounded sleep in the hospital bed below a `nod_parts`th of their
+    // rest, and are awake in it above (D-571).
+    "wound_want": 200, "nod_parts": 2,
     // Blood on the floor weighs a dwarf's care a `blood_care`th of a
     // thousand to scrub up (D-433), twice what it did while dwarves
     // crowded about each (D-443, D-484); and only a pool, that lies longer

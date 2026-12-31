@@ -996,6 +996,10 @@ pub struct Broadcast {
     /// what, and how much of it.
     #[serde(default)]
     pub bursts: Vec<(u32, Burst, u32)>,
+    /// What stops what flies, beside the ground's bits: a component, and that of
+    /// its place (D-573).
+    #[serde(default)]
+    pub walls: Option<(String, String)>,
     /// What pops up over the one shown, by its tone.
     #[serde(default)]
     pub stamps: Vec<(Tone, Vec<String>)>,
@@ -1276,6 +1280,10 @@ pub struct Report {
     /// How well a part of a body is, of how much; and its wound, by its words.
     pub health: (String, String, String),
     pub wound: (String, String, Vec<String>),
+    /// The wound one bleeds to death of, and the field that says it was seen to
+    /// (D-571).
+    #[serde(default)]
+    pub bleeds: Option<(u32, String)>,
     /// What a body needs, each by its name: how much it has, of how much.
     pub needs: Vec<(String, String, String, String)>,
     pub years: (String, String),

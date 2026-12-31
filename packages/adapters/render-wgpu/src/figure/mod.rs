@@ -87,6 +87,8 @@ pub struct Figure {
     /// Whom or what it turns to first, at what it does: a component and the
     /// field that names it.
     pub minds: Option<(String, String)>,
+    /// The way it faces at some movements, whatever it works at (D-571).
+    pub turned: BTreeMap<String, u8>,
     /// Whether it has hands and wears things, read as the gear says.
     pub geared: bool,
 }
@@ -766,6 +768,7 @@ pub(crate) mod tests {
                     "stand-load": (lasts: 2.0, frames: 1),
                     "walk": (lasts: 16.0, walked: true, frames: 4, keys: [(0.0, (places: {"hand": (9.0, 4.0, 6.0)}, tips: {"right": 1.0})), (0.5, (places: {"hand": (9.0, -4.0, 6.0)}, tips: {"right": 0.0}))]),
                     "dig": (lasts: 1.0, frames: 4),
+                    "craft": (lasts: 1.0, frames: 1),
                     "scuffle": (lasts: 1.0, frames: 4, lies: Some((0.0, (0.0, 0.0, 9.0))), spins: true),
                     "sleep": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 8.0, 5.0)))),
                     "dead": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 8.0, 5.0)))),
@@ -773,7 +776,8 @@ pub(crate) mod tests {
                 shadow: (7.0, 3.0),
                 portrait: (0.0, 0.0, 14.0),
                 looks: [("coat", "Name", "index", ["red", "blue"]), ("hat", "", "", ["none"])],
-                acts: Some(("Mind", "task", ["dig", "stand", "sleep"])),
+                acts: Some(("Mind", "task", ["dig", "stand", "sleep", "craft"])),
+                turned: {"craft": 4},
                 there: "working",
                 sleeps: Some(("Rest", "asleep")),
                 falls: "Dead",

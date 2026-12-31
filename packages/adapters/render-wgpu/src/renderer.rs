@@ -886,10 +886,12 @@ impl Renderer {
         target: &wgpu::TextureView,
         camera: &Camera,
         screen: (u32, u32),
-        sprites: &[Vec<Sprite>],
-        blend: f32,
+        (sprites, blend): (&[Vec<Sprite>], f32),
+        (decals, floor): (&Overlay, usize),
         overlay: &Overlay,
     ) {
+        // What lies on the floor, and what is over it all, in one buffer.
+        let marks = self.marked(screen, [decals, overlay]);
         // Far off, every layer by its mips.
         let near = camera.zoom >= NEAR;
         let tiles = |layer: usize| {
@@ -972,7 +974,18 @@ impl Renderer {
                 multiview_mask: None,
             });
             let empty = 0..0;
+            let quads = self.overlay_instances.as_ref();
+            let lay = |pass: &mut wgpu::RenderPass<'_>, layer: usize| {
+                let lies = quads.filter(|_| layer == floor && !marks[0].is_empty());
+                lies.into_iter().for_each(|quads| {
+                    pass.set_pipeline(&self.overlay_pipeline);
+                    pass.set_bind_group(0, &self.overlay_group, &[]);
+                    pass.set_vertex_buffer(0, quads.slice(..));
+                    pass.draw(0..4, marks[0].clone());
+                });
+            };
             for (layer, plane) in self.planes.iter().enumerate() {
+                lay(&mut pass, layer);
                 pass.set_pipeline(&self.pipeline);
                 for gpu in plane.iter().filter(|_| whole[layer]) {
                     pass.set_bind_group(0, &gpu.bind_group, &[]);
@@ -986,23 +999,26 @@ impl Renderer {
                     pass.draw(0..4, range.clone());
                 }
             }
+            lay(&mut pass, self.planes.len());
         }
-        self.draw_overlay(&mut encoder, target, screen, overlay);
+        self.draw_overlay(&mut encoder, target, &marks[1]);
         self.queue.submit([encoder.finish()]);
     }
 
-    /// Draws `overlay` over what is on `target` (D-93).
-    fn draw_overlay(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        screen: (u32, u32),
-        overlay: &Overlay,
-    ) {
-        let bytes = crate::overlay::instances(overlay);
-        let count = u32::try_from(overlay.quads().len()).unwrap_or(0);
-        if count == 0 {
-            return;
+    /// Sends the quads of `overlays`, for a screen of so many pixels: which of
+    /// them are of each.
+    fn marked(&mut self, screen: (u32, u32), overlays: [&Overlay; 2]) -> [std::ops::Range<u32>; 2] {
+        let bytes: Vec<u8> = overlays
+            .iter()
+            .flat_map(|overlay| crate::overlay::instances(overlay))
+            .collect();
+        let [first, both] = {
+            let count = |overlay: &Overlay| u32::try_from(overlay.quads().len()).unwrap_or(0);
+            let first = count(overlays[0]);
+            [first, first + count(overlays[1])]
+        };
+        if both == 0 {
+            return [0..0, 0..0];
         }
         let size = u64::try_from(bytes.len()).unwrap_or(0);
         if self
@@ -1031,6 +1047,20 @@ impl Renderer {
         ];
         let view: Vec<u8> = view.iter().flat_map(|v| v.to_le_bytes()).collect();
         self.queue.write_buffer(&self.overlay_uniform, 0, &view);
+        [0..first, first..both]
+    }
+
+    /// Draws the quads `range` over what is on `target` (D-93).
+    fn draw_overlay(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        range: &std::ops::Range<u32>,
+    ) {
+        let instances = self.overlay_instances.as_ref();
+        let Some(instances) = instances.filter(|_| !range.is_empty()) else {
+            return;
+        };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("overlay"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1050,7 +1080,7 @@ impl Renderer {
         pass.set_pipeline(&self.overlay_pipeline);
         pass.set_bind_group(0, &self.overlay_group, &[]);
         pass.set_vertex_buffer(0, instances.slice(..));
-        pass.draw(0..4, 0..count);
+        pass.draw(0..4, range.clone());
     }
 }
 
@@ -1081,6 +1111,8 @@ pub struct Layers<'a> {
     pub sprites: &'a [Vec<Sprite>],
     /// The pictures of creatures among them, each with its cell (D-559).
     pub pictures: &'a [(u16, Vec<u8>)],
+    /// What lies on the floor, and the layer it is drawn just under (D-573).
+    pub decals: (&'a Overlay, usize),
     /// What is drawn over it all (D-93).
     pub overlay: &'a Overlay,
 }
@@ -1130,8 +1162,8 @@ pub fn render_offscreen(
         &target.create_view(&wgpu::TextureViewDescriptor::default()),
         camera,
         size,
-        layers.sprites,
-        1.0,
+        (layers.sprites, 1.0),
+        layers.decals,
         layers.overlay,
     );
     read(&device, &queue, &target, size)
@@ -1330,7 +1362,14 @@ mod tests {
         let alike = |renderer: &mut Renderer, camera: Camera| {
             let image = |renderer: &mut Renderer| {
                 let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-                renderer.draw(&view, &camera, size, &sprites, 1.0, &Overlay::default());
+                renderer.draw(
+                    &view,
+                    &camera,
+                    size,
+                    (&sprites, 1.0),
+                    (&Overlay::default(), 0),
+                    &Overlay::default(),
+                );
                 read(&device, &queue, &target, size).unwrap()
             };
             let drawn = image(renderer);

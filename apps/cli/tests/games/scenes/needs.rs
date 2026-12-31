@@ -3,6 +3,21 @@
 use super::*;
 
 impl Scene {
+    /// The scene with a wound of `kind` on the part `id`, so many ticks from
+    /// healed, seen to or not.
+    fn with_wound(self, id: &str, kind: u32, left: u32, tended: u32) -> Self {
+        let line = self.line(id).to_string();
+        let wound = format!(
+            r#""Wound": {{"kind": Int({kind}), "left": Int({left}), "tended": Bool({}), "known": Bool({})}}, "Harm": {{}}"#,
+            tended > 0,
+            tended > 0
+        );
+        let cut = line.replacen(r#""Harm": {}"#, &wound, 1);
+        Self(self.0.replacen(&line, &cut, 1))
+    }
+}
+
+impl Scene {
     /// The scene without the hand `id`: what it held lies loose.
     fn needs_without_hand(self, id: &str) -> Self {
         let held = format!(r#""to": Signal(Entity("{id}")), "how": Int({HELD})"#);
@@ -816,6 +831,66 @@ fn a_deep_cut_bleeds_till_it_is_looked_at_and_sewn_up() {
     );
     let world = suturer.play(600);
     assert_eq!(value(&world, "Wound", hand).unwrap()[2], 0, "not looked at");
+}
+
+#[test]
+fn a_deep_cut_nobody_sews_bleeds_its_dwarf_to_death_the_sooner_in_the_heart() {
+    // D-571: a deep cut to the hand, or to the heart, of one alone with one
+    // who is no healer; and a lesser cut, which closes.
+    let died = |part: &str, harm: u32, tended: u32| {
+        let scene = Scene::new("carry-pair");
+        let id = format!("dwarf-0-{part}");
+        let (kind, left) = if harm >= 15 { (3, 9_000) } else { (2, 3_600) };
+        let scene = scene.with_wound(&id, kind, left, tended);
+        let dwarf = scene.slot("dwarf-0");
+        let (world, bled) = scene.play_until(7_000, |world| {
+            let notes = values(world, "Note").into_iter();
+            notes
+                .filter(|(_, note)| note[0] == dwarf && note[2] == 3)
+                .count()
+                > 0
+        });
+        let notes = values(&world, "Note").into_iter();
+        let told = notes.filter(|(_, note)| note[2] == 36).count();
+        (bled, told, world.tick())
+    };
+    let (limb, heart) = (died("hand-0", 20, 0), died("heart", 20, 0));
+    assert_eq!((limb.0, limb.1, heart.0, heart.1), (true, 1, true, 1));
+    assert!(heart.2 < 2500, "in two minutes: {}", heart.2);
+    assert!((3000..6000).contains(&limb.2), "in some four: {}", limb.2);
+    // Sewn, neither dies of it; nor of a cut that closes.
+    assert!(!died("heart", 20, 1).0);
+    assert!(!died("hand-0", 10, 0).0);
+}
+
+#[test]
+fn each_wound_bleeds_of_its_own_and_one_who_can_sew_sews_itself() {
+    // D-571: two deep cuts take a dwarf down sooner than one; and one who can
+    // look at a wound and sew it does so, though the wound is its own.
+    let cut = |parts: &[&str]| {
+        let scene = Scene::new("carry-pair");
+        parts.iter().fold(scene, |scene, part| {
+            scene.with_wound(&format!("dwarf-0-{part}"), 3, 9_000, 0)
+        })
+    };
+    let bled = |scene: &Scene| {
+        let told = |world: &World| {
+            let mut notes = values(world, "Note").into_iter();
+            notes.any(|(_, note)| note[2] == 36)
+        };
+        let (world, bled) = scene.play_until(7_000, told);
+        (bled, world.tick())
+    };
+    let (one, two) = (bled(&cut(&["hand-0"])), bled(&cut(&["hand-0", "foot-0"])));
+    assert!(one.0 && two.0 && two.1 * 3 < one.1 * 2, "{one:?} {two:?}");
+    let scene = cut(&["hand-0"]);
+    let roles = (1u32 << word("roles", "suturer")) | (1u32 << word("roles", "diagnostician"));
+    let sews = scene.with("dwarf-0", "Role", "held", &format!("Int({roles})"));
+    let hand = sews.slot("dwarf-0-hand-0");
+    let (_, sewn) = sews.play_until(1_200, |world| {
+        value(world, "Wound", hand).is_some_and(|wound| wound[2] == 1)
+    });
+    assert!(sewn, "by its own hand");
 }
 
 #[test]
