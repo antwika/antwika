@@ -856,6 +856,28 @@ mod tests {
     }
 
     #[test]
+    fn an_alert_says_how_many_more_like_it_there_were() {
+        let written = |more: u32| {
+            let alert = Alert {
+                event: Shot::of(Tone::Plain, &[], 0.0).event,
+                title: "A TITLE".into(),
+                text: "A text.".into(),
+                tone: Tone::Tense,
+                more,
+                age: 1.0,
+            };
+            let mut overlay = Overlay::default();
+            let sides = ((0.0, 640.0), 0.0);
+            let size = (640.0, 360.0);
+            let boxes = alerts(&mut overlay, &[&alert], size, sides, "J", &|_| None);
+            assert_eq!(boxes.len(), 1);
+            let quads = overlay.quads().iter();
+            quads.filter(|quad| quad.glyph.is_some()).count()
+        };
+        assert!(written(3) > written(0));
+    }
+
+    #[test]
     fn each_tone_has_a_colour_of_its_own() {
         let tones = [
             Tone::Plain,

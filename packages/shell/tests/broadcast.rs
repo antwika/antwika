@@ -992,6 +992,14 @@ fn what_is_told_away_from_the_colony_has_it_wait() {
     assert!(still > 600, "{still} frames of rest");
     assert!(pages.iter().any(|(_, page)| *page > 0), "{pages:?}");
     assert!(director.tempo() > 0.0 || director.shot().unwrap().studio);
+    // And on a tall screen, where the view is over its picture and not beside.
+    let mut director = Director::new(&eyes, camera, 0);
+    director.hear(&eyes, &[judged]);
+    let pictured = (0..60 * 60).any(|_| {
+        director.step(&eyes, 1.0 / 60.0, (SIZE.1, SIZE.0), &|_| None);
+        director.shot().unwrap().card.is_some()
+    });
+    assert!(pictured);
 }
 
 #[test]
