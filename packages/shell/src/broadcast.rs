@@ -6,6 +6,7 @@
 //! it has shown, goes back to them, and says what they have been through.
 //! Nothing here needs a window; it is told how much time has passed.
 
+mod cut;
 mod plan;
 
 use crate::card::{Card, Since};
@@ -376,7 +377,7 @@ fn as_it_is(text: &str) -> Option<String> {
 }
 
 /// How long it takes to read `text`, in seconds.
-fn reading(text: &str) -> f32 {
+pub(crate) fn reading(text: &str) -> f32 {
     (1.5 + text.chars().count() as f32 * 0.055).max(2.6)
 }
 
@@ -546,6 +547,11 @@ pub struct Shot {
     pub gift: Option<u32>,
     /// What has changed in each of its pictures since it was last shown.
     pub since: Vec<Since>,
+    /// For how many seconds of play what its first line is on goes on yet, if
+    /// that is known (D-585).
+    runs: Option<f32>,
+    /// Whether where it is was seen before it was spoken of.
+    pub stood: bool,
     /// How many tiles high the view is.
     tiles: f32,
     weight: i32,
@@ -648,6 +654,11 @@ const ACROSS: f32 = 9.0;
 const AT_A_BLOW: f32 = 0.4;
 /// For how many seconds of play the same of the same one is no news.
 const AGAIN: u64 = 300;
+/// How long a line more on what goes on takes, about, in seconds.
+const MORE: f32 = 4.0;
+/// How slow the world goes at the most, for what a line is on to last as long as
+/// the line does.
+const STRETCHES: f32 = 0.55;
 /// How many others are told of between two that tell of what is new.
 const PASSED: usize = 9;
 /// How many insights it remembers, not to tell of the same again.
@@ -672,15 +683,15 @@ const WAITS: f32 = 60.0;
 const VARIES: usize = 6;
 const REMEMBERS: usize = 1200;
 
-/// What is shown again, slowly, once it is told (D-581): what was filmed for
-/// that, and whether it has been told of; when the last was over; and, while it is on, for
-/// how long, and up to which tick.
+/// What is shown again, slowly, once it is told (D-581): what, and whether it has
+/// been told of; when the last was over; and, while it is on, for how long, up to
+/// which tick, and the one it then goes on from.
 #[derive(Clone, Debug, Default)]
 struct Replay {
     of: Option<Event>,
     told: bool,
     last: Option<f32>,
-    on: Option<(f32, u64)>,
+    on: Option<(f32, u64, u64)>,
 }
 
 /// How long before and after it what is shown again begins and ends, in seconds
@@ -718,6 +729,18 @@ pub struct Director {
     figures: BTreeMap<String, (u64, Vec<(String, i64)>)>,
     /// What is shown again, or is to be (D-581).
     replay: Replay,
+    /// The first and the last tick that can be shown; what is to be said once a
+    /// moment has come; the cut to another moment it is at; and what has been
+    /// told, or is about to be (D-585).
+    reel: Option<(u64, u64)>,
+    cue: Option<cut::Cue>,
+    splice: Option<cut::Splice>,
+    aired: BTreeSet<(Of, Entity, u64)>,
+    /// How many seconds of play it last cut back, or on, if nothing was said
+    /// since.
+    leapt: f32,
+    /// Whom it spoke of last.
+    spoke: Option<Entity>,
     found: Option<Entity>,
     walk: VecDeque<crate::deeper::Stopover>,
     making: Option<Making>,
@@ -803,32 +826,37 @@ impl Director {
 
     /// Takes note of `events`, to be told in their turn.
     pub fn hear(&mut self, eyes: &Eyes<'_>, events: &[Event]) {
-        // Shown again, it is no news.
-        if self.replay.on.is_some() {
-            return;
-        }
         for event in events {
             // One of many alike at once stands for them all.
             let alike = self.waiting.iter().any(|(other, _)| {
                 other.of == event.of && event.when.saturating_sub(other.when) < 60
             });
-            // Nor is the same of the same one news again so soon.
-            let since = event
-                .when
-                .saturating_sub(u64::from(eyes.cast.clock) * AGAIN);
-            let again = self.log.iter().any(|shown| {
-                (shown.event.of, shown.event.who) == (event.of, event.who)
-                    && shown.event.when >= since
-                    && shown.event.when < event.when
-            });
-            let grave = eyes
-                .story(event)
-                .is_some_and(|story| story.weight >= plan::GRAVE);
-            if !alike && (grave || !again) {
+            if !alike && self.news(eyes, event) {
                 self.waiting.push((*event, 0.0));
             }
             self.remember(eyes, event);
         }
+    }
+
+    /// Whether `event` is worth telling: not told already, nor the same of the
+    /// same one so soon again, unless it is grave.
+    fn news(&self, eyes: &Eyes<'_>, event: &Event) -> bool {
+        let alike = |(of, who, when): &(Of, Entity, u64)| {
+            let near = event.when.abs_diff(*when);
+            *of == event.of && (near < 60 || (*who == event.who && near == 0))
+        };
+        if self.aired.iter().any(alike) {
+            return false;
+        }
+        let since = event
+            .when
+            .saturating_sub(u64::from(eyes.cast.clock) * AGAIN);
+        let again = self.log.iter().any(|shown| {
+            (shown.event.of, shown.event.who) == (event.of, event.who)
+                && (since..event.when).contains(&shown.event.when)
+        });
+        let story = eyes.story(event);
+        !again || story.is_some_and(|story| story.weight >= plan::GRAVE)
     }
 
     fn remember(&mut self, eyes: &Eyes<'_>, event: &Event) {
@@ -939,6 +967,8 @@ impl Director {
             stamp: None,
             breaking: false,
             lands: 0.0,
+            runs: None,
+            stood: false,
             tiles: 24.0,
             weight: 30,
             shake: 0.0,
@@ -965,7 +995,7 @@ impl Director {
         let mut lines: Vec<String> = Vec::new();
         lines.extend(self.turn(say, |line| eyes.fill(line, &event)));
         // How it comes to it, if not from the same one.
-        let still = self.shot.as_ref().map(|shot| shot.event.who) == Some(event.who);
+        let still = self.spoke == Some(event.who);
         let link = self.link(eyes, &event, cut, still);
         let last = self.lately.back().copied();
         let links = &eyes.cast.links;
@@ -984,7 +1014,12 @@ impl Director {
         let card = deal.map(|deal| deal.card(eyes, event.who.slot)).or(card);
         // And what more there is to tell of what it is at, and of itself
         // (D-554).
-        if calm {
+        // How long what it is at goes on yet; more is said of that only while it
+        // does (D-585).
+        let runs = self.runs(&event, eyes.world.tick(), eyes.cast.clock);
+        let said = lines.iter().map(|line| reading(line)).sum::<f32>();
+        let on = runs.is_none_or(|runs| runs >= said + MORE);
+        if calm && on {
             let more = eyes.scene(&event).map_or(&[][..], |(_, it)| &it.more[..]);
             lines.extend(self.turn(more, |line| eyes.fill(line, &event)));
             if kind == 1 && deeper.is_empty() {
@@ -1045,6 +1080,7 @@ impl Director {
                 .filter(|quote| self.quoted.replace(quote.clone()).as_ref() != Some(quote))
                 .map(|quote| format!("\"{quote}\"")),
         );
+        self.fit(eyes, &mut lines);
         let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(4.0);
         self.shown(&event);
         self.plain = self.plain.saturating_add(1);
@@ -1071,6 +1107,8 @@ impl Director {
             stamp,
             breaking: cut,
             lands: 0.0,
+            runs,
+            stood: false,
             tiles: tiles as f32,
             weight,
             shake: shake as f32 / 100.0,
@@ -1110,8 +1148,15 @@ impl Director {
         let links = &eyes.cast.links;
         let level = self.camera.map_or(event.level, |(_, level)| level);
         let met = self.met.contains(&event.who);
-        let said = if cut {
+        // Back by more than is noticed, or on with the same one: that is said
+        // (D-585).
+        let leapt = std::mem::take(&mut self.leapt);
+        let said = if leapt < -3.0 && !links.earlier.is_empty() {
+            &links.earlier
+        } else if cut {
             &links.breaking
+        } else if leapt > 4.0 && still && !links.later.is_empty() {
+            &links.later
         } else if still {
             &links.still
         } else if met {
@@ -1351,6 +1396,8 @@ impl Director {
             stamp,
             breaking: false,
             lands: 0.0,
+            runs: None,
+            stood: false,
             tiles: if it.heat.is_some() { 26.0 } else { 13.0 },
             weight: 48,
             shake: 0.0,
@@ -1446,13 +1493,13 @@ impl Director {
         self.replay.of.zip(self.replay.on.map(|on| on.0))
     }
 
-    /// How many ticks from now on are to be kept, to be shown again: something
-    /// very grave is about to happen, and nothing was shown again for long
-    /// (D-581).
-    pub(crate) fn films(&mut self, eyes: &Eyes<'_>) -> Option<usize> {
-        let (least, apart) = eyes.cast.replays?;
+    /// Picks what is to be shown again: something very grave that is about to
+    /// happen, if nothing was shown again for long (D-581).
+    pub(crate) fn picks(&mut self, eyes: &Eyes<'_>) {
+        // With nothing said of it, nothing is grave enough.
+        let (least, apart) = eyes.cast.replays.unwrap_or((i32::MAX, 0));
         let (now, clock) = (eyes.world.tick(), eyes.cast.clock.max(1) as f32);
-        // What was filmed and not told of by now will not be.
+        // What was picked and not told of by now will not be.
         let stale = self
             .replay
             .of
@@ -1465,41 +1512,52 @@ impl Director {
             .last
             .is_none_or(|last| self.age >= last + apart as f32);
         if self.replay.of.is_some() || !rested {
-            return None;
+            return;
         }
         let begins = now + (REPLAYS.0 * clock) as u64;
         let mut coming = self.coming(now, begins).into_iter();
-        let next =
+        self.replay.of =
             coming.find(|event| eyes.story(event).is_some_and(|story| story.weight >= least));
-        self.replay.of = next;
-        let after = (REPLAYS.1 * clock) as u64;
-        next.map(|event| usize::try_from(event.when + after - now).unwrap_or(0))
     }
 
-    /// Whether what was filmed has been told, and is to be shown again now: as
-    /// that is over, or something else is told of in its place.
-    pub(crate) fn recalls(&mut self) -> bool {
+    /// The tick to go back to, if what was picked has been told, and is to be shown
+    /// again now: as that is over, or something else is told of in its place.
+    pub(crate) fn recalls(&mut self, clock: u32) -> Option<u64> {
         let of = self.replay.of.filter(|_| self.replay.on.is_none());
         let shot = self.shot.as_ref();
-        let Some((of, shot)) = of.zip(shot) else {
-            return false;
-        };
+        let (of, shot) = of.zip(shot)?;
+        if self.splice.is_some() || self.cue.is_some() {
+            return None;
+        }
         let same = (shot.event.of, shot.event.who, shot.event.when) == (of.of, of.who, of.when);
         let told = self.replay.told;
         self.replay.told |= same;
-        if same {
+        let due = if same {
             shot.age + 0.1 >= shot.lasts
         } else {
             told && !shot.studio
-        }
+        };
+        due.then(|| of.when.saturating_sub((REPLAYS.0 * clock as f32) as u64))
     }
 
-    /// Shows it again, till the world is at `tick` once more; or, if it was not
-    /// kept whole, not at all.
-    pub(crate) fn replays(&mut self, tick: Option<u64>) {
-        self.replay.on = tick.map(|tick| (0.0, tick));
+    /// Shows it again, and then goes on from `tick`; or, if that is not on the tape
+    /// any more, not at all.
+    pub(crate) fn replays(&mut self, tick: Option<u64>, clock: u32) {
+        let until = self.replay.of.map_or(0, |of| of.when) + (REPLAYS.1 * clock as f32) as u64;
+        self.replay.on = tick.map(|tick| (0.0, until.min(tick), tick));
         self.replay.of = self.replay.of.filter(|_| tick.is_some());
         self.replay.told &= tick.is_some();
+    }
+
+    /// The tick to go on from, if what is shown again has been, whole.
+    pub(crate) fn resumes(&mut self, now: u64) -> Option<u64> {
+        let (age, until, tick) = self.replay.on?;
+        (now >= until && age > 0.5).then_some(())?;
+        self.replay = Replay {
+            last: Some(self.age),
+            ..Replay::default()
+        };
+        Some(tick)
     }
 
     /// Where the view is while something is shown again: over where it happens,
@@ -1512,15 +1570,8 @@ impl Director {
         drawn: Drawn<'_>,
     ) -> Option<(Camera, i32)> {
         let of = self.replay.of?;
-        let (age, until) = self.replay.on.as_mut()?;
+        let (age, ..) = self.replay.on.as_mut()?;
         *age += passed;
-        if eyes.world.tick() >= *until && *age > 0.5 {
-            self.replay = Replay {
-                last: Some(self.age),
-                ..Replay::default()
-            };
-            return None;
-        }
         let place = |entity: Entity| {
             let (holder, (at, level)) = eyes.find(entity)?;
             Some((drawn(holder).unwrap_or(at), level))
@@ -1558,6 +1609,14 @@ impl Director {
         });
         let struck = shot.is_some_and(|shot| shot.shake >= 0.6 && (0.8..2.0).contains(&shot.age));
         let wanted = gliding.min(if struck { AT_A_BLOW } else { 1.0 });
+        // As slow as it takes for what the first line is on to last as long
+        // (D-585).
+        let stretched = shot.and_then(|shot| {
+            let read = shot.lines.first().map(|line| reading(line))?;
+            let runs = shot.runs.filter(|_| shot.age < read)?;
+            Some((runs / read).clamp(STRETCHES, 1.0))
+        });
+        let wanted = wanted.min(stretched.unwrap_or(1.0));
         let wanted = wanted * (1.0 - shot.map_or(0.0, Shot::away));
         self.tempo += (wanted - self.tempo) * (1.0 - (-7.0 * passed).exp());
     }
@@ -1566,6 +1625,9 @@ impl Director {
     fn air(&mut self, mut shot: Shot) {
         if let Some(part) = &self.part {
             shot.tiles = part.tiles(shot.weight, shot.tiles);
+        }
+        if !shot.lines.is_empty() {
+            self.spoke = Some(shot.event.who);
         }
         self.glide = self.camera.map(|(from, level)| {
             let (dx, dy) = (
@@ -1615,7 +1677,12 @@ impl Director {
             .for_each(|travel| travel.age += passed);
         self.travel = self.travel.take().filter(|it| it.age < it.lasts + LANDED);
         let aired = self.shot.as_ref().map(|shot| shot.event);
-        self.direct(eyes, passed);
+        self.spliced(eyes, passed);
+        // Cut to, it is there at once.
+        let cuts = self.splice.as_ref().is_some_and(cut::Splice::opens);
+        if self.splice.as_ref().is_none_or(cut::Splice::landed) {
+            self.direct(eyes, passed);
+        }
         self.paced(passed);
         let (now, level) = self.camera?;
         // Off to another level with something new.
@@ -1698,7 +1765,11 @@ impl Director {
             ),
             zoom,
         };
+        if cuts {
+            (self.glide, self.travel) = (None, None);
+        }
         let (camera, shown) = match self.glide.as_mut() {
+            _ if cuts => (target, on),
             Some(glide) => {
                 glide.age += passed;
                 let along = (glide.age / glide.lasts).clamp(0.0, 1.0);
@@ -1864,6 +1935,8 @@ mod tests {
                 stamp: None,
                 breaking: false,
                 lands: 0.0,
+                runs: None,
+                stood: false,
                 lines: lines.iter().map(ToString::to_string).collect(),
                 tone,
                 names: vec![("Dorna".into(), (0.0, 0.0))],

@@ -12546,6 +12546,19 @@ off, too short a memory, spikes passed over, and laws that never changed.
   On screen each move is a few pictures, turned to the foe, and what flies does
   so at a blow that landed. It draws one new picture a frame and looks once for
   the walls about a splash: that, not the fight, held up a phone.
+- **D-585: Deep TV is cut as a film is.** It spoke of a thing once that had
+  happened, up to forty seconds late, or read of a meal long eaten (the owner:
+  jokes and events are to fall together with what is seen). What is shown is a
+  tape now (`ahead.rs`): the 45 seconds the engine is ahead, a minute of what was
+  shown, and the world whole every ten seconds, to go to any tick from
+  (`Session::seek`). The channel knows all that happens on it, and how long
+  whatever goes on does (`broadcast/cut.rs`). A thing is told of from a second
+  before it does, seen a second and a half before that: it waits there if it is
+  soon, else it cuts to it, there or back, behind a wipe, and says so. What goes
+  on is told of only while it does, a little slowed if need be; other words fit
+  in before the next thing, or are left off; what is small and missed is not
+  told. A replay goes back on the same tape. `--show` ends with how well the two
+  fell together (`sync:`).
 
 ## Open questions
 
