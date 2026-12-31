@@ -30,6 +30,15 @@ const NEW: usize = 5;
 /// The steps a pack swells in.
 const FULL: u32 = 3;
 
+/// How one goes: from one place to another this very tick, in its stride but
+/// not just now, or not at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gait {
+    Goes,
+    Strides,
+    Stands,
+}
+
 /// A component and the word of a field in it.
 type Word = (u32, usize);
 
@@ -58,6 +67,7 @@ struct Reads {
     aims: Option<(Word, Word, Vec<String>)>,
     minds: Option<Word>,
     turned: BTreeMap<String, u8>,
+    young: Option<(u32, String)>,
     geared: bool,
 }
 
@@ -87,9 +97,15 @@ impl Reads {
         if let Some((component, ..)) = there {
             arrived = Some(field(component, &figure.there)?);
         }
+        let young = figure.young.as_ref().map(|(component, young)| {
+            let id = world.component_id(component);
+            let id = id.ok_or_else(|| SceneError::UnknownComponent(component.clone()))?;
+            Ok::<_, SceneError>((id, young.clone()))
+        });
         Ok(Self {
             looks,
             acts: at_it,
+            young: young.transpose()?,
             there: arrived,
             sleeps: figure.sleeps.as_ref().map(of).transpose()?,
             falls: falls.transpose()?,
@@ -174,6 +190,20 @@ pub struct Cast {
 }
 
 impl Cast {
+    /// The figure the one in `slot`, a `figure` once it is grown, is drawn as
+    /// (D-580).
+    #[must_use]
+    pub fn grown<'a>(&'a self, world: &World, figure: &'a String, slot: u32) -> &'a String {
+        let young = self
+            .reads
+            .get(figure)
+            .and_then(|reads| reads.young.as_ref());
+        let is = |of: u32| world.set(of).is_some_and(|set| set.contains(slot));
+        young
+            .filter(|young| is(young.0))
+            .map_or(figure, |young| &young.1)
+    }
+
     /// Reads `book`'s figures from `world`, whose places are in `position`;
     /// `kinds` the tiles things are drawn as, each its name, by their kind.
     ///
@@ -335,9 +365,9 @@ impl Cast {
             .collect()
     }
 
-    /// How the one in `slot` looks as `figure`, and what it is at, `walks` if
-    /// it does.
-    fn stance(&self, world: &World, figure: &str, slot: u32, walks: bool) -> Stance {
+    /// How the one in `slot` looks as `figure`, and what it is at, by how it
+    /// goes.
+    fn stance(&self, world: &World, figure: &str, slot: u32, gait: Gait) -> Stance {
         let mut stance = Stance {
             figure: figure.into(),
             clip: "stand".into(),
@@ -356,6 +386,22 @@ impl Cast {
         if let Some(has) = self.has.get(&slot).filter(|_| reads.geared) {
             stance.looks.extend(has.looks.clone());
             stance.holds.clone_from(&has.holds);
+            // The one thing it holds, or its tool, is in the hand that does the
+            // work: a pick in the other hung there while the bare one dug
+            // (D-576).
+            let tool = |hand: &str| matches!(stance.holds.get(hand), Some(Thing::Shape(..)));
+            if stance.holds.contains_key("left")
+                && (tool("left") || !stance.holds.contains_key("right"))
+                && !tool("right")
+            {
+                let (left, right) = (stance.holds.remove("left"), stance.holds.remove("right"));
+                stance
+                    .holds
+                    .extend(left.map(|thing| ("right".into(), thing)));
+                stance
+                    .holds
+                    .extend(right.map(|thing| ("left".into(), thing)));
+            }
             stance.full = has.full;
         }
         let set = |by: Option<Word>| by.and_then(|by| word(world, by, slot)).unwrap_or(0) != 0;
@@ -364,14 +410,14 @@ impl Cast {
             stance.looks.insert("eyes".into(), "shut".into());
             stance.holds.clear();
             "dead"
-        } else if set(reads.sleeps) {
+        } else if set(reads.sleeps) && gait != Gait::Goes {
             stance.looks.insert("eyes".into(), "shut".into());
             stance.holds.clear();
             "sleep"
         } else if self.with.contains_key(&slot) {
             stance.holds.clear();
             "scuffle"
-        } else if walks {
+        } else if gait != Gait::Stands {
             "walk"
         } else if let Some((by, clips)) = reads.acts.as_ref().filter(|_| set(reads.there)) {
             let task = word(world, *by, slot).unwrap_or(0) as usize;
@@ -445,10 +491,15 @@ impl Cast {
                 (None, None) => IDLE,
             };
             let walks = still < STRIDE;
-            let mut stance = self.stance(world, &stage.figure, stage.entity.slot, walks);
+            let gait = match (went, walks) {
+                (Some(_), _) => Gait::Goes,
+                (_, true) => Gait::Strides,
+                _ => Gait::Stands,
+            };
+            let mut stance = self.stance(world, &stage.figure, stage.entity.slot, gait);
             // In its stride, but where it is to do something: it does that.
             if walks && went.is_none() {
-                let there = self.stance(world, &stage.figure, stage.entity.slot, false);
+                let there = self.stance(world, &stage.figure, stage.entity.slot, Gait::Stands);
                 if !there.clip.starts_with("stand") {
                     stance = there;
                 }
@@ -579,7 +630,7 @@ impl Cast {
     /// The cell with the portrait of the one in `slot`, drawn as `figure`.
     #[must_use]
     pub fn portrait(&self, world: &World, figure: &str, slot: u32) -> u16 {
-        let mut stance = self.stance(world, figure, slot, false);
+        let mut stance = self.stance(world, figure, slot, Gait::Stands);
         stance.clip = "stand".into();
         stance.holds.clear();
         stance.full = 0;
@@ -759,7 +810,7 @@ mod tests {
         cast.read(&world, |slot| slot == of.slot);
         assert!([stick, odd, pack].iter().all(|it| cast.hides(it.slot)));
         assert!(!cast.hides(inside.slot));
-        let stance = cast.stance(&world, "man", of.slot, false);
+        let stance = cast.stance(&world, "man", of.slot, Gait::Stands);
         let red = vec![("metal".to_string(), "red".to_string())];
         assert_eq!(stance.holds["right"], Thing::Shape("stick".into(), red));
         assert_eq!(stance.holds["left"], Thing::Tile(7));
@@ -767,23 +818,73 @@ mod tests {
         assert_eq!(stance.looks["hat"], "red");
         // A guest shows none of it.
         assert!(
-            cast.stance(&world, "guest", of.slot, false)
+            cast.stance(&world, "guest", of.slot, Gait::Stands)
                 .holds
                 .is_empty()
         );
-        assert_eq!(cast.stance(&world, "none", of.slot, false).clip, "stand");
+        assert_eq!(
+            cast.stance(&world, "none", of.slot, Gait::Stands).clip,
+            "stand"
+        );
         // Carried in both arms, it stands otherwise, and walks as it does.
         put(&mut world, "Stack", stick, 0, 1);
         cast.read(&world, |_| true);
-        let borne = |walks| cast.stance(&world, "man", of.slot, walks);
-        assert!(borne(false).holds.contains_key("load"));
+        let borne = |gait| cast.stance(&world, "man", of.slot, gait);
+        assert!(borne(Gait::Stands).holds.contains_key("load"));
         assert_eq!(
-            (borne(false).clip, borne(true).clip),
+            (borne(Gait::Stands).clip, borne(Gait::Strides).clip),
             ("stand-load".into(), "walk".into())
         );
         // Not drawn itself, what it has is drawn as it lies.
         cast.read(&world, |_| false);
         assert!(!cast.hides(stick.slot));
+    }
+
+    #[test]
+    fn a_tool_in_the_other_hand_is_drawn_in_the_one_that_works() {
+        // D-576: whichever hand has it, it is the right that swings.
+        let mut world = world();
+        let of = man(&mut world, (3, 3), 0);
+        let arm = part(&mut world, None, of);
+        let right = part(&mut world, Some("Hand"), arm);
+        let left = part(&mut world, Some("Hand"), of);
+        let stick = thing(&mut world, 0, left, 2);
+        let mut cast = cast(&world);
+        let holds = |cast: &mut Cast, world: &World| {
+            cast.read(world, |_| true);
+            let stance = cast.stance(world, "man", of.slot, Gait::Stands);
+            let is = |hand: &str| {
+                stance
+                    .holds
+                    .get(hand)
+                    .map(|it| matches!(it, Thing::Shape(..)))
+            };
+            (is("right"), is("left"))
+        };
+        assert_eq!(holds(&mut cast, &world), (Some(true), None));
+        // And before what is no tool.
+        thing(&mut world, 3, right, 2);
+        assert_eq!(holds(&mut cast, &world), (Some(true), Some(false)));
+        assert!(cast.hides(stick.slot));
+    }
+
+    #[test]
+    fn one_on_its_way_to_bed_walks_there_and_a_young_one_is_drawn_as_such() {
+        let mut world = world();
+        let of = man(&mut world, (3, 3), 0);
+        put(&mut world, "Rest", of, 0, 1);
+        let mut cast = cast(&world);
+        let clip = |cast: &Cast, gait| cast.stance(&world, "man", of.slot, gait).clip;
+        // D-576: asleep already, it is still over its last tile.
+        assert_eq!(clip(&cast, Gait::Goes), "walk");
+        assert_eq!(clip(&cast, Gait::Strides), "sleep");
+        // D-580.
+        let man = "man".to_string();
+        assert_eq!(cast.grown(&world, &man, of.slot), "man");
+        let young = world.component_id("Rest").unwrap();
+        cast.reads.get_mut("man").unwrap().young = Some((young, "guest".into()));
+        assert_eq!(cast.grown(&world, &man, of.slot), "guest");
+        assert_eq!(cast.grown(&world, &man, 900), "man", "it has none of it");
     }
 
     #[test]
@@ -873,7 +974,10 @@ mod tests {
         ];
         let parts = parts.map(|(name, words)| (id(&world, name), words));
         let dead = world.spawn(parts.into()).unwrap();
-        assert_eq!(cast.stance(&world, "man", dead.slot, true).clip, "dead");
+        assert_eq!(
+            cast.stance(&world, "man", dead.slot, Gait::Strides).clip,
+            "dead"
+        );
     }
 
     #[test]
@@ -951,8 +1055,14 @@ mod tests {
         );
         assert!((first[0].0 + first[1].0 - 7.0).abs() < 1e-3);
         // One who has no way to roll about stands.
-        assert_eq!(cast.stance(&world, "stone", one.slot, false).clip, "stand");
-        assert_eq!(cast.stance(&world, "none", one.slot, false).clip, "stand");
+        assert_eq!(
+            cast.stance(&world, "stone", one.slot, Gait::Stands).clip,
+            "stand"
+        );
+        assert_eq!(
+            cast.stance(&world, "none", one.slot, Gait::Stands).clip,
+            "stand"
+        );
         // A graze shows nothing.
         let [slot, generation] = other.to_words();
         let graze = [("Attached", vec![slot, generation, 1]), ("Wound", vec![1])];

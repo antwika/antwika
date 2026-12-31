@@ -118,6 +118,18 @@ pub struct Session {
     /// What is shown while the engine is ahead of it (D-550); `world` is
     /// the engine's then.
     behind: Option<Behind>,
+    /// What was shown some while ago, kept to be shown again (D-581).
+    film: Option<Film>,
+}
+
+/// Some ticks of what is shown while the engine is ahead (D-581): the world as
+/// it was at the first, what changed after it, and how many more are to be kept;
+/// and whether they are being shown again.
+struct Film {
+    world: World,
+    ticks: VecDeque<Change>,
+    room: usize,
+    on: bool,
 }
 
 /// The world as it is shown while the engine is ahead of it (D-550), as a
@@ -212,6 +224,7 @@ impl Session {
             between: Duration::ZERO,
             away: None,
             behind: None,
+            film: None,
         })
     }
 
@@ -224,9 +237,29 @@ impl Session {
     /// The current state, as it is shown.
     #[must_use]
     pub fn world(&self) -> &World {
-        self.behind
-            .as_ref()
-            .map_or(&self.world, |behind| &behind.world)
+        let film = self.film.as_ref().filter(|film| film.on);
+        let behind = self.behind.as_ref();
+        let live = behind.map_or(&self.world, |behind| &behind.world);
+        film.map_or(live, |film| &film.world)
+    }
+
+    /// Keeps the next `ticks` that are shown, to show them again (D-581); only
+    /// while the engine is ahead of what is shown.
+    pub fn film(&mut self, ticks: usize) {
+        let kept = self.behind.as_ref().map(|behind| Film {
+            world: behind.world.clone(),
+            ticks: VecDeque::new(),
+            room: ticks,
+            on: false,
+        });
+        self.film = kept;
+    }
+
+    /// Shows what was kept again, and then goes on where it was: whether there
+    /// was anything kept, all of it.
+    pub fn replay(&mut self) -> bool {
+        let whole = self.film.as_mut().filter(|film| film.room == 0);
+        whole.map(|film| film.on = true).is_some()
     }
 
     /// Has the engine run `ticks` ahead of what is shown (D-550), so that
@@ -250,12 +283,15 @@ impl Session {
     /// The state the engine is at, if that is ahead of what is shown.
     #[must_use]
     pub fn ahead(&self) -> Option<&World> {
-        self.behind.as_ref().map(|_| &self.world)
+        let film = self.film.as_ref().is_some_and(|film| film.on);
+        let behind = self.behind.as_ref().filter(|_| !film);
+        behind.map(|_| &self.world)
     }
 
     /// The engine goes back to what is shown: what was to come is not to be,
     /// something being about to change it.
     fn rewind(&mut self) -> Result<(), String> {
+        self.film = None;
         let Some(behind) = self.behind.take() else {
             return Ok(());
         };
@@ -268,10 +304,22 @@ impl Session {
 
     /// Shows the next of the ticks the engine is ahead: whether there was one.
     fn show_next(&mut self) -> bool {
+        if let Some(film) = self.film.as_mut().filter(|film| film.on) {
+            match film.ticks.pop_front() {
+                Some(change) => change.play(&mut film.world),
+                None => self.film = None,
+            }
+            return true;
+        }
         let next = self.behind.as_mut().and_then(|behind| {
             let change = behind.ticks.pop_front()?;
             Some((change, &mut behind.world))
         });
+        let film = self.film.as_mut().filter(|film| film.room > 0);
+        if let Some((film, (change, _))) = film.zip(next.as_ref()) {
+            film.ticks.push_back(change.clone());
+            film.room -= 1;
+        }
         next.map(|(change, world)| change.play(world)).is_some()
     }
 

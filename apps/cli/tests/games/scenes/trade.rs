@@ -48,7 +48,8 @@ fn a_ware_fetches_less_the_more_of_its_kind_the_trader_holds() {
     // none of them, and with four, a glut, which halves what it pays.
     let scene = Scene::new("trade").work_stack("gem", "cut-gem", 1, "backpack-1");
     let fetched = |scene: &Scene| {
-        let world = scene.play(1200);
+        // Before it is hungry, and buys itself a meal.
+        let world = scene.play(800);
         coins_in(&world, scene.slot("backpack-1")) - 10
     };
     assert_eq!(fetched(&scene), 8);

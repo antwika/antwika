@@ -117,8 +117,9 @@ fn a_fierce_creature_goes_for_a_dwarf_that_fights_it_or_dies() {
         });
     let (world, slain) = bold.play_until(4000, |world| told(world, SLEW) > 0);
     assert!(slain, "they fought it off: {:?}", values(&world, "Note"));
+    let felled = world.tick();
     let (world, gone) = bold.play_until(7000, |world| {
-        told(world, SLEW) > 0 && beasts(world).is_empty()
+        world.tick() > felled && beasts(world).is_empty()
     });
     assert!(gone && lying(&world, "leather") > 0);
     // One fiercer than any dwarf can stand kills one, and it is told once.

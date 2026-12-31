@@ -7,6 +7,7 @@ use antwika_domain::command::Command;
 use antwika_domain::world::World;
 
 /// What changed from one state to the next.
+#[derive(Clone)]
 pub(crate) enum Change {
     /// All of it.
     Everything(Box<World>),
@@ -20,6 +21,7 @@ pub(crate) enum Change {
 
 /// What changed in a component's values: the numbers that are others, by
 /// their places.
+#[derive(Clone)]
 pub(crate) struct Column {
     component: u32,
     values: Vec<(u32, u32)>,

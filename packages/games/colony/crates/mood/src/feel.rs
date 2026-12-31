@@ -1,7 +1,7 @@
 //! The `feel` system.
 
 use colony_core::feel::{
-    FeelReads, FeelWrites, Felt, Keeping, MIND_CARE, THOUSANDTHS, dark_at, regard,
+    Envy, FeelReads, FeelWrites, Felt, Keeping, MIND_CARE, THOUSANDTHS, dark_at, regard,
 };
 #[allow(unused_imports)]
 use colony_core::*;
@@ -28,6 +28,8 @@ impl CpuKernel for Feel {
         let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
         let broken_most: u32 = tuned(kernel, "broken_most")?;
         let beauty_most: i32 = tuned(kernel, "beauty")?;
+        let beauty_till: i32 = tuned(kernel, "beauty_till")?;
+        let beauty_every = tuned::<u64>(kernel, "beauty_every")?.max(1);
         // What each thing lying about out of place sinks a dwarf who sees
         // it, a tick, the most of them it minds, and the share of that a
         // thing on a stockpile weighs, one in so many (D-422).
@@ -115,6 +117,14 @@ impl CpuKernel for Feel {
             deep: tuned(kernel, "deep")?,
         };
         let sides: i32 = tuned(kernel, "sides")?;
+        let envy = Envy {
+            sinks: tuned(kernel, "envy")?,
+            least: tuned(kernel, "envy_least")?,
+            cools: tuned(kernel, "envy_cold")?,
+        };
+        let envy_every = tuned::<u64>(kernel, "envy_every")?.max(1);
+        let envious: i32 = tuned(kernel, "envious")?;
+        let envy_till: i32 = tuned(kernel, "envy_till")?;
         let FeelReads {
             dwarf: dwarves,
             walker: walkers,
@@ -307,6 +317,50 @@ impl CpuKernel for Feel {
             Some(note(thing(who), what, other, when, 0))
                 .filter(|written| !known(notes, written, noted_again))
         };
+        // What each grown dwarf has (D-578): its things, those with its name on
+        // them and those it carries, and its rooms, by their worth; looked at
+        // now and then.
+        let looks_about = envy.sinks != 0 && tick.is_multiple_of(envy_every);
+        let mut has: BTreeMap<u32, i64> = if looks_about {
+            let grown = dwarves.slots.iter().copied();
+            let grown = grown.filter(|&slot| {
+                reading.youth.get(slot).is_none() && species.get(slot).is_none() && living(slot)
+            });
+            grown.map(|slot| (slot, 0)).collect()
+        } else {
+            BTreeMap::new()
+        };
+        if looks_about {
+            let owned = |slot: u32| {
+                reading
+                    .owner
+                    .get(slot)
+                    .map(|words| Owner::read(words).by.slot)
+            };
+            for (slot, words) in entries(stacks) {
+                let stack = Stack::read(words);
+                let whose = owned(slot).unwrap_or_else(|| links.root(slot).0);
+                let kind = catalogue.entity(stack.kind);
+                let each = kind.and_then(|kind| reading.worth.get(kind));
+                let each = each.map_or(1, |words| Worth::read(words).coins);
+                let worth = i64::from(stack.count).saturating_mul(i64::from(each));
+                if let Some(all) = has.get_mut(&whose) {
+                    *all = all.saturating_add(worth);
+                }
+            }
+            for (_, words) in entries(reading.room) {
+                let room = Room::read(words);
+                let whose = owned(room.door.slot).unwrap_or(u32::MAX);
+                if let Some(all) = has.get_mut(&whose) {
+                    *all = all.saturating_add(i64::from(room.worth));
+                }
+            }
+        }
+        // The richest of them, whom the others look at.
+        let richest = has
+            .iter()
+            .max_by_key(|&(&slot, &all)| (all, std::cmp::Reverse(slot)));
+        let richest = richest.map(|(&slot, &all)| (slot, all));
         // Each dwarf's mood as it was.
         let mood_of: BTreeMap<u32, i32> = others
             .iter()
@@ -472,7 +526,18 @@ impl CpuKernel for Feel {
                 .into_iter()
                 .take(decor_seen)
                 .fold(0, i32::saturating_add);
-            feeling = feeling.saturating_add(beauty.min(beauty_most));
+            // One gets used to it (D-578): fine things make one content, and keep
+            // nobody happy. Three chairs in sight had everybody in bliss for
+            // good, whatever else befell them.
+            let beauty = beauty
+                .min(beauty_most)
+                .min(beauty_till.saturating_sub(mood).max(0));
+            let beauty = if tick.is_multiple_of(beauty_every) {
+                beauty
+            } else {
+                0
+            };
+            feeling = feeling.saturating_add(beauty);
             // Blood it sees sinks it, any dwarf, a little for each of a
             // few (D-433).
             let bloody = blood
@@ -655,6 +720,29 @@ impl CpuKernel for Feel {
             if arrears > 0 && tick.is_multiple_of(unpaid_every) {
                 let paydays = i32::try_from(arrears).unwrap_or(i32::MAX);
                 feeling = feeling.saturating_add(unpaid.saturating_mul(paydays));
+            }
+            // How much more another has (D-578): it sinks whoever has little,
+            // and cools it to that one, unless they are friends; seeing it, it
+            // is told of.
+            let lacks = richest
+                .filter(|&(rich, _)| rich != slot)
+                .and_then(|(rich, most)| Some((rich, envy.lacks(*has.get(&slot)?, most)?)));
+            if let Some((rich, share)) = lacks {
+                let care = tempers
+                    .get(slot)
+                    .map_or(MIND_CARE, |words| Temper::read(words).care);
+                // It sours, and breaks nobody: one already so low has worse to mind.
+                let stings = envy.stings(share, care);
+                let stings = stings.max(envy_till.saturating_sub(mood).min(0));
+                feeling = feeling.saturating_add(stings);
+                if warmth(slot, rich) < fond {
+                    warm(&mut warms, (slot, rich), envy.cools);
+                    let there = walkers.get(rich).map(Walker::read);
+                    let seen = there.is_some_and(|it| sees((it.x, it.y, it.z)));
+                    if share >= envious && seen && !rest.asleep {
+                        noted.extend(news(slot, chronicle::ENVIED, thing(rich)));
+                    }
+                }
             }
             // A wound that hurts, open (D-427).
             let hurting = reading

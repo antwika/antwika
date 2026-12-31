@@ -156,6 +156,7 @@ antwika_abi::reads! {
         stack: crate::Stack,
         age: crate::Age,
         health: crate::Health,
+        energy: crate::Energy,
         vital: crate::Vital,
         hand: crate::Hand,
         limb: crate::Limb,

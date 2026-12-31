@@ -262,6 +262,11 @@ impl Eyes<'_> {
             .replace("{level}", &event.level.to_string())
             .replace("{where}", &whereabouts(event.level))
             .replace("{amount}", &event.amount.to_string())
+            // Which place for work was built (D-575).
+            .replace(
+                "{shop}",
+                &self.shop_name(u32::try_from(event.amount).unwrap_or(0)),
+            )
             .replace(
                 "{ago}",
                 &ago(self.world.tick(), event.when, self.cast.clock),
@@ -271,6 +276,13 @@ impl Eyes<'_> {
         } else {
             filled
         };
+        // Who gave what to whom, in a trade (D-575).
+        if let Some(deal) = self.traded(event) {
+            filled = filled
+                .replace("{ware}", &deal.ware.1)
+                .replace("{pays}", &deal.pays.1)
+                .replace("{seller}", &self.called(deal.seller));
+        }
         // What more it names, each if it is so of whom it is of (D-554).
         while let Some((before, rest)) = filled.split_once('{') {
             let (key, after) = rest.split_once('}')?;
@@ -660,6 +672,23 @@ const WAITS: f32 = 60.0;
 const VARIES: usize = 6;
 const REMEMBERS: usize = 1200;
 
+/// What is shown again, slowly, once it is told (D-581): what was filmed for
+/// that, and whether it has been told of; when the last was over; and, while it is on, for
+/// how long, and up to which tick.
+#[derive(Clone, Debug, Default)]
+struct Replay {
+    of: Option<Event>,
+    told: bool,
+    last: Option<f32>,
+    on: Option<(f32, u64)>,
+}
+
+/// How long before and after it what is shown again begins and ends, in seconds
+/// of play; how fast it goes; and how many tiles high it is seen.
+const REPLAYS: (f32, f32) = (1.4, 2.0);
+const REPLAY_SLOW: f32 = 0.5;
+const REPLAY_TILES: f32 = 6.0;
+
 /// Who picks what is on the channel, and the camera that shows it (D-541).
 #[derive(Clone, Debug, Default)]
 pub struct Director {
@@ -687,6 +716,8 @@ pub struct Director {
     governed: String,
     /// The figures of each picture shown, and when that was (D-565).
     figures: BTreeMap<String, (u64, Vec<(String, i64)>)>,
+    /// What is shown again, or is to be (D-581).
+    replay: Replay,
     found: Option<Entity>,
     walk: VecDeque<crate::deeper::Stopover>,
     making: Option<Making>,
@@ -772,6 +803,10 @@ impl Director {
 
     /// Takes note of `events`, to be told in their turn.
     pub fn hear(&mut self, eyes: &Eyes<'_>, events: &[Event]) {
+        // Shown again, it is no news.
+        if self.replay.on.is_some() {
+            return;
+        }
         for event in events {
             // One of many alike at once stands for them all.
             let alike = self.waiting.iter().any(|(other, _)| {
@@ -943,6 +978,10 @@ impl Director {
             let role = eyes.does(event.who.slot);
             eyes.profile(event.who, role)
         });
+        // Who gives what to whom, while two deal (D-575).
+        let deal = eyes.deal(event.who.slot).filter(|_| kind == 1);
+        let deal = deal.or_else(|| eyes.traded(&event));
+        let card = deal.map(|deal| deal.card(eyes, event.who.slot)).or(card);
         // And what more there is to tell of what it is at, and of itself
         // (D-554).
         if calm {
@@ -1390,12 +1429,117 @@ impl Director {
     /// missed.
     #[must_use]
     pub fn tempo(&self) -> f32 {
+        if self.replay.on.is_some() {
+            return REPLAY_SLOW;
+        }
         // Still, all but: nothing goes on behind what is told away from it.
         if self.tempo < 0.04 {
             0.0
         } else {
             self.tempo.min(1.0)
         }
+    }
+
+    /// What is shown again, and for how long it has been (D-581).
+    #[must_use]
+    pub fn replaying(&self) -> Option<(Event, f32)> {
+        self.replay.of.zip(self.replay.on.map(|on| on.0))
+    }
+
+    /// How many ticks from now on are to be kept, to be shown again: something
+    /// very grave is about to happen, and nothing was shown again for long
+    /// (D-581).
+    pub(crate) fn films(&mut self, eyes: &Eyes<'_>) -> Option<usize> {
+        let (least, apart) = eyes.cast.replays?;
+        let (now, clock) = (eyes.world.tick(), eyes.cast.clock.max(1) as f32);
+        // What was filmed and not told of by now will not be.
+        let stale = self
+            .replay
+            .of
+            .filter(|of| of.when + (WAITS * clock) as u64 <= now);
+        let stale = stale.is_some() && self.replay.on.is_none();
+        self.replay.of = self.replay.of.filter(|_| !stale);
+        self.replay.told &= !stale;
+        let rested = self
+            .replay
+            .last
+            .is_none_or(|last| self.age >= last + apart as f32);
+        if self.replay.of.is_some() || !rested {
+            return None;
+        }
+        let begins = now + (REPLAYS.0 * clock) as u64;
+        let mut coming = self.coming(now, begins).into_iter();
+        let next =
+            coming.find(|event| eyes.story(event).is_some_and(|story| story.weight >= least));
+        self.replay.of = next;
+        let after = (REPLAYS.1 * clock) as u64;
+        next.map(|event| usize::try_from(event.when + after - now).unwrap_or(0))
+    }
+
+    /// Whether what was filmed has been told, and is to be shown again now: as
+    /// that is over, or something else is told of in its place.
+    pub(crate) fn recalls(&mut self) -> bool {
+        let of = self.replay.of.filter(|_| self.replay.on.is_none());
+        let shot = self.shot.as_ref();
+        let Some((of, shot)) = of.zip(shot) else {
+            return false;
+        };
+        let same = (shot.event.of, shot.event.who, shot.event.when) == (of.of, of.who, of.when);
+        let told = self.replay.told;
+        self.replay.told |= same;
+        if same {
+            shot.age + 0.1 >= shot.lasts
+        } else {
+            told && !shot.studio
+        }
+    }
+
+    /// Shows it again, till the world is at `tick` once more; or, if it was not
+    /// kept whole, not at all.
+    pub(crate) fn replays(&mut self, tick: Option<u64>) {
+        self.replay.on = tick.map(|tick| (0.0, tick));
+        self.replay.of = self.replay.of.filter(|_| tick.is_some());
+        self.replay.told &= tick.is_some();
+    }
+
+    /// Where the view is while something is shown again: over where it happens,
+    /// near, and nearer still. None, once it is over.
+    fn replayed(
+        &mut self,
+        eyes: &Eyes<'_>,
+        passed: f32,
+        screen: (f32, f32),
+        drawn: Drawn<'_>,
+    ) -> Option<(Camera, i32)> {
+        let of = self.replay.of?;
+        let (age, until) = self.replay.on.as_mut()?;
+        *age += passed;
+        if eyes.world.tick() >= *until && *age > 0.5 {
+            self.replay = Replay {
+                last: Some(self.age),
+                ..Replay::default()
+            };
+            return None;
+        }
+        let place = |entity: Entity| {
+            let (holder, (at, level)) = eyes.find(entity)?;
+            Some((drawn(holder).unwrap_or(at), level))
+        };
+        let (at, level) = place(of.who).unwrap_or((of.at, of.level));
+        let other = place(of.other)
+            .filter(|it| it.1 == level)
+            .map_or(at, |it| it.0);
+        let near = (other.0 - at.0).abs().max((other.1 - at.1).abs()) < 5.0;
+        let other = if near { other } else { at };
+        let tiles = REPLAY_TILES * (1.0 - 0.03 * *age).max(0.7);
+        let camera = Camera {
+            center: (
+                f32::midpoint(at.0, other.0) + 0.5,
+                f32::midpoint(at.1, other.1) + 0.4,
+            ),
+            zoom: screen.1 / tiles,
+        };
+        Some((camera, level))
     }
 
     /// Lets the tempo follow where the view is on its way.
@@ -1459,6 +1603,9 @@ impl Director {
     ) -> Option<(Camera, i32)> {
         let passed = passed.min(LONGEST_FRAME);
         self.age += passed;
+        if let Some(seen) = self.replayed(eyes, passed, screen, drawn) {
+            return Some(seen);
+        }
         self.waiting.iter_mut().for_each(|(_, age)| *age += passed);
         self.waiting.retain(|(_, age)| *age < WAITS);
         self.almanac.count(eyes);

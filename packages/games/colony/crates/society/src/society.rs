@@ -379,6 +379,26 @@ impl CpuKernel for Society {
                     write: SocietyWrites::owner,
                 });
             }
+            // What was agreed on, handed over: a trade (D-575).
+            let to = links.root(deed.into.slot).0;
+            let deal = minds.get(&to).map(|mind| (to, mind));
+            let deal = deal.filter(|(_, mind)| {
+                let given = deed.done && deed.act == PUT && to != body;
+                given && mind.task == DEAL && mind.aid == deed.item
+            });
+            let kind = catalogue.kind(deed.item.slot).unwrap_or(0);
+            commands.extend(deal.map(|(to, mind)| {
+                let amount = kind.saturating_mul(1000);
+                let amount = amount.saturating_add(mind.price.min(999));
+                let written = note(
+                    entity(generations, to),
+                    chronicle::TRADED,
+                    entity(generations, body),
+                    stamp,
+                    i32::try_from(amount).unwrap_or(0),
+                );
+                PluginCommand::Spawn(vec![(SocietyWrites::note, written.to_words())])
+            }));
             if deed.done && deed.act == PUT && owned(deed.item.slot) == Some(body) {
                 let to = owner_of(&links, &owned, deed.into.slot)
                     .or_else(|| links.body(deed.into.slot))

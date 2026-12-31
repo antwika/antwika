@@ -458,6 +458,7 @@ pub fn televised(
     for at in 0..(seconds * clock as f32) as u32 {
         // As fast as the channel wants it (D-544).
         session.foresee(crate::broadcast::DELAY as usize * clock as usize);
+        rolls(&mut director, session, (inspect, position));
         let from = session.world().tick();
         due += director.tempo();
         if due >= 1.0 {
@@ -476,7 +477,9 @@ pub fn televised(
         let seen = director.step(&eyes, frame, screen, &place);
         let (camera, level) = seen.unwrap_or((Camera::fit(scene.start(), screen), 0));
         let time = at as f32 * frame;
-        let shot = director.shot();
+        let shot = director.shot().filter(|_| director.replaying().is_none());
+        let again = director.replaying().filter(|it| it.1 <= frame * 1.5);
+        said.extend(again.map(|(event, _)| format!("{time:>5.1}s L{} [REPLAY]", event.level)));
         said.extend(
             shot.into_iter()
                 .flat_map(|shot| said_of(shot, &mut on, time)),
@@ -527,6 +530,25 @@ pub fn televised(
         pictures += 1;
     }
     Ok(said)
+}
+
+/// Has `session` keep what `director` wants to show again, and show it again once
+/// that is due (D-581).
+fn rolls(
+    director: &mut Director,
+    session: &mut crate::Session,
+    (inspect, position): (Option<&Inspect>, &str),
+) {
+    let eyes = crate::eyes(session.world(), inspect, position);
+    let (now, films) = (
+        session.world().tick(),
+        eyes.and_then(|eyes| director.films(&eyes)),
+    );
+    films.into_iter().for_each(|ticks| session.film(ticks));
+    if director.recalls() {
+        let kept = session.replay();
+        director.replays(kept.then_some(now));
+    }
 }
 
 /// What a script has of `shot`, `time` seconds in, if it says something else
@@ -918,6 +940,7 @@ impl View {
             return session.foresee(0);
         };
         session.foresee(crate::broadcast::DELAY as usize * clock as usize);
+        rolls(director, session, (self.inspect.as_ref(), &self.position));
         let now = session.world().tick();
         let ahead = session
             .ahead()
@@ -1331,6 +1354,13 @@ fn aired(
     size: (f32, f32),
     faces: crate::card::Faces<'_>,
 ) {
+    // Shown again, it is all there is (D-581).
+    if let Some((event, age)) = director.replaying() {
+        let story = eyes.story(&event).map(|story| story.recap.as_str());
+        let told = story.and_then(|recap| eyes.fill(recap, &event));
+        crate::screen::replaying(overlay, (&told.unwrap_or_default(), age), size);
+        return;
+    }
     let seconds = eyes.world.tick() / u64::from(eyes.cast.clock.max(1));
     let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
     let place = director.where_(eyes);
@@ -1347,6 +1377,15 @@ fn aired(
             let sight = (&camera, size, level);
             crate::ui::heated(overlay, eyes.world, eyes.inspect, heat, sight, share);
         });
+        // What is being built, and how far it is, where it is seen (D-575).
+        if shot.away() == 0.0 {
+            let sites = eyes.sites().into_iter();
+            sites
+                .filter(|built| built.level == level)
+                .for_each(|built| {
+                    crate::screen::rising(overlay, &built, &camera, size, faces);
+                });
+        }
         // Where one goes, while it is told why.
         let why = shot.event.of == crate::Of::Insight(crate::About::Choice);
         let aim = crate::sheet::aim(eyes.world, eyes.inspect, shot.event.who);

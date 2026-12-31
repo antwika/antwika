@@ -689,10 +689,13 @@ fn what_one_carries_and_how_it_fares_is_told_of_it() {
     for lot in 0..4 {
         let found = told(&hall, lot);
         let kit = all(of(&found, About::Kit));
-        assert!(kit.contains("3 logs") && kit.contains("100"), "{kit}");
+        assert!(
+            kit.contains("3 logs") && kit.to_lowercase().contains("all of its life"),
+            "{kit}"
+        );
         let body = of(&found, About::Body);
         assert!(
-            all(body).contains("a cut") && all(body).contains("10 of a hundred"),
+            all(body).contains("a cut") && all(body).to_lowercase().contains("only a little"),
             "{body:?}"
         );
         let Card::Body { needs, parts, .. } = &body.card else {
@@ -945,7 +948,7 @@ fn a_colony_with_all_there_is_to_make_tells_what_it_lacks_and_what_is_made() {
     // With a mason's bench, a kiln wants stone; some shops lack parts.
     let mut shown = std::collections::BTreeSet::new();
     let mut lacks = false;
-    for shop in [2, 12, 8, 7, 1, 0] {
+    for shop in [6, 2, 12, 8, 7, 1, 0] {
         hall.add("Workshop", &[("number", shop)]);
         for lot in 0..12 {
             let works = of(&hall.reports(&almanac, lot), About::Works).clone();
@@ -1006,7 +1009,7 @@ fn a_colony_with_all_there_is_to_make_tells_what_it_lacks_and_what_is_made() {
     };
     let all = told(&hall, &mut director, 900);
     assert!(
-        all.contains("a plank") && all.contains("50 percent"),
+        all.contains("a plank") && all.contains("about half done"),
         "{all}"
     );
     assert!(all.contains("not one plank"), "{all}");
@@ -1368,6 +1371,9 @@ fn now_and_then_there_is_a_walk_round_the_colony_and_a_word_for_the_game() {
     ];
     cells.extend(kinds);
     hall.add("District", &cells);
+    // All but the third kind is seen (D-575).
+    let known = [("cx", 0), ("cy", 0), ("z", 0), ("row0", 0xffff)];
+    hall.add("Known", &known);
     let eyes = hall.eyes();
     let mut director = Director::new(&eyes, camera(), 0);
     let all = shown(&hall, &mut director, 1500);
@@ -1681,4 +1687,138 @@ fn a_deep_cut_is_told_as_the_death_of_it_till_it_is_sewn() {
     assert!(!bleeds(&hall));
     hall.put(hand, "Wound", &[("kind", 2), ("tended", 0)]);
     assert!(!bleeds(&hall));
+}
+
+#[test]
+fn a_walk_round_the_districts_stops_only_where_there_is_something_to_see() {
+    // D-575: a row of three kinds, and of the second only its last tile known.
+    let quarters = |known: u32| {
+        let mut hall = Hall::new();
+        let rows = [
+            ("cell0", 0x0101_0101),
+            ("cell1", 0x0202_0202),
+            ("cell2", 0x0505_0505),
+        ];
+        let mut cells = vec![("cx", 0), ("cy", 0), ("z", 0)];
+        cells.extend(rows);
+        hall.add("District", &cells);
+        for who in 0..6 {
+            hall.set(who, "Mind", &[("task", 0), ("working", 1)]);
+        }
+        let had = hall.slots("Known");
+        let entities = had
+            .into_iter()
+            .filter_map(|slot| hall.world.entities().entity_at(slot));
+        let gone: Vec<Command> = entities.map(Command::Despawn).collect();
+        hall.world.apply(gone);
+        hall.add("Known", &[("cx", 0), ("cy", 0), ("z", 0), ("row0", known)]);
+        let eyes = hall.eyes();
+        let mut director = Director::new(&eyes, camera(), 0);
+        let mut stops = std::collections::BTreeMap::new();
+        for _ in 0..1500 * 30 {
+            director.step(&eyes, 1.0 / 30.0, (640.0, 360.0), &|_| None);
+            let shot = director.shot().unwrap();
+            stops.insert(shot.title.clone(), shot.event.at);
+        }
+        ["THE LIVING QUARTER", "THE WORKS"].map(|title| stops.get(title).copied())
+    };
+    let [living, works] = quarters(0xffff);
+    assert!(living.is_some_and(|at| at.0 < 4.0) && works.is_some_and(|at| at.0 < 8.0));
+    // Of the works, one tile: there it looks.
+    let [_, works] = quarters(0b1111_1000_1111);
+    assert_eq!(works, Some((7.0, 0.0)));
+    // And of three kinds one all in the dark, it does not go.
+    assert_eq!(quarters(0b1111_0000_1111), [None, None]);
+}
+
+#[test]
+fn a_deal_shows_who_gives_what_and_a_site_what_it_will_be() {
+    // D-575: the first buys a hammer that the second has on it.
+    let mut hall = Hall::new();
+    let deal = |hall: &mut Hall, price: u32, step: u32| {
+        let ware = hall.thing("bronze hammer", 1, hall.dwarves[1], 2);
+        let goods = hall.thing("roast", 2, hall.dwarves[0], 2);
+        hall.set(
+            0,
+            "Mind",
+            &[
+                ("task", 15),
+                ("working", 1),
+                ("aid", ware.slot),
+                ("price", price),
+            ],
+        );
+        let errand = [("step", step), ("item", goods.slot)];
+        hall.set(0, "Errand", &errand);
+        let eyes = hall.eyes();
+        let scene = eyes
+            .scenes()
+            .into_iter()
+            .find(|it| it.who == hall.dwarves[0]);
+        let mut director = Director::new(&eyes, camera(), 0);
+        for _ in 0..3000 {
+            director.step(&eyes, 0.1, (640.0, 360.0), &|_| None);
+            let shot = director.shot().unwrap();
+            if let Some(Card::Deal { pair, gives, .. }) = &shot.card {
+                assert_eq!(pair.clone().map(|it| it.0), [hall.slot(0), hall.slot(1)]);
+                return (scene.is_some(), gives.clone().map(|it| it.1));
+            }
+        }
+        panic!("no deal shown");
+    };
+    let (there, gives) = deal(&mut hall, 3, 0);
+    assert!(there);
+    assert_eq!(gives, ["3 coins", "a bronze hammer"]);
+    assert_eq!(deal(&mut hall, 0, 1).1[0], "2 roasts");
+}
+
+#[test]
+fn a_trade_that_was_made_is_told_of_and_what_is_being_built_by_its_name() {
+    // D-575: bought for three coins, and for goods.
+    let mut hall = Hall::new();
+    let hammer = hall.thing("bronze hammer", 1, Entity::NONE, 0);
+    let stack = hall.world.component_id("Stack").unwrap();
+    let kind = hall.world.set(stack).unwrap().get(hammer.slot).unwrap()[0];
+    let told = |hall: &Hall, price: u32| {
+        let eyes = hall.eyes();
+        let stories = eyes.cast.stories.iter();
+        let trade = Event {
+            of: Of::Story(stories.map(|it| it.what).position(|it| it == 37).unwrap()),
+            who: hall.dwarves[0],
+            other: hall.dwarves[1],
+            when: eyes.world.tick(),
+            amount: i32::try_from(kind * 1000 + price).unwrap(),
+            at: (3.0, 3.0),
+            level: 0,
+        };
+        let mut director = Director::new(&eyes, camera(), 0);
+        director.hear(&eyes, &[trade]);
+        for _ in 0..3000 {
+            director.step(&eyes, 0.1, (640.0, 360.0), &|_| None);
+            let shot = director.shot().unwrap();
+            if let Some(Card::Deal { gives, .. }) = &shot.card {
+                let gives = gives.clone().map(|it| it.1);
+                assert!(
+                    gives.iter().all(|it| shot.lines[0].contains(it)),
+                    "{shot:?}"
+                );
+                return gives;
+            }
+        }
+        panic!("no trade shown");
+    };
+    assert_eq!(told(&hall, 3), ["3 coins", "a bronze hammer"]);
+    assert_eq!(told(&hall, 0)[0], "goods of its own");
+    // A door, and a mason's bench, half done.
+    for (kind, what, name) in [(5, 0, "a door"), (2, 2, "a mason bench")] {
+        let mut hall = Hall::new();
+        let site = hall.stands("Mark", &[("kind", kind), ("what", what)], (4, 4, 0));
+        hall.set(0, "Mind", &[("task", 10), ("working", 1)]);
+        let job = [("on", site), ("progress", 50), ("needs", 100)];
+        hall.set(0, "Crafting", &job);
+        let mut director = Director::new(&hall.eyes(), camera(), 0);
+        let all = shown(&hall, &mut director, 600);
+        let said = |words: &str| all.iter().any(|it| it.2.to_lowercase().contains(words));
+        assert!(said(name) && said("about half done"), "{name} {all:?}");
+    }
 }

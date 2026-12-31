@@ -148,6 +148,12 @@ pub enum Card {
         harm: [i64; 2],
         wounds: [Vec<String>; 2],
     },
+    /// A deal between two, and what each gives the other (D-575).
+    Deal {
+        title: String,
+        pair: [(u32, String); 2],
+        gives: [(Look, String); 2],
+    },
     /// What one has weighed doing, the first what it does, and how much it
     /// wanted each.
     Choice {
@@ -263,6 +269,7 @@ impl Card {
                 let wounds = wounds.iter().map(Vec::len).max().unwrap_or(0);
                 112.0 + wounds as f32 * 10.0
             }
+            Self::Deal { .. } => 104.0,
             Self::Choice { wants, .. } => 54.0 + rows(wants.len(), 28.0),
             Self::Figures { rows: all, .. } => {
                 let across = if all.len() > 3 { 2 } else { 1 };
@@ -387,6 +394,38 @@ pub fn wide(text: &str, scale: f32) -> f32 {
     text.chars().count() as f32 * CELL.0 * scale
 }
 
+/// What is drawn as a heart, and not as it is written (D-575).
+pub const HEART: &str = "<3";
+
+/// A heart with a dark rim, as high as a line of text at `scale`.
+fn heart(overlay: &mut Overlay, (middle, top): (f32, f32), scale: f32, color: [u8; 4]) {
+    // Each row its spans, from which column to which.
+    const ROWS: [&[(u8, u8)]; 7] = [
+        &[(1, 4), (6, 9)],
+        &[(0, 10)],
+        &[(0, 10)],
+        &[(1, 9)],
+        &[(2, 8)],
+        &[(3, 7)],
+        &[(4, 6)],
+    ];
+    let left = middle - 5.0 * scale;
+    let mut fill = |rim: f32, ink: [u8; 4]| {
+        for (row, spans) in (0_u8..).zip(ROWS) {
+            for &(from, to) in spans {
+                let at = (
+                    left + f32::from(from) * scale - rim,
+                    top + f32::from(row) * scale - rim,
+                );
+                let wide = f32::from(to - from) * scale + rim * 2.0;
+                overlay.fill(at, (wide, scale + rim * 2.0), ink);
+            }
+        }
+    };
+    fill((scale * 0.9).max(1.0), [14, 12, 20, color[3]]);
+    fill(0.0, color);
+}
+
 /// `text` with a dark rim, its middle at `middle` across.
 pub fn rimmed(
     overlay: &mut Overlay,
@@ -395,6 +434,10 @@ pub fn rimmed(
     color: [u8; 4],
     text: &str,
 ) {
+    if text == HEART {
+        heart(overlay, (middle, top), scale, color);
+        return;
+    }
     let left = middle - wide(text, scale) / 2.0;
     let rim = (scale * 0.9).max(1.0);
     let dark = [14, 12, 20, color[3]];
@@ -481,6 +524,7 @@ fn title(card: &Card) -> &str {
         | Card::Focus { title, .. }
         | Card::Estate { title, .. }
         | Card::Fight { title, .. }
+        | Card::Deal { title, .. }
         | Card::Choice { title, .. }
         | Card::Figures { title, .. }
         | Card::Advert { title, .. }
@@ -557,6 +601,7 @@ pub fn draw(
             lines,
             ..
         } => profile(overlay, (*who, role, *fares, lines), inside, k, age, faces),
+        Card::Deal { pair, gives, .. } => goods::deal(overlay, pair, gives, inside, k, age, faces),
         Card::Shelves { shelves, .. } => goods::shelves(overlay, shelves, inside, k, age, faces),
         Card::Whole { parts, .. } => goods::whole(overlay, parts, inside, k, age),
         Card::Moves { moves, .. } => goods::moves(overlay, moves, inside, k, age, faces),
@@ -773,7 +818,7 @@ fn tree(
             (middle, row(first) - 9.0 * k),
             heart.max(0.1),
             BAD,
-            "<3",
+            HEART,
         );
     }
     for at in 0..below.len() {
@@ -1019,6 +1064,17 @@ mod tests {
                 struck: [5, 3],
                 harm: [40, 0],
                 wounds: [vec![], vec![told("cut: hand"), told("bruise: nose")]],
+            },
+            Card::Deal {
+                title: "a deal".into(),
+                pair: [who(1), who(9)],
+                gives: [
+                    (Look::Kind(2), "3 coins".into()),
+                    (
+                        Look::Kind(4),
+                        "a hammer of so long a name that it is cut".into(),
+                    ),
+                ],
             },
             Card::Choice {
                 who: 1,

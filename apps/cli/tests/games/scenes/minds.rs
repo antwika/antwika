@@ -673,3 +673,44 @@ fn a_lonely_dwarf_puts_up_with_one_it_dislikes_but_not_with_one_it_hates() {
     assert!(talks(-100));
     assert!(!talks(-700));
 }
+
+#[test]
+fn one_with_nothing_minds_another_with_plenty() {
+    // D-578: the second owns ten goblets; the first cools to it, is sorry for
+    // itself, and is told of; a friend of it it does not cool to.
+    let plenty = |scene: Scene, rich: bool| {
+        if !rich {
+            return scene;
+        }
+        let goblets = format!(
+            r#"(id: "goblets", at: (17, 12), components: {{"Stack": {{"kind": Int({}), "count": Int(10)}}, "Owner": {{"by": Signal(Entity("dwarf-1"))}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("gold-goblet")
+        );
+        let room = r#"(id: "its-room", components: {"Room": {"door": Signal(Entity("goblets")), "worth": Int(30)}}),"#;
+        scene.work_add(&goblets).work_add(room)
+    };
+    let fares = |scene: &Scene| {
+        let world = scene.play_with(1200, &["feel"]);
+        let (poor, rich) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+        let notes = values(&world, "Note").into_iter();
+        let told = notes.filter(|(_, note)| (note[0], note[2], note[3]) == (poor, 38, rich));
+        let regards = values(&world, "Regard").into_iter();
+        let mut felt = regards.filter(|(_, it)| (it[0], it[2]) == (poor, rich));
+        (
+            value(&world, "Mood", poor).unwrap()[0].cast_signed(),
+            told.count(),
+            felt.next().map_or(0, |it| it.1[4].cast_signed()),
+        )
+    };
+    let scene = Scene::new("minds-pair");
+    let even = fares(&plenty(scene.clone(), false));
+    let uneven = fares(&plenty(scene.clone(), true));
+    assert_eq!(even.1, 0);
+    assert!(
+        uneven.1 > 0 && uneven.0 < even.0 && uneven.2 < even.2,
+        "{even:?} {uneven:?}"
+    );
+    let friends = plenty(scene.minds_regard("dwarf-0", "dwarf-1", 900), true);
+    let friends = fares(&friends);
+    assert!(friends.1 == 0 && friends.2 > 500, "{friends:?}");
+}

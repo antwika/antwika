@@ -300,6 +300,9 @@
         // Whether it is stripping one of the dead of what it had, to lay it
         // to rest (D-534).
         "stripping",
+        // Whether it has a tool for what it is at to take in hand, and one in
+        // hand that it is done with (D-577).
+        "tool_for_it", "tool_done_with",
     ],
     // What it senses of each place it weighs a task at.
     place_sensors: [
@@ -665,6 +668,8 @@
         "old_gear",
         // What one of the dead had, taken off it (D-534).
         "of_the_dead",
+        // The tool for what it is at (D-577).
+        "work_tool",
     ],
     // To pour out what it holds (D-219), and, of the body, to step round
     // floor wetter than its `count` (D-220).
@@ -698,6 +703,8 @@
         "old_gear",
         // The next thing one of the dead has on it (D-534).
         "dead_thing",
+        // The tool for what it is at (D-577).
+        "work_tool",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

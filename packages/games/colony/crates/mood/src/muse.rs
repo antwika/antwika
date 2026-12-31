@@ -248,6 +248,7 @@ impl CpuKernel for Musings {
                 let number = match note.what {
                     chronicle::GRIEVED => Some((thoughts::GRIEF, note.other)),
                     chronicle::ARGUED => Some((thoughts::QUARREL, note.other)),
+                    chronicle::ENVIED => Some((thoughts::ENVIOUS, note.other)),
                     chronicle::BEFRIENDED => Some((thoughts::NEW_FRIEND, note.other)),
                     chronicle::SLIPPED => Some((thoughts::SLIPPED, Entity::NONE)),
                     chronicle::CAVED_IN => Some((thoughts::CAVE_IN, Entity::NONE)),

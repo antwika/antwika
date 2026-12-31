@@ -132,11 +132,12 @@ impl CpuKernel for Injure {
                     .map(|tile| ((tile.x, tile.y, tile.z), slot)),
             );
         }
+        let living = Living::shared(frame, &links, reading.health, reading.vital);
         // The wounds there are, healing; tended where a healer is.
         let mut wounded: BTreeSet<u32> = BTreeSet::new();
-        // What each wound that bleeds takes this tick, out of which part of
-        // whom: they add up.
-        let mut drained: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
+        // Out of which part of whom the wounds that bleed take, and what this
+        // tick and the one before: they add up.
+        let mut drained: BTreeMap<u32, (u32, u32, u32)> = BTreeMap::new();
         for (part, words) in wounds.entries() {
             wounded.insert(part);
             let mut wound = Wound::read(words);
@@ -223,16 +224,17 @@ impl CpuKernel for Injure {
             }
             let vital = reading.vital.get(part).is_some();
             // Out of the heart, or, of one with none or where the part itself is
-            // such, out of that.
+            // such, out of that. The dead bleed no more.
             let every = drains(&wound, vital, bleeding, drain_every);
-            let due = |every: &u64| tick.wrapping_add(u64::from(part)).is_multiple_of(*every);
-            if every.filter(due).is_some() {
+            if let Some(every) = every.filter(|_| living.lives(body)) {
                 let parts = links.parts_of(body);
                 let mut hearts = parts.iter().copied();
                 let heart = hearts.find(|&part| reading.heart.get(part).is_some());
                 let from = heart.filter(|_| !vital).unwrap_or(part);
-                let lost = &mut drained.entry(from).or_insert((body, 0)).1;
-                *lost = lost.saturating_add(1);
+                let due = |at: u64| at.wrapping_add(u64::from(part)).is_multiple_of(every);
+                let (_, now, before) = drained.entry(from).or_insert((body, 0, 0));
+                *now = now.saturating_add(u32::from(due(tick)));
+                *before = before.saturating_add(u32::from(due(tick.wrapping_sub(1))));
             }
             if wound.left == 0 {
                 commands.push(PluginCommand::Remove {
@@ -260,30 +262,36 @@ impl CpuKernel for Injure {
             }
             wound.write(words);
         }
-        // And the last of it is told of, a point that mends this tick or the next, on
-        // which it lands, counted.
+        // What bleeds does not mend: the point that would come back as this
+        // lands, the next tick, is taken too. And the last of it is told of; what
+        // was taken the tick before is not yet off the health read here.
         let told = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-        let mends = [tick, tick.wrapping_add(1)]
-            .iter()
-            .any(|at| at.is_multiple_of(common_components::hold::MEND_EVERY));
-        let mends = u32::from(mends);
-        for (from, (body, lost)) in drained {
-            let left = reading.health.get(from).map(Health::read);
-            let last =
-                left.is_some_and(|it| it.amount > 0 && it.amount.saturating_add(mends) <= lost);
-            commands.extend(last.then(|| {
+        let next = tick.wrapping_add(1);
+        for (from, (body, lost, before)) in drained {
+            let health = reading
+                .health
+                .get(from)
+                .map(Health::read)
+                .unwrap_or_default();
+            let energy = reading
+                .energy
+                .get(from)
+                .map_or(0, |words| Energy::read(words).amount);
+            let left = health.amount.saturating_sub(before);
+            commands.extend((left > 0 && left <= lost).then(|| {
                 let who = entity(generations, body);
                 let bled = note(who, chronicle::BLED, Entity::NONE, told, 0);
                 PluginCommand::Spawn(vec![(InjuryWrites::note, bled.to_words())])
             }));
+            let mends = common_components::hold::mends(health, energy, next, true);
+            let taken = lost.saturating_add(u32::from(mends));
             value_mut(harms, from).into_iter().for_each(|words| {
-                let amount = Harm::read(words).amount.saturating_add(lost);
+                let amount = Harm::read(words).amount.saturating_add(taken);
                 Harm { amount }.write(words);
             });
         }
         // Those that come down with an ailment of age (D-536): a joint, a hand
         // or a foot, or an organ, one that has no wound.
-        let living = Living::shared(frame, &links, reading.health, reading.vital);
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         for (body, words) in entries(reading.age) {
             let past = frailty.past(Age::read(words).years);

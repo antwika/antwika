@@ -17,6 +17,8 @@ const FOUGHT: u64 = 240;
 /// How many rows a picture of what one owns has, and how many stops a tour has
 /// at the least and the most.
 const OWNS: usize = 6;
+/// How far off it looks for a tile that is seen.
+const LOOKS: i32 = 24;
 const STOPS: (usize, usize) = (3, 5);
 /// How near each other what a tour stops at must be, in tiles.
 const TOGETHER: f32 = 7.0;
@@ -150,6 +152,124 @@ impl Eyes<'_> {
         all
     }
 
+    /// The deal `buyer` is making, if it is at one: with whom, what it gets, and
+    /// what it gives for it, coins or a thing (D-575).
+    pub(crate) fn deal(&self, buyer: u32) -> Option<Bargain> {
+        let deal = self.deeper()?.deal.as_ref()?;
+        let (of, field, is) = &deal.when;
+        (word(self.world, of, buyer, field)? == *is).then_some(())?;
+        let ware = named(self.world, of, buyer, &deal.ware)?.slot;
+        let seller = self.bearer(ware).filter(|&seller| seller != buyer)?;
+        let things = self.things();
+        let thing = |slot: u32| {
+            let (_, kind, count) = things.iter().find(|it| it.0 == slot)?;
+            let name = if *count == 1 {
+                one(&self.kind(*kind))
+            } else {
+                many(*count, &self.kind(*kind))
+            };
+            Some((Look::Kind(*kind), name))
+        };
+        let (errand, step, on, item) = &deal.goods;
+        let goods = (word(self.world, errand, buyer, step) == Some(*on))
+            .then(|| named(self.world, errand, buyer, item))
+            .flatten();
+        let price = i64::from(word(self.world, of, buyer, &deal.price)?);
+        let coins = (price > 0).then(|| (Look::Kind(deal.coin), many(price, "coin")));
+        Some(Bargain {
+            seller,
+            ware: thing(ware)?,
+            pays: goods.and_then(|goods| thing(goods.slot)).or(coins)?,
+        })
+    }
+
+    /// The deal `event` is the note of, if it is of one (D-575).
+    pub(crate) fn traded(&self, event: &crate::Event) -> Option<Bargain> {
+        let deal = self.deeper()?.deal.as_ref()?;
+        (self.story(event)?.what == deal.note).then_some(())?;
+        let amount = u32::try_from(event.amount).ok()?;
+        let (kind, price) = (amount / 1000, i64::from(amount % 1000));
+        let ware = (Look::Kind(kind), one(&self.kind(kind)));
+        let pays = if price > 0 {
+            (Look::Kind(deal.coin), many(price, "coin"))
+        } else {
+            (Look::One(event.who.slot), "goods of its own".to_string())
+        };
+        Some(Bargain {
+            seller: event.other.slot,
+            ware,
+            pays,
+        })
+    }
+
+    /// Which of the people has the thing `slot` on it.
+    fn bearer(&self, slot: u32) -> Option<u32> {
+        let links = &self.inspect.links;
+        let people: BTreeSet<u32> = self.people().into_iter().collect();
+        let holder = |at: &u32| {
+            let how = word(self.world, &links.component, *at, &links.how)?;
+            let to = || word(self.world, &links.component, *at, &links.to);
+            (how != 0).then(to)?
+        };
+        let mut held = std::iter::successors(Some(slot), holder).take(12);
+        held.find(|at| people.contains(at))
+    }
+
+    /// What `builder` is building, while it is at it (D-575).
+    pub(crate) fn site(&self, builder: u32) -> Option<Built> {
+        let sites = self.deeper()?.sites.as_ref()?;
+        let (of, field, is) = &sites.when;
+        (word(self.world, of, builder, field)? == *is).then_some(())?;
+        let (job, on, progress, needs) = &sites.job;
+        let get = |field: &str| word(self.world, job, builder, field);
+        let site = named(self.world, job, builder, on)?;
+        let needs = get(needs).filter(|&needs| needs > 0)?;
+        let (mark, kind, what) = &sites.mark;
+        let kind = word(self.world, mark, site.slot, kind)?;
+        let shop = (kind == sites.shop).then(|| word(self.world, mark, site.slot, what));
+        let shop = shop.flatten();
+        let name = match shop {
+            Some(shop) => self.shop_name(shop),
+            None => sites.names.iter().find(|it| it.0 == kind)?.1.clone(),
+        };
+        let (at, level) = self.find(site)?.1;
+        Some(Built {
+            name,
+            look: shop.map(Look::Shop),
+            done: (get(progress)? as f32 / needs as f32).min(1.0),
+            at,
+            level,
+        })
+    }
+
+    /// All that is being built, each once: by the one that is the farthest.
+    pub(crate) fn sites(&self) -> Vec<Built> {
+        let built = self.people().into_iter().filter_map(|who| self.site(who));
+        let mut all: BTreeMap<(i32, i32, i32), Built> = BTreeMap::new();
+        for built in built {
+            let at = (built.level, built.at.0 as i32, built.at.1 as i32);
+            let done = built.done;
+            let known = all.entry(at).or_insert(built);
+            known.done = known.done.max(done);
+        }
+        all.into_values().collect()
+    }
+
+    /// The tile that is seen the nearest to `at` on `level`, of `tiles`, or of
+    /// all there are: under the fog there is nothing to look at (D-575).
+    fn seen(&self, at: (f32, f32), level: i32, tiles: Option<&[(i32, i32)]>) -> Option<(f32, f32)> {
+        let far = |tile: &(i32, i32)| (tile.0 as f32 - at.0).hypot(tile.1 as f32 - at.1);
+        let (x, y) = (at.0.round() as i32, at.1.round() as i32);
+        let round = || {
+            let across = -LOOKS..=LOOKS;
+            across.flat_map(|dx| (-LOOKS..=LOOKS).map(move |dy| (x + dx, y + dy)))
+        };
+        let of: Vec<(i32, i32)> = tiles.map_or_else(|| round().collect(), <[_]>::to_vec);
+        let known = of.into_iter().filter(|&tile| self.known(tile, level));
+        let nearest = known.min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        Some((nearest.0 as f32, nearest.1 as f32))
+    }
+
     /// What a thing of `kind` is good for, by what its kind has: `{shop}`
     /// standing for where it is a tool.
     pub(crate) fn purpose(&self, kind: u32) -> Option<String> {
@@ -213,6 +333,36 @@ impl Eyes<'_> {
             facts: facts.into_iter().flatten().collect(),
         }
     }
+}
+
+/// A deal between two: the one who sells, what it gives, and what it gets.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Bargain {
+    pub(crate) seller: u32,
+    pub(crate) ware: (Look, String),
+    pub(crate) pays: (Look, String),
+}
+
+impl Bargain {
+    /// The picture of it, `buyer` the one who pays.
+    pub(crate) fn card(self, eyes: &Eyes<'_>, buyer: u32) -> Card {
+        let says = eyes.report().map(|report| Says { report, lot: 0 });
+        Card::Deal {
+            title: says.map_or(String::new(), |says| says.title("deal_title")),
+            pair: [buyer, self.seller].map(|who| (who, eyes.called(who))),
+            gives: [self.pays, self.ware],
+        }
+    }
+}
+
+/// Something being built: what, how it will look, how far it is, and where.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Built {
+    pub(crate) name: String,
+    pub(crate) look: Option<Look>,
+    pub(crate) done: f32,
+    pub(crate) at: (f32, f32),
+    pub(crate) level: i32,
 }
 
 /// A page more of `pages`: a closer look at `kind`.
@@ -302,12 +452,13 @@ pub(crate) fn estate(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight
         ("richest", called(0)),
         ("poorest", called(all.saturating_sub(1))),
     ];
+    let title = says.of("estate_title", &with)?;
     let mut pages = Pages::default();
     let when = |holds: bool, key: &str| holds.then(|| says.of(key, &with)).flatten();
     pages.add(
         Card::Estate {
             who: who.slot,
-            title: says.title("estate_title"),
+            title: title.clone(),
             standing: says.of(&format!("standing_{standing}"), &with)?,
             rank: (rank, all),
             total,
@@ -330,7 +481,7 @@ pub(crate) fn estate(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight
         ];
         pages.add(eyes.thing(says.title("closer_title"), kind), lines);
     }
-    let told = pages.told(About::Estate, who, &says.title("estate_title"), 27)?;
+    let told = pages.told(About::Estate, who, &title, 27)?;
     Some(Insight {
         studio: false,
         ..told
@@ -758,8 +909,10 @@ pub(crate) fn districts(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
         .collect();
     let mut walk = Vec::new();
     for ((title, say), kind) in says.iter().zip(1_i64..) {
+        // Only what of it is seen (D-575).
         let of = maps.iter().map(|(level, tiles)| {
             let its = tiles.iter().filter(|it| *it.1 == kind);
+            let its = its.filter(|it| eyes.known(*it.0, *level));
             (*level, its.map(|it| *it.0).collect::<Vec<_>>())
         });
         let most = of.max_by_key(|(_, tiles)| tiles.len());
@@ -771,6 +924,8 @@ pub(crate) fn districts(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
         let sum = tiles.iter().fold((0.0, 0.0), |sum, at| {
             (sum.0 + at.0 as f32, sum.1 + at.1 as f32)
         });
+        let middle = (sum.0 / many, sum.1 / many);
+        let middle = eyes.seen(middle, level, Some(&tiles)).unwrap_or(middle);
         let with = [
             ("count", tiles.len().to_string()),
             ("level", level.to_string()),
@@ -778,7 +933,7 @@ pub(crate) fn districts(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
         walk.extend(said(say, lot, &with).map(|line| Stopover {
             title: title.clone(),
             line,
-            at: (sum.0 / many, sum.1 / many),
+            at: middle,
             level,
             heat: Some(at),
         }));
@@ -818,7 +973,7 @@ pub(crate) fn found(eyes: &Eyes<'_>, place: Entity, lot: usize) -> Option<Vec<St
         Some(Stopover {
             title: says.title("found_title"),
             line,
-            at: middle,
+            at: eyes.seen(middle, level, None)?,
             level,
             heat: None,
         })

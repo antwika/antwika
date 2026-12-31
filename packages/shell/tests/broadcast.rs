@@ -470,7 +470,8 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
     let known = [
         "who", "other", "the", "level", "where", "amount", "ago", "recap", "holds", "pack",
         "packs", "worn", "wornby", "making", "takes", "done", "use", "stock", "years", "trade",
-        "jobs", "coins", "debt", "friend", "foe", "hurt", "nth",
+        "jobs", "coins", "debt", "friend", "foe", "hurt", "nth", "shop", "site", "ware", "pays",
+        "seller",
     ];
     let stories = cast.stories.iter().flat_map(|it| {
         assert!(!it.title.is_empty() && !it.say.is_empty() && it.tiles > 3);
@@ -1023,7 +1024,7 @@ fn what_is_told_away_from_the_colony_is_drawn_with_the_things_as_they_look() {
     ];
     assert!(away.iter().any(|title| said.contains(title)), "{said}");
     // One looked at closer, a thing just made, and a walk round it all (D-563).
-    for of in ["[WHAT IT OWNS]", "[FRESH FROM THE BENCH]", "more stops"] {
+    for of in [" OWNS]", "[FRESH FROM THE BENCH]", "more stops"] {
         assert!(said.contains(of), "{of} in {said}");
     }
     assert!(
@@ -1098,6 +1099,8 @@ fn two_that_come_to_blows_are_shown_in_blood_and_dust_and_what_came_of_it_counte
     let said = said.unwrap().join("\n");
     assert!(said.contains("[FISTS]"), "{said}");
     assert!(said.contains("[AFTER THE FIGHT]"), "{said}");
+    // And, that being grave, once more, slowly (D-581).
+    assert!(said.contains("[REPLAY]"), "{said}");
     assert!(bloody > 200, "{bloody} pixels of it");
 }
 

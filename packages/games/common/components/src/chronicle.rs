@@ -79,6 +79,12 @@ pub const OUSTED: u32 = 34;
 pub const BRAWLED: u32 = 35;
 /// Bled to death of a deep cut that nobody had sewn (D-571).
 pub const BLED: u32 = 36;
+/// Bought of `other` (D-575): `amount` is a thousand for each number of the kind
+/// it got, and the coins it gave, none if it gave goods.
+pub const TRADED: u32 = 37;
+/// Saw how much more `other` has than itself, and could not stomach it
+/// (D-578).
+pub const ENVIED: u32 = 38;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

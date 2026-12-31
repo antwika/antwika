@@ -12463,8 +12463,11 @@ off, too short a memory, spikes passed over, and laws that never changed.
 
 - **D-571: wounds that bleed can kill.** Each takes a point of the heart (of
   the part itself, if that is a vital one) every so many ticks, on its own, so
-  that they add up (the owner's word): a deep cut every 14 in a vital part and
-  every 16 in a limb, till it is sewn; a lesser cut every 40, till it clots.
+  that they add up (the owner's word): a deep cut every 47 in a vital
+  part and every 80 in a limb, till it is sewn; a lesser cut every 200, till it
+  clots. What bleeds does not mend meanwhile. It did at first, against a drain
+  three to five times as fast: a cut alone killed as slowly, but several within
+  seconds of a brawl, before anybody could come. The dead bleed no more.
   Deaths of it are told as such ("Bled out", note 36), and the report of a body
   says it needs a stitch. So that they can be sewn in time: a wound that nobody
   living can see to makes a diagnostician and a suturer of whoever fits best, at
@@ -12480,6 +12483,46 @@ off, too short a memory, spikes passed over, and laws that never changed.
   while, under whoever stands on it: the renderer has a layer for marks,
   beneath the creatures. When nothing goes on, the channel looks deeper into
   the colony before it repeats the story so far.
+
+- **D-574: a wound comes before a bed and a burial.** Seeing to a wound
+  outweighs all but fighting and fleeing (`wound_want`), for the healer's own
+  wounds too: the only one who could look at them lay down with its own, and died
+  of them. What the dead wear that is too heavy to lift is emptied first, thing by
+  thing, and what cannot be lifted at all is buried with them: one stood for good
+  over a full pack.
+
+- **D-575: the channel shows what it speaks of.** A trade has a picture of who
+  gives what to whom (note 37, and while the two are at it); what is being built
+  has its name and how far it is over its place; a place built is called by its
+  name; what one owns has whose it is over it; how much of a thing there is, and
+  how far along it is, is told in words, not in hundredths. A walk round the
+  districts, and through a cave, looks only at what is known: `known` names the
+  component whose bits say so.
+- **D-576: drawn as it is.** One on its way to bed walks there, and lies down once
+  it is there; the tool one works with is in the hand that swings; a bruise, or a
+  stomach upset by bad food, draws no blood (`draws`). A site is cleared before the
+  blocks lying by it are taken up, and what is cleared off it is carried off it:
+  each habit undid the other's work, for good.
+- **D-577: the tool for the work.** Whoever is about to fell takes an axe that
+  lies ready first, and so any craftsman a tool of its trade better than it has;
+  one axe is kept ready at the carpenter's bench. The axe is in the hand while it
+  fells. One with an axe is sooner sent.
+- **D-578: some have more than others.** Every so often each dwarf holds what it
+  has against what the richest has: it sinks the more it lacks, and the less it
+  cares for others, and cools to that one, unless a friend; seeing it, it is told
+  of (note 38). It sinks nobody below `envy_till`: without that, two colonies in
+  seven went down for good, the miserable having ever less. And fine things in sight make one content, no more, and slowly:
+  before, three chairs lifted whoever saw them by six a tick, so that everybody
+  was in bliss within minutes and nothing else told.
+- **D-579: a workshop is built of what stands in it.** A tailor's is a table and
+  cloth to cut on it, an apothecary's a table and jars, a forge has a tub to
+  quench in, a still a kettle, a pipe and a barrel.
+- **D-580: a child is drawn as one,** small and beardless, its head large on it:
+  the figure `young` names, while one has a `Youth`.
+- **D-581: a replay, now and then.** What is graver than `replays` says is kept
+  as it is shown, and shown again slowly and close once it is told; seven minutes
+  apart at the least. The session keeps the ticks (`film`), and the channel says
+  when (`replay`).
 
 ## Open questions
 

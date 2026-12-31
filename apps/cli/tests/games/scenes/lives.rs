@@ -159,6 +159,18 @@ fn a_buyer_calls_its_seller_and_deals_once_it_is_heeded() {
         value(world, "Attached", hammer).unwrap()[0] != had
     });
     assert!(dealt, "and has it after");
+    // D-575: it is told of, with what was bought and what for.
+    let noted = |world: &World| {
+        let mut notes = values(world, "Note").into_iter();
+        let trade = notes.find(|(_, note)| note[2] == 37)?.1;
+        Some((trade[0], trade[3], trade[6] / 1000))
+    };
+    let (world, told) = scene.play_until(400, |world| noted(world).is_some());
+    assert!(told);
+    assert_eq!(
+        noted(&world),
+        Some((buyer, seller, kind_number("bronze-hammer")))
+    );
 }
 
 #[test]
@@ -188,6 +200,7 @@ fn a_dwarf_thinks_of_what_befell_it_lately() {
         (18, "new_friend"),
         (20, "robbed"),
         (22, "cave_in"),
+        (38, "envious"),
     ] {
         thinks(what, of);
     }
@@ -473,6 +486,23 @@ fn what_the_dead_had_is_taken_off_it_for_its_heir_before_it_is_buried() {
         mind[0] == word("tasks", "outfit") && root(world, pick) == heir
     };
     assert!(bare.play_until(4000, comes).1, "the pick, by its heir");
+}
+
+#[test]
+fn a_pack_too_heavy_to_lift_is_emptied_before_its_dead_is_buried() {
+    // D-574: five stones in the dead one's pack, two kilograms each: over the
+    // eight that two hands lift.
+    let scene = Scene::new("plan-pair")
+        .housed(2)
+        .grave((24, 12))
+        .work_stack("stones", "stone", 5, "backpack-1")
+        .dead("dwarf-1");
+    let body = scene.slot("dwarf-1");
+    let laid = |world: &World| value(world, "Dead", body).is_some_and(|dead| dead[1] > 0);
+    let (world, in_grave) = scene.play_until(3000, laid);
+    assert!(in_grave, "in its grave");
+    let pack = scene.slot("backpack-1");
+    assert_ne!(value(&world, "Attached", pack).unwrap()[0], body);
 }
 
 #[test]

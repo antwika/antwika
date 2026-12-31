@@ -236,6 +236,21 @@ fn a_mason_clears_a_walls_site_of_what_lies_on_it_before_it_builds() {
 }
 
 #[test]
+fn a_site_is_cleared_before_the_blocks_lying_by_it_are_taken_up() {
+    // D-576: a goblet on the wall's site, and its block lying right beside it.
+    // Before, the mason set the block down to clear the site, took it up to
+    // build, and so on for good.
+    let scene = Scene::new("plan-pair")
+        .work_add(&marked("wall-mark", 6, (19, 15)))
+        .work_add(&left_at("litter", "gold-goblet", (19, 15)))
+        .work_add(&left_at("block", "stone-block", (18, 14)));
+    let (world, built) = scene.play_until(3000, |world| !values(world, "Wall").is_empty());
+    assert!(built);
+    let tile = value(&world, "Tile", scene.slot("litter")).unwrap();
+    assert_ne!(tile[..2], [19, 15]);
+}
+
+#[test]
 fn a_rooms_door_is_built_with_its_walls_before_the_next_rooms_walls() {
     // A wall and the door of one room marked, then a wall of the next,
     // and three blocks in the mason's store: enough for the first room's

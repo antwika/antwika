@@ -223,6 +223,70 @@ fn warn(overlay: &mut Overlay, at: (f32, f32), tone: Tone, age: f32, (zoom, k): 
     }
 }
 
+/// Over what is shown again (D-581): that it is, by whom it is, and how it goes.
+pub(crate) fn replaying(overlay: &mut Overlay, (told, age): (&str, f32), size: (f32, f32)) {
+    let k = unit(size) * FONT;
+    // A flash as it cuts to it, and the lines of an old tape.
+    let flash = (1.0 - age / 0.35).clamp(0.0, 1.0);
+    overlay.fill((0.0, 0.0), size, [255, 255, 255, (flash * 210.0) as u8]);
+    let step = 6.0 * k;
+    for row in 0..(size.1 / step) as u32 {
+        overlay.fill((0.0, row as f32 * step), (size.0, 1.0 * k), [0, 0, 0, 34]);
+    }
+    let bar = 26.0 * k;
+    let black = [6, 6, 10, 255];
+    overlay.fill((0.0, 0.0), (size.0, bar), black);
+    overlay.fill((0.0, size.1 - bar), (size.0, bar), black);
+    // It blinks, as such do.
+    let large = 2.0 * k;
+    let y = (bar - CELL.1 * large) / 2.0;
+    let mut x = 10.0 * k;
+    if ((age * 1.6) as u32).is_multiple_of(2) {
+        overlay.fill((x, y + 1.0 * k), (12.0 * k, 12.0 * k), [225, 40, 40, 255]);
+    }
+    x += 18.0 * k;
+    overlay.text((x, y), large, [245, 245, 245, 255], "REPLAY");
+    let room = ((size.0 - 16.0 * k) / (CELL.0 * k * 1.2)).max(1.0) as usize;
+    let told: String = told.chars().take(room).collect();
+    let across = wide(&told, k * 1.2);
+    let at = (
+        (size.0 - across) / 2.0,
+        size.1 - bar + (bar - CELL.1 * k * 1.2) / 2.0,
+    );
+    overlay.text(at, k * 1.2, [245, 230, 190, 255], &told);
+}
+
+/// Over the place where something is being built: what it will be, and how far
+/// it is (D-575).
+pub(crate) fn rising(
+    overlay: &mut Overlay,
+    built: &crate::deeper::Built,
+    camera: &Camera,
+    size: (f32, f32),
+    faces: Faces<'_>,
+) {
+    let k = unit(size) * FONT;
+    let x = (built.at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0;
+    // A place for work is three tiles across: over the whole of it.
+    let over = if built.look.is_some() { 1.0 } else { 0.0 };
+    let foot = (built.at.1 - over - camera.center.1) * camera.zoom + size.1 / 2.0 - 5.0 * k;
+    let icon = built.look.map_or(0.0, |_| 18.0 * k);
+    let name = built.name.to_uppercase();
+    let w = (wide(&name, k) + icon + 10.0 * k).max(54.0 * k);
+    let h = icon.max(10.0 * k) + 11.0 * k;
+    let (left, top) = (x - w / 2.0, foot - h);
+    overlay.fill((left, top), (w, h), [14, 14, 22, 215]);
+    built.look.into_iter().for_each(|look| {
+        let corner = (left + 3.0 * k, top + 3.0 * k);
+        card::pictured(overlay, faces, look, corner, icon - 2.0 * k);
+    });
+    let y = top + (h - 8.0 * k - CELL.1 * k) / 2.0;
+    overlay.text((left + icon + 5.0 * k, y), k, [245, 230, 190, 255], &name);
+    let (room, bar) = (w - 6.0 * k, (left + 3.0 * k, top + h - 6.0 * k));
+    overlay.fill(bar, (room, 3.5 * k), [255, 255, 255, 40]);
+    overlay.fill(bar, (room * built.done, 3.5 * k), [255, 196, 70, 255]);
+}
+
 /// Over those `shot` is about: their names under their feet, and what pops up
 /// over the first.
 fn about(
@@ -277,8 +341,10 @@ fn about(
         .zip(shot.names.first())
     {
         let grown = popped(since, 0.5).max(0.0);
-        let (x, y) = on_screen(*at, -0.7 - 0.06 * (since * 3.0).sin());
         let side = (camera.zoom * 1.1).min(60.0 * k) * grown;
+        // Right over its head, however near the view is (D-575).
+        let (x, y) = on_screen(*at, -0.32 - 0.04 * (since * 3.0).sin());
+        let y = y - side * 0.5;
         for ray in 0..10_u8 {
             let turn = f32::from(ray) / 10.0 * std::f32::consts::TAU + since * 0.8;
             let (dx, dy) = (turn.cos() * side, turn.sin() * side);
@@ -853,6 +919,48 @@ mod tests {
                 assert!(!overlay.quads().is_empty(), "{size:?} {at:?}");
             }
         }
+    }
+
+    #[test]
+    fn what_is_being_built_stands_over_its_place_with_how_far_it_is() {
+        // D-575.
+        let camera = Camera {
+            center: (0.0, 0.0),
+            zoom: 32.0,
+        };
+        let gold = |look: Option<card::Look>, done: f32| {
+            let built = crate::deeper::Built {
+                name: "door".into(),
+                look,
+                done,
+                at: (0.0, 0.0),
+                level: 0,
+            };
+            let mut overlay = Overlay::default();
+            rising(&mut overlay, &built, &camera, (640.0, 360.0), &|_| Some(3));
+            let bar = [255, 196, 70, 255];
+            let bar = overlay.quads().iter().find(|quad| quad.color == bar);
+            bar.map(|quad| (quad.size.0, quad.at.1)).unwrap()
+        };
+        let (little, much) = (gold(None, 0.1), gold(None, 0.9));
+        assert!(much.0 > little.0 * 8.0);
+        // Over the whole of a place for work.
+        assert!(gold(Some(card::Look::Shop(1)), 0.5).1 < little.1);
+    }
+
+    #[test]
+    fn what_is_shown_again_says_so_and_flashes_first() {
+        // D-581.
+        let drawn = |age: f32| {
+            let mut overlay = Overlay::default();
+            replaying(&mut overlay, ("They came to blows", age), (640.0, 360.0));
+            let quads = overlay.quads();
+            let flash = quads.iter().find(|quad| quad.color[..3] == [255; 3]);
+            let red = quads.iter().any(|quad| quad.color == [225, 40, 40, 255]);
+            (flash.map_or(0, |quad| quad.color[3]), red)
+        };
+        assert!(drawn(0.0).0 > 150 && drawn(1.0).0 == 0);
+        assert!(drawn(0.1).1 && !drawn(0.8).1, "it blinks");
     }
 
     #[test]

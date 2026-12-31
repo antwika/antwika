@@ -183,6 +183,11 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   lies there after is in `burst.rs` (D-573); brawls are
   `body/src/brawl.rs` (D-562). A new kind of component a thing may have wants a
   line in `purposes`, or nobody is told what the thing is good for.
+- **Tension** (D-578): envy is in `mood/src/feel.rs`, its settings in the `feel`
+  system's config (`envy`, `envy_every`, `envy_least`, `envious`) and in the
+  tuning (`beauty_till`, `beauty_every`). To weigh a change of mood, play several
+  worlds and look at the spread, not the mean; to find what lifts a mood, branch
+  from a tape with each setting off in turn.
 - **What it reports** (D-554 to D-557): `packages/shell/src/report.rs`, its
   pictures in `card/goods.rs`, its words in `broadcast.report` of the
   appearance. Add a line to `words` or `details` freely: it is said only if
