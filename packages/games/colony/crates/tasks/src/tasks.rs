@@ -6271,7 +6271,8 @@ fn mind<'a>(
                         so(trades::holds(held, roles::DIAGNOSTICIAN)),
                     ),
                 ];
-                place(places::WOUNDED, at, false, other, &senses)
+                let (x, y) = at;
+                place_on(places::WOUNDED, (x, y, level_of(other)), other, &senses)
             }));
             // A friend on another level is a climb away, by how many
             // levels, as a load there is (D-172, D-196).
@@ -8741,7 +8742,13 @@ fn mind<'a>(
                     .find(|&&(other, ..)| thing(other) == dwarf.aid)
                     .map(|&(_, at, ..)| at)
                 {
-                    Some(at) => target = on_level(at),
+                    // On whichever level it is by now (D-571).
+                    Some(at) => {
+                        target = Destination {
+                            z: level_of(dwarf.aid.slot),
+                            ..on_level(at)
+                        }
+                    }
                     None => stop(&mut dwarf, &mut target, MINE),
                 }
             }

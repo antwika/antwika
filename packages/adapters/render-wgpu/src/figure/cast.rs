@@ -57,6 +57,7 @@ struct Reads {
     falls: Option<u32>,
     aims: Option<(Word, Word, Vec<String>)>,
     minds: Option<Word>,
+    turned: BTreeMap<String, u8>,
     geared: bool,
 }
 
@@ -94,6 +95,7 @@ impl Reads {
             falls: falls.transpose()?,
             aims: aims.transpose()?,
             minds: figure.minds.as_ref().map(of).transpose()?,
+            turned: figure.turned.clone(),
             geared: figure.geared,
         })
     }
@@ -397,6 +399,9 @@ impl Cast {
     /// tile it works; none, if at nothing.
     fn looks_at(&self, world: &World, stage: &Stage, clip: &str) -> Option<u8> {
         let reads = self.reads.get(&stage.figure)?;
+        if let Some(&way) = reads.turned.get(clip) {
+            return Some(way);
+        }
         let slot = stage.entity.slot;
         let to = |x: u32, y: u32| {
             let (id, across, down) = self.position;
@@ -531,7 +536,11 @@ impl Cast {
             let (cell, is) = last.unwrap_or_else(|| (cells.cell(&self.book, &of), of));
             actor.shown = Some(is);
             let rolls = rolls.get(&actor.stage.entity).copied();
-            let hop = rolls.map_or(actor.stage.hop, |_| (0.0, 0.0));
+            // At work or on the floor it does not hop: at a bench it did with
+            // each thing it took up (D-571).
+            let idle = ["stand", "stand-load", "walk", "walk-load"];
+            let hops = rolls.is_none() && idle.contains(&actor.stance.clip.as_str());
+            let hop = if hops { actor.stage.hop } else { (0.0, 0.0) };
             let by = rolls.unwrap_or_default();
             let at = |at: (f32, f32)| (at.0 + CORNER.0 + by.0, at.1 + CORNER.1 + by.1);
             let sprite = Sprite {
@@ -824,6 +833,23 @@ mod tests {
             tick(&mut cast, &mut world, of, east, east);
         }
         assert_eq!(seen(&cast), ("dig".into(), 0));
+        // At a bench, its back to the viewer, whatever it minds; and it does
+        // not hop there with each thing it takes up (D-571).
+        put(&mut world, "Mind", of, 0, 3);
+        for _ in 0..5 {
+            tick(&mut cast, &mut world, of, east, east);
+        }
+        assert_eq!(seen(&cast), ("craft".into(), 4));
+        let hops = |cast: &mut Cast| {
+            let actor = cast.actors.get_mut(&of).unwrap();
+            actor.stage.hop = (0.2, 0.4);
+            cast.sprites(1.0)[0].hop
+        };
+        assert_eq!(hops(&mut cast), (0.0, 0.0));
+        put(&mut world, "Mind", of, 0, 0);
+        for _ in 0..25 {
+            tick(&mut cast, &mut world, of, east, east);
+        }
         // Standing idle, the same.
         put(&mut world, "Mind", of, 1, 0);
         tick(&mut cast, &mut world, of, here, east);
@@ -831,6 +857,7 @@ mod tests {
             tick(&mut cast, &mut world, of, east, east);
         }
         assert_eq!(seen(&cast), ("stand".into(), 1));
+        assert_eq!(hops(&mut cast), (0.2, 0.4));
         // Asleep it lies across, its eyes shut.
         put(&mut world, "Rest", of, 0, 1);
         tick(&mut cast, &mut world, of, east, east);

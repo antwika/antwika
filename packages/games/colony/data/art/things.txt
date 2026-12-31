@@ -386,3 +386,7 @@ look-bin 5 10
 # Trousers, with a pocket at each hip (D-526).
 look-trousers 6 10
   tags: layer
+look-helmet 7 10
+  tags: layer
+look-hat 8 10
+  tags: layer

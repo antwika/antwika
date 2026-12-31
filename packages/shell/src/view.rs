@@ -2,6 +2,7 @@
 
 use crate::Framing;
 use crate::broadcast::{Alerts, Director};
+use crate::burst::Stains;
 use crate::controls::Input;
 use crate::insight::Almanac;
 use crate::sheet::{pick_all, pick_drawn};
@@ -114,22 +115,25 @@ fn brightened(image: &mut Image, by: u32) {
     }
 }
 
-/// `overlay`, under it what flies where something just happened (D-562).
+/// `overlay`, under it what flies where something just happened (D-562), and what
+/// of it has come to lie, which is under whoever walks there (D-573).
 fn flying(
     overlay: Overlay,
+    stains: &mut Stains,
     eyes: Option<crate::Eyes<'_>>,
     (camera, size, level): (&Camera, (u32, u32), i32),
     blend: f32,
     drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
-) -> Overlay {
-    let Some(eyes) = eyes else {
-        return overlay;
-    };
+) -> (Overlay, Overlay) {
+    let mut layers = <(Overlay, Overlay)>::default();
     let size = (size.0 as f32, size.1 as f32);
-    let mut under = Overlay::default();
-    crate::burst::bursts(&mut under, &eyes, (camera, size, level), blend, drawn);
-    under.append(overlay);
-    under
+    eyes.iter().for_each(|eyes| {
+        let sight = (camera, size, level);
+        crate::burst::bursts(&mut layers, stains, eyes, sight, blend, drawn);
+    });
+    let (decals, mut flies) = layers;
+    flies.append(overlay);
+    (flies, decals)
 }
 
 /// Joins `relative` to the folder of `file`, removing `.` and `..`.
@@ -392,8 +396,9 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         options.level,
         |entity| scene.drawn_at(entity, 0.0),
     );
-    let overlay = flying(
+    let (overlay, decals) = flying(
         overlay,
+        &mut Stains::default(),
         crate::eyes(world, inspect, position),
         (&camera, options.size, options.level),
         0.0,
@@ -409,6 +414,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
             keys: scene.layers(),
             sprites: scene.sprites(),
             pictures: &scene.pictured(),
+            decals: (&decals, scene.floor()),
             overlay: &overlay,
         },
         &camera,
@@ -446,6 +452,7 @@ pub fn televised(
         .map_or(1, |cast| cast.clock.max(1));
     let frame = 1.0 / clock as f32;
     let (mut said, mut pictures) = (Vec::new(), 0_usize);
+    let mut stains = Stains::default();
     let mut on: Option<(crate::Event, String)> = None;
     let mut due = 0.0_f32;
     for at in 0..(seconds * clock as f32) as u32 {
@@ -493,8 +500,9 @@ pub fn televised(
             level,
             |entity| scene.drawn_at(entity, 1.0),
         );
-        let overlay = flying(
+        let (overlay, decals) = flying(
             overlay,
+            &mut stains,
             crate::eyes(world, inspect, position),
             (&camera, size, level),
             1.0,
@@ -509,6 +517,7 @@ pub fn televised(
                 keys: scene.layers(),
                 sprites: scene.sprites(),
                 pictures: &scene.pictured(),
+                decals: (&decals, scene.floor()),
                 overlay: &overlay,
             },
             &camera,
@@ -586,6 +595,8 @@ pub struct View {
     since: f32,
     /// How far a skip has got, and the seconds of play left of it (D-566).
     skipping: Option<(f32, u64)>,
+    /// What was thrown and lies where it fell (D-573).
+    stains: Stains,
 }
 
 impl View {
@@ -638,6 +649,7 @@ impl View {
             almanac: Almanac::default(),
             since: 0.0,
             skipping: None,
+            stains: Stains::default(),
         })
     }
 
@@ -1189,8 +1201,9 @@ impl View {
             level,
             |entity| scene.drawn_at(entity, blend),
         );
-        let overlay = flying(
+        let (overlay, decals) = flying(
             overlay,
+            &mut self.stains,
             crate::eyes(world, self.inspect.as_ref(), &self.position),
             (&self.shown, screen, level),
             blend,
@@ -1205,8 +1218,8 @@ impl View {
             target,
             &self.shown,
             screen,
-            self.scene.sprites(),
-            blend,
+            (self.scene.sprites(), blend),
+            (&decals, self.scene.floor()),
             &overlay,
         );
     }

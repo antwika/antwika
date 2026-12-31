@@ -570,6 +570,12 @@
         // What a bed weighs more for each it is fond of asleep close by
         // (D-502).
         "dear_draw",
+        // How much more a healer wants to see to a wound, which bleeds, than to
+        // its other work (D-571).
+        "wound_want",
+        // One in a hospital bed sleeps there with less than one part in this
+        // many of its rest left (D-571).
+        "nod_parts",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

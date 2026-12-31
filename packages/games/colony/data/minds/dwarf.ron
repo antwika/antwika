@@ -407,7 +407,8 @@
         // rules before it keep their numbers.
         (name: "keep a well", task: "keep", places: "wells", when: "has_worker && suits",
             score: "work + eager + role_bonus - away - climb"),
-        // The suturer's and the bone setter's work: a wound another has
+        // The suturer's and the bone setter's work: a wound another has, or
+        // it has itself, on any level, before most else (D-571),
         // that will not heal of
         // itself, a deep cut or a broken bone, tended where the patient is
         // (D-427). Last, as the keeper's.
@@ -424,12 +425,12 @@
             when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most && fuel * lamp_low_parts > lamp_most",
             score: "lamp_want - away - climb"),
         (name: "tend a wound", task: "heal", places: "wounded",
-            when: "has_worker && treats && known && free && not_me && same_level",
-            score: "work + eager + role_bonus + care - away"),
+            when: "has_worker && treats && known && free",
+            score: "work + eager + role_bonus + wound_want + care - away - climb"),
         // The diagnostician's: a wound not yet looked at (D-428).
         (name: "examine a wound", task: "diagnose", places: "wounded",
-            when: "has_worker && diagnoses && !known && free && not_me && same_level",
-            score: "work + eager + role_bonus + care - away"),
+            when: "has_worker && diagnoses && !known && free",
+            score: "work + eager + role_bonus + wound_want + care - away - climb"),
         // Blood lying on the floor scrubbed up, by the dwarves who care,
         // the more the more they do (D-433). Last, as the healers'.
         (name: "scrub up blood", task: "scrub", places: "blood", when: "has_worker && free",
@@ -794,8 +795,10 @@
         (name: "sleeping", part: "body", when: "task == sleep && arrived && rested < rested_most", branches: [
             (holding: "always", act: "lie"),
         ]),
-        // In a hospital bed it lies, convalescing (D-428).
-        (name: "convalescing", part: "body", when: "task == convalesce && arrived", branches: [
+        // In a hospital bed it lies, convalescing (D-428); and sleeps there once
+        // it is somewhat tired: rested, it nodded off and woke every third tick
+        // (D-571).
+        (name: "convalescing", part: "body", when: "task == convalesce && arrived && rested * nod_parts < rested_most", branches: [
             (holding: "always", act: "lie"),
         ]),
         // Sleeping rough, it lies down where it is (D-230).

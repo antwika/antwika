@@ -1,8 +1,8 @@
 //! The `injury` system.
 
 use colony_core::injury::{
-    ACHE, BROKEN, FAILING, Healing, InjuryReads, InjuryWrites, bleeds, chronic, needs_tending,
-    supply_for,
+    ACHE, BROKEN, FAILING, Healing, InjuryReads, InjuryWrites, bleeds, chronic, drains,
+    needs_tending, supply_for,
 };
 use colony_core::tuning::tuned;
 #[allow(unused_imports)]
@@ -15,6 +15,7 @@ impl CpuKernel for Injure {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = InjuryReads::of(kernel);
         let healing = Healing {
+            bruise_at: tuned(kernel, "bruise_at")?,
             cut_at: tuned(kernel, "cut_at")?,
             deep_at: tuned(kernel, "deep_at")?,
             broken_at: tuned(kernel, "broken_at")?,
@@ -35,6 +36,14 @@ impl CpuKernel for Injure {
         let ail_odds: u32 = tuned(kernel, "ail_odds")?;
         let fails_every = tuned::<u64>(kernel, "fails_every")?.max(1);
         let seed = kernel.seed();
+        // Each wound that bleeds takes a point of its body's heart every so many
+        // ticks (D-571), the sooner of a part it cannot live without; a cut the
+        // slowest, till it clots.
+        let drain_every: (u64, u64, u64) = (
+            tuned(kernel, "drains_heart")?,
+            tuned(kernel, "drains_limb")?,
+            tuned(kernel, "drains_cut")?,
+        );
         // A cut bleeds till it clots, `clots` ticks (D-484).
         let clots: u32 = tuned(kernel, "clots")?;
         let bleed_every = tuned::<u64>(kernel, "bleed_every")?.max(1);
@@ -125,6 +134,9 @@ impl CpuKernel for Injure {
         }
         // The wounds there are, healing; tended where a healer is.
         let mut wounded: BTreeSet<u32> = BTreeSet::new();
+        // What each wound that bleeds takes this tick, out of which part of
+        // whom: they add up.
+        let mut drained: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
         for (part, words) in wounds.entries() {
             wounded.insert(part);
             let mut wound = Wound::read(words);
@@ -209,6 +221,19 @@ impl CpuKernel for Injure {
                     .into_iter()
                     .for_each(|words| Harm { amount: 1 }.write(words));
             }
+            let vital = reading.vital.get(part).is_some();
+            // Out of the heart, or, of one with none or where the part itself is
+            // such, out of that.
+            let every = drains(&wound, vital, bleeding, drain_every);
+            let due = |every: &u64| tick.wrapping_add(u64::from(part)).is_multiple_of(*every);
+            if every.filter(due).is_some() {
+                let parts = links.parts_of(body);
+                let mut hearts = parts.iter().copied();
+                let heart = hearts.find(|&part| reading.heart.get(part).is_some());
+                let from = heart.filter(|_| !vital).unwrap_or(part);
+                let lost = &mut drained.entry(from).or_insert((body, 0)).1;
+                *lost = lost.saturating_add(1);
+            }
             if wound.left == 0 {
                 commands.push(PluginCommand::Remove {
                     entity: entity(generations, part),
@@ -234,6 +259,27 @@ impl CpuKernel for Injure {
                 });
             }
             wound.write(words);
+        }
+        // And the last of it is told of, a point that mends this tick or the next, on
+        // which it lands, counted.
+        let told = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let mends = [tick, tick.wrapping_add(1)]
+            .iter()
+            .any(|at| at.is_multiple_of(common_components::hold::MEND_EVERY));
+        let mends = u32::from(mends);
+        for (from, (body, lost)) in drained {
+            let left = reading.health.get(from).map(Health::read);
+            let last =
+                left.is_some_and(|it| it.amount > 0 && it.amount.saturating_add(mends) <= lost);
+            commands.extend(last.then(|| {
+                let who = entity(generations, body);
+                let bled = note(who, chronicle::BLED, Entity::NONE, told, 0);
+                PluginCommand::Spawn(vec![(InjuryWrites::note, bled.to_words())])
+            }));
+            value_mut(harms, from).into_iter().for_each(|words| {
+                let amount = Harm::read(words).amount.saturating_add(lost);
+                Harm { amount }.write(words);
+            });
         }
         // Those that come down with an ailment of age (D-536): a joint, a hand
         // or a foot, or an organ, one that has no wound.
@@ -328,6 +374,7 @@ mod tests {
     fn harm_leaves_a_wound_of_a_kind_by_how_much_and_each_heals_in_its_time() {
         // D-427.
         let healing = Healing {
+            bruise_at: 2,
             cut_at: 8,
             deep_at: 15,
             broken_at: 25,

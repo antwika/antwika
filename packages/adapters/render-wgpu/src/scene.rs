@@ -1095,6 +1095,14 @@ impl Scene {
         Some(self.layer(first))
     }
 
+    /// The layer creatures are on, over all that lies on the floor: what lies
+    /// there and is no thing, blood, is drawn just under it (D-573). Over all
+    /// layers, in a scene with none.
+    #[must_use]
+    pub fn floor(&self) -> usize {
+        self.stage().unwrap_or(self.layers.len())
+    }
+
     /// The layer of the rule `rule`.
     fn layer(&self, rule: usize) -> usize {
         (self.layers.len().saturating_sub(1))

@@ -257,7 +257,9 @@ impl Director {
                     return;
                 }
                 self.watched = 0.0;
-                let more = !away && self.feature(eyes);
+                // What was worked out of the colony, before what was told is
+                // told once more.
+                let more = (!away && self.feature(eyes)) || self.explain(eyes, None);
                 if !more && !self.recap(eyes, None) {
                     self.open(eyes);
                 }

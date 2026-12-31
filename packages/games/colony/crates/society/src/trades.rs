@@ -2,7 +2,7 @@
 
 use colony_core::trades::{
     Asks, Calls, Hand, RolesReads, RolesWrites, Weights, change, changed, heir, holds, order,
-    practised_in,
+    practised_in, pressed,
 };
 #[allow(unused_imports)]
 use colony_core::*;
@@ -103,6 +103,13 @@ impl CpuKernel for Roles {
         };
         let mut wrote: BTreeSet<u32> = BTreeSet::new();
         let entity_of = |slot: u32| entity(generations, slot);
+        // A wound with nobody to see to it waits for no turn (D-571).
+        if let Some((slot, role)) = pressed(&hands(&roles_now), &calls)
+            && let Some(called) = roles_now.get_mut(&slot)
+        {
+            (called.held, called.since) = (changed(called.held, role, true), now);
+            wrote.insert(slot);
+        }
         // The manager: its order carried out once it stands beside the
         // one it tells; one no longer wanted, or whose dwarf is gone,
         // forgotten; and, on its turn, a new one.
@@ -343,6 +350,32 @@ mod tests {
             &[(roles::MINER, 1, 0)],
         );
         assert_eq!(after, vec![bit(roles::MINER)]);
+    }
+
+    #[test]
+    fn a_wound_nobody_can_see_to_is_answered_at_once_by_the_one_best_fit() {
+        // D-571: out of turn, and however many roles it holds; by nobody more
+        // while one does. The architect only if it is alone.
+        let waiting = [(roles::DIAGNOSTICIAN, 0, 0), (roles::SUTURER, 2, 2)];
+        let (miner, sews) = (bit(roles::MINER), bit(roles::SUTURER));
+        let architect = bit(roles::ARCHITECT);
+        let all = [
+            (1, architect, 0, true),
+            (2, miner | 2, 0, true),
+            (3, miner, 0, true),
+        ];
+        let after = run_roles(&all, &waiting);
+        assert_eq!(after, vec![architect, miner | 2, miner | sews]);
+        let again: Vec<_> = all
+            .iter()
+            .zip(after)
+            .map(|(it, held)| (it.0, held, 0, true))
+            .collect();
+        assert_eq!(
+            run_roles(&again, &waiting),
+            again.iter().map(|it| it.1).collect::<Vec<_>>()
+        );
+        assert_eq!(run_roles(&all[..1], &waiting), vec![architect | sews]);
     }
 
     const W: Weights = Weights {

@@ -178,6 +178,29 @@ pub fn wanted(role: u32, calls: &Calls, hands: u32, weights: Asks) -> u32 {
     }
 }
 
+/// Who takes up which healer's trade at once, waiting for no turn and however
+/// many it holds (D-571): one that has wounds waiting and that nobody holds.
+/// They bleed meanwhile, and each looks about it but every few minutes. The
+/// architect, only if it is alone.
+pub fn pressed(hands: &[Hand], calls: &Calls) -> Option<(u32, u32)> {
+    let healers = [roles::DIAGNOSTICIAN, roles::SUTURER, roles::BONESETTER];
+    let waits = |role: &u32| calls.get(role).is_some_and(|call| call.0 > 0);
+    let nobody = |role: &u32| !hands.iter().any(|hand| holds(hand.held, *role));
+    let role = healers
+        .into_iter()
+        .find(|role| waits(role) && nobody(role))?;
+    let best = hands.iter().max_by_key(|hand| {
+        (
+            !holds(hand.held, roles::ARCHITECT),
+            !hand.shuns(role),
+            hand.takes_to(role),
+            holds(hand.practised, role),
+            std::cmp::Reverse((count(hand.held), hand.slot)),
+        )
+    })?;
+    Some((best.slot, role))
+}
+
 /// How many of those who hold `held` hold each role.
 pub fn holders(held: &[u32]) -> BTreeMap<u32, u32> {
     let mut holding: BTreeMap<u32, u32> = BTreeMap::new();

@@ -589,6 +589,14 @@
         (at: "mason-bench", takes: [("stone", 2)], makes: "stone-urn", work: 150, keeps: true, role: "mason"),
         (at: "mason-bench", takes: [("stone-block", 1)], makes: "stone-pipe", yields: 6, work: 90, keeps: true, role: "mason"),
 
+        // For the head (D-572): cloth and straw at the tailor's, metal beaten to
+        // shape on the anvil.
+        (at: "tailors-table", takes: [("dusk-barley", 3), ("red-cloth", 1)], makes: "straw-hat", work: 60, keeps: true, role: "tailor"),
+        (at: "tailors-table", takes: [("cloth", 1), ("moss-thread", 1)], makes: "cloth-cap", work: 60, keeps: true, role: "tailor"),
+        (at: "anvil", takes: [("copper-bar", 1), ("leather-strap", 1)], makes: "copper-helmet", work: 90, keeps: true, role: "smith"),
+        (at: "anvil", takes: [("bronze-bar", 1), ("leather-strap", 1)], makes: "bronze-helmet", work: 110, keeps: true, role: "smith"),
+        (at: "anvil", takes: [("iron-bar", 1), ("leather-strap", 1)], makes: "iron-helmet", work: 130, keeps: true, role: "smith"),
+
         // Coins minted (D-172), straight into the colony's coffer, while it
         // holds fewer than its most: the more of them of a bar the dearer
         // its metal. Copper first, near the surface; gold, rare and deep,

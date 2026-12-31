@@ -714,6 +714,14 @@ pub(crate) fn body(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight> 
         (_, true) => "body_sore",
         _ => "body_hurt",
     };
+    // A cut that will be the death of it, if nobody sees to it (D-571).
+    let bleeds = report.bleeds.as_ref().is_some_and(|(kind, tended)| {
+        let (wound, field, _) = &report.wound;
+        let parts = parts(eyes.world, eyes.inspect, who.slot).into_iter();
+        let is = |part: u32, field: &str| word(eyes.world, wound, part, field);
+        let mut cut = parts.filter(|&part| is(part, field) == Some(*kind));
+        cut.any(|part| is(part, tended) == Some(0))
+    });
     let low = if share < 40 { "body_low" } else { "body_fine" };
     let mut pages = Pages::default();
     let parts: Vec<_> = hurts.iter().take(6).cloned().collect();
@@ -724,7 +732,11 @@ pub(crate) fn body(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight> 
             needs,
             parts,
         },
-        vec![says.of(hurt, &with), says.of(low, &with)],
+        vec![
+            says.of(hurt, &with),
+            bleeds.then(|| says.of("body_bleeds", &with)).flatten(),
+            says.of(low, &with),
+        ],
     );
     let more = if hurts.is_empty() { 0 } else { 8 };
     let told = pages.told(About::Body, who, &says.title("body_title"), 22 + more)?;

@@ -1008,10 +1008,12 @@ fn what_is_told_away_from_the_colony_is_drawn_with_the_things_as_they_look() {
     });
     let said = said.unwrap().join("\n");
     assert!(pictures >= 55);
-    assert!(
-        said.contains("[WHAT THE COLONY HAS]") || said.contains("[WHO RULES, AND HOW]"),
-        "{said}"
-    );
+    let away = [
+        "[WHAT THE COLONY HAS]",
+        "[WHO RULES, AND HOW]",
+        "[SOMETHING NEW]",
+    ];
+    assert!(away.iter().any(|title| said.contains(title)), "{said}");
     // One looked at closer, a thing just made, and a walk round it all (D-563).
     for of in ["[WHAT IT OWNS]", "[FRESH FROM THE BENCH]", "more stops"] {
         assert!(said.contains(of), "{of} in {said}");
@@ -1107,14 +1109,13 @@ fn a_map_of_the_level_is_laid_over_it_and_what_just_happened_is_on_a_still() {
     let blood = still.rgba.chunks(4).filter(|it| it[0] > 120 && it[1] < 60);
     assert!(blood.count() > 20);
     // With nothing else to tell of them all, a map.
+    let mut session = self::session(dir.path(), false);
     let inspect = assets.appearance.inspect.as_mut().unwrap();
     let cast = inspect.broadcast.as_mut().unwrap();
     (cast.measures, cast.shares, cast.sorrows) = (Vec::new(), Vec::new(), Vec::new());
-    cast.deeper
-        .as_mut()
-        .unwrap()
-        .maps
-        .retain(|map| map.0 == "t");
+    let deeper = cast.deeper.as_mut().unwrap();
+    deeper.maps.retain(|map| map.0 == "t");
+    deeper.adverts.clear();
     cast.people.as_mut().unwrap().ties.0 = "Nothing".into();
     let said = televised(&assets, &mut session, (96, 54), (600.0, 3.0), |_, _| Ok(()));
     let said = said.unwrap().join("\n");
@@ -1123,4 +1124,34 @@ fn a_map_of_the_level_is_laid_over_it_and_what_just_happened_is_on_a_still() {
     let inspect = assets.appearance.inspect.as_mut().unwrap();
     inspect.broadcast.as_mut().unwrap().deeper = None;
     assert!(antwika_shell::screenshot(&assets, session.world(), &framing).is_ok());
+}
+
+#[test]
+fn what_a_dwarf_shows_is_what_it_has_on_and_a_miner_faces_its_rock() {
+    // D-571, D-572: told by the game's own figures, which read the tile being
+    // dug and nothing painted on.
+    let text = std::fs::read_to_string("../../packages/games/colony/data/figures.ron").unwrap();
+    let figures = antwika_render_wgpu::figure::parse_figures(&text).unwrap();
+    let dwarf = &figures.figures["dwarf"];
+    let (component, x, y, clips) = dwarf.aims.as_ref().unwrap();
+    assert_eq!(
+        (component.as_str(), x.as_str(), y.as_str()),
+        ("Toil", "x", "y")
+    );
+    assert_eq!(clips, &["dig"]);
+    assert_eq!(dwarf.turned["craft"], 4);
+    let looks = |name: &str| dwarf.looks.iter().find(|look| look.0 == name);
+    assert_eq!(looks("hat").unwrap().3, ["none"], "bare, till it wears one");
+    assert!(looks("helmet").is_none());
+    let wears = &figures.gear.as_ref().unwrap().wears;
+    let hat = |kind: &str| {
+        let worn = wears
+            .iter()
+            .find(|worn| worn.of.iter().any(|it| it == kind));
+        worn.and_then(|worn| worn.looks.get("hat")).cloned()
+    };
+    assert_eq!(hat("iron-helmet").as_deref(), Some("helm"));
+    assert_eq!(hat("straw-hat").as_deref(), Some("wide"));
+    assert_eq!(hat("cloth-cap").as_deref(), Some("cap"));
+    assert_eq!(hat("miners-hood").as_deref(), Some("hood"));
 }

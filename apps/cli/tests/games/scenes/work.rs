@@ -575,11 +575,12 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     assert_eq!(cut(&scene), ((0, 0), 3));
     // B: the bench a forge: the gems lie where they turned up, two of them
     // since it digs more between its needs (D-401), one since it eats and
-    // drinks its fill (D-482).
+    // drinks its fill (D-482), two since there are helmets and hats to make
+    // (D-572).
     let forge = scene
         .clone()
         .with("workshop-5", "Workshop", "number", "Int(0)");
-    assert_eq!(cut(&forge), ((1, 1), 0));
+    assert_eq!(cut(&forge), ((2, 2), 0));
 }
 
 #[test]

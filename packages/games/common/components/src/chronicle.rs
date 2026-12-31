@@ -77,6 +77,8 @@ pub const VOTED_JUDGE: u32 = 33;
 pub const OUSTED: u32 = 34;
 /// Came to blows with `other` (D-562).
 pub const BRAWLED: u32 = 35;
+/// Bled to death of a deep cut that nobody had sewn (D-571).
+pub const BLED: u32 = 36;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]
