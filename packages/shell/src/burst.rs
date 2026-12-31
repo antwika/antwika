@@ -1,18 +1,17 @@
 //! What flies when something happens (D-562): blood, dust, chips of rock and
-//! sparks, and, while two roll about, a cloud of it and the sound of their
-//! blows. It is thrown once, from where a thing happened, and comes to lie on
+//! sparks, and, at each blow that lands in a fight (D-584), the sound of it. It is thrown once, from where a thing happened, and comes to lie on
 //! the floor or runs down a wall (D-573); the world knows nothing of it.
 
 use crate::broadcast::Eyes;
 use crate::card::{popped, rimmed};
-use crate::sheet::{column, named, word};
+use crate::sheet::column;
 use crate::vary::mixed;
 use antwika_domain::entity::Entity;
 use antwika_gui::{FONT, unit};
 use antwika_render_wgpu::appearance::Burst;
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How long what flies is seen, in seconds, and of that how long it flies.
 const LASTS: f32 = 2.4;
@@ -21,12 +20,14 @@ const LIES: f32 = 25.0;
 const FLIES: f32 = 0.55;
 /// How hard it falls, in tiles a second a second.
 const FALLS: f32 = 9.0;
-/// How often a blow is heard while two fight, in seconds.
-const BLOWS: f32 = 0.42;
+/// How long the sound of a blow is seen, in seconds.
+const SOUND: f32 = 0.45;
+/// The most tiles off anything is thrown.
+const FAR: i32 = 3;
 
 /// The sounds blows make, one after another.
 const SOUNDS: [&str; 8] = [
-    "POW!", "BAM!", "CRACK!", "OOF!", "THUD!", "BITE!", "KRAK!", "WHAM!",
+    "POW!", "BAM!", "CRACK!", "OOF!", "THUD!", "SMACK!", "KRAK!", "WHAM!",
 ];
 
 fn colours(burst: Burst) -> [[u8; 3]; 3] {
@@ -115,6 +116,8 @@ struct Splash {
 /// All that was thrown and still flies or lies.
 #[derive(Clone, Debug, Default)]
 pub struct Stains {
+    /// The tick what has happened was last looked through at.
+    looked: Option<u64>,
     kept: BTreeMap<(u32, u8), Splash>,
 }
 
@@ -126,12 +129,15 @@ impl Stains {
         (burst, many, seed): (Burst, u32, u32),
         (from, level): ((f32, f32), i32),
         when: (u64, f32),
-        solid: &dyn Fn((i32, i32), i32) -> bool,
+        solids: &dyn Fn((i32, i32), i32) -> BTreeSet<(i32, i32)>,
     ) {
         self.kept.entry((seed, burst as u8)).or_insert_with(|| {
+            // Looked for once for all of it: a dozen times for each bit, it held
+            // up every frame of a brawl on a phone (D-584).
+            let around = solids((from.0.floor() as i32, from.1.floor() as i32), level);
             let bits = (0..many).map(|nth| {
                 let seed = mixed(seed.wrapping_add(nth.wrapping_mul(7919)));
-                let stops = |at: (i32, i32)| solid(at, level);
+                let stops = |at: (i32, i32)| around.contains(&at);
                 let height = drawn(seed, 5);
                 let (to, wall) = landed(from, reach(seed, burst), height, &stops);
                 Bit { seed, to, wall }
@@ -248,14 +254,24 @@ pub(crate) fn bursts(
         let at = if on == level { place(holder) } else { None }.unwrap_or(at);
         Some(((at.0 + 0.5, at.1 + 0.55), on))
     };
-    let solid = |at: (i32, i32), level: i32| eyes.solid(at, level);
+    let solid = |at: (i32, i32), level: i32| eyes.solids(at, FAR, level);
     // What is over, or of a time that is not to be.
     stains.kept.retain(|_, splash| {
         let age = since(splash.when);
         splash.when.0 <= now && age < lasts(splash.burst)
     });
+    // What has happened since it was last looked through, once a tick: all of
+    // it every frame was much of what held up a phone (D-584).
     let first = now.saturating_sub((LIES * clock) as u64 + 1);
-    for event in eyes.events(first, now.saturating_add(1)) {
+    let from = stains.looked.filter(|&looked| looked <= now);
+    let from = from.map_or(first, |looked| looked.max(first));
+    let news = if stains.looked == Some(now) {
+        Vec::new()
+    } else {
+        eyes.events(from, now.saturating_add(1))
+    };
+    stains.looked = Some(now);
+    for event in news {
         let what = eyes.story(&event).map(|story| story.what);
         // A bruise, or a sick stomach, draws no blood (D-576).
         let mut draws = eyes.cast.draws.iter();
@@ -272,105 +288,57 @@ pub(crate) fn bursts(
                 .for_each(|from| stains.throw((*burst, *many, seed), from, when, &solid));
         }
     }
-    let fights = fighting(eyes).into_iter();
-    let fights = fights.filter_map(|(one, other, seed, began)| {
-        let ((a, on), (b, _)) = there(one).zip(there(other))?;
-        let middle = (f32::midpoint(a.0, b.0), f32::midpoint(a.1, b.1));
-        Some(((middle, on), seed, began))
+    // Each blow that landed in a fight, on whom it did.
+    let mut sounds = Vec::new();
+    let landed = hits(eyes).into_iter().filter_map(|(who, when)| {
+        let old = since((when, 0.0));
+        let seen = there(who).filter(|_| (0.0..LIES).contains(&old));
+        Some((who, when, old, seen?))
     });
-    let fights: Vec<_> = fights.collect();
-    for &(from, seed, began) in &fights {
-        blows(
-            stains,
-            (from, seed, began),
-            since((began, 0.0)),
-            clock,
-            &solid,
-        );
+    for (who, when, old, (from, on)) in landed {
+        let own = mixed(who.slot ^ (when as u32).rotate_left(11));
+        for (burst, many) in thrown_by(own) {
+            stains.throw((burst, many, own), (from, on), (when, 0.0), &solid);
+        }
+        if on == level && old < SOUND && !own.is_multiple_of(3) {
+            sounds.push((from, own, old));
+        }
     }
     let on = stains.kept.values().filter(|splash| splash.level == level);
     on.for_each(|splash| sight.draw(layers, splash, since(splash.when).max(0.0)));
-    for ((middle, _), seed, began) in fights.into_iter().filter(|fight| fight.0.1 == level) {
-        sounds(&mut layers.1, &sight, (middle, seed, since((began, 0.0))));
+    for sounds in sounds {
+        sound(&mut layers.1, &sight, sounds);
     }
 }
 
-/// Those who fight now: a brawl that is not over; each with a draw of its own
-/// and the tick it began.
-fn fighting(eyes: &Eyes<'_>) -> Vec<(Entity, Entity, u32, u64)> {
+/// Whom a blow landed on last in a fight, and when.
+fn hits(eyes: &Eyes<'_>) -> Vec<(Entity, u64)> {
     let Some(deeper) = eyes.deeper() else {
         return Vec::new();
     };
     let fights = &deeper.fights;
-    let of = fights.component.as_str();
-    let on = column(eyes.world, of, &fights.ended).into_iter();
-    on.filter(|&(_, ended)| ended == 0)
-        .filter_map(|(row, _)| {
-            let one = named(eyes.world, of, row, &fights.one)?;
-            let other = named(eyes.world, of, row, &fights.other)?;
-            let began = word(eyes.world, of, row, &fights.began)?;
-            Some((one, other, mixed(row ^ began), u64::from(began)))
-        })
+    let hit = column(eyes.world, &fights.component, &fights.hit).into_iter();
+    hit.filter(|&(_, when)| when > 0)
+        .map(|(slot, when)| (eyes.entity(slot), u64::from(when)))
         .collect()
 }
 
-/// Where, about the middle of a fight, the blow drawn by `own` lands.
-fn struck(middle: (f32, f32), own: u32) -> (f32, f32) {
-    let by = (drawn(own, 6) * 0.7 - 0.35, drawn(own, 7) * 0.5 - 0.35);
-    (middle.0 + by.0, middle.1 + by.1)
+/// What the blow drawn by `own` throws up: sparks and dust; blood, though not
+/// always much; and a tooth now and then, or a tuft of beard.
+fn thrown_by(own: u32) -> Vec<(Burst, u32)> {
+    let mut all = vec![(Burst::Sparks, 4), (Burst::Dust, 3)];
+    all.push((Burst::Blood, [0, 4, 9, 16][own as usize % 4]));
+    let torn = [(Burst::Teeth, 1), (Burst::Hair, 3), (Burst::Teeth, 2)];
+    all.extend(torn.get(own as usize / 7 % 9));
+    all
 }
 
-/// What two rolling about for `age` seconds have thrown: dust that never
-/// settles, and blood, teeth and beard at each blow.
-fn blows(
-    stains: &mut Stains,
-    (from, seed, began): (((f32, f32), i32), u32, u64),
-    age: f32,
-    clock: f32,
-    solid: &dyn Fn((i32, i32), i32) -> bool,
-) {
-    let (middle, level) = from;
-    let at = |seconds: f32| {
-        let ticks = seconds * clock;
-        (began + ticks as u64, ticks.fract())
-    };
-    let puffs = (age / 0.16) as u32;
-    for puff in puffs.saturating_sub(7)..=puffs {
-        let own = mixed(seed ^ puff.wrapping_mul(131));
-        let from = ((middle.0, middle.1 + 0.15), level);
-        stains.throw((Burst::Dust, 2, own), from, at(puff as f32 * 0.16), solid);
-    }
-    for blow in 0..=(age / BLOWS) as u32 {
-        let own = mixed(seed ^ blow.wrapping_mul(977));
-        let (from, when) = ((struck(middle, own), level), at(blow as f32 * BLOWS));
-        // Not every blow draws blood.
-        let many = [2, 8, 14, 24][own as usize % 4];
-        stains.throw((Burst::Blood, many, own), from, when, solid);
-        stains.throw((Burst::Sparks, 4, own), from, when, solid);
-        // A tooth now and then, and a tuft of beard.
-        let torn = [(Burst::Teeth, 1), (Burst::Hair, 3), (Burst::Teeth, 2)];
-        let torn = torn.get(own as usize / 7 % 5);
-        torn.into_iter()
-            .for_each(|&(burst, many)| stains.throw((burst, many, own), from, when, solid));
-    }
-}
-
-/// The sound of the blow just struck in a fight that has gone on for `age`
-/// seconds.
-fn sounds(overlay: &mut Overlay, sight: &Sight<'_>, (middle, seed, age): ((f32, f32), u32, f32)) {
+/// The sound of the blow drawn by `own`, `old` seconds after it landed at `at`.
+fn sound(overlay: &mut Overlay, sight: &Sight<'_>, (at, own, old): ((f32, f32), u32, f32)) {
     let k = unit(sight.size) * FONT;
-    let blow = (age / BLOWS) as u32;
-    let own = mixed(seed ^ blow.wrapping_mul(977));
-    let old = age - blow as f32 * BLOWS;
-    if own.is_multiple_of(3) {
-        return;
-    }
     let large = (sight.camera.zoom / 32.0).clamp(0.8, 3.0) * popped(old, 0.0).max(0.05);
-    let from = struck(middle, own);
-    let up = (
-        from.0 + (from.0 - middle.0) * 1.6,
-        from.1 - 0.75 - old * 0.5,
-    );
+    let aside = drawn(own, 6) * 1.2 - 0.6;
+    let up = (at.0 + aside, at.1 - 1.1 - old * 0.5);
     let sound = SOUNDS[own as usize % SOUNDS.len()];
     let ink = [255, 236, 150, 255];
     rimmed(overlay, sight.pixel(up), large.min(2.0 * k), ink, sound);
@@ -380,7 +348,9 @@ fn sounds(overlay: &mut Overlay, sight: &Sight<'_>, (middle, seed, age): ((f32, 
 mod tests {
     use super::*;
 
-    fn thrown(burst: Burst, solid: &dyn Fn((i32, i32), i32) -> bool) -> Splash {
+    type Solid<'a> = &'a dyn Fn((i32, i32), i32) -> BTreeSet<(i32, i32)>;
+
+    fn thrown(burst: Burst, solid: Solid<'_>) -> Splash {
         let mut stains = Stains::default();
         stains.throw((burst, 40, 3), ((5.5, 5.5), 2), (0, 0.0), solid);
         // Thrown once.
@@ -409,7 +379,7 @@ mod tests {
             Burst::Hair,
         ];
         for burst in all {
-            let splash = thrown(burst, &|_, _| false);
+            let splash = thrown(burst, &|_, _| BTreeSet::new());
             assert!(splash.bits.iter().all(|bit| !bit.wall));
             let quads = |age: f32| {
                 let mut layers = <(Overlay, Overlay)>::default();
@@ -432,7 +402,11 @@ mod tests {
         }
         // In a corridor from west to east: on the wall to the north, whose face
         // is seen, running down; never within rock.
-        let rock = |at: (i32, i32), level: i32| at.1 != 5 && level == 2;
+        let rock = |at: (i32, i32), level: i32| -> BTreeSet<(i32, i32)> {
+            assert_eq!((at, level), ((5, 5), 2));
+            let all = (0..11).flat_map(|x| (0..11).map(move |y| (x, y)));
+            all.filter(|at| at.1 != 5).collect()
+        };
         let splash = thrown(Burst::Blood, &rock);
         let on_wall: Vec<&Bit> = splash.bits.iter().filter(|bit| bit.wall).collect();
         assert!(on_wall.len() > 3);

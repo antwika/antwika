@@ -1190,19 +1190,22 @@ fn a_fight_that_is_over_is_told_blow_by_blow() {
         found.into_iter().find(|it| it.about == About::Fight)
     };
     let (one, other) = (hall.slot(0), hall.slot(1));
-    let on = [("one", one), ("other", other), ("over", 17), ("began", 100)];
+    let on = |side: u32, foe: u32| {
+        let fight = [("fight", 7), ("side", side), ("over", 17), ("began", 100)];
+        [&fight[..], &[("foe", foe)]].concat()
+    };
     hall.at(400);
-    hall.add("Brawl", &on);
+    hall.set(0, "Fighter", &on(1, other));
+    hall.set(1, "Fighter", &on(2, one));
     assert!(fight(&hall).is_none(), "not over yet");
-    let mut over = on.to_vec();
-    over.extend([
-        ("ended", 250),
-        ("struck", 5),
-        ("struck2", 3),
-        ("harm", 40),
-        ("harm2", 12),
-    ]);
-    hall.add("Brawl", &over);
+    let over = |hall: &mut Hall, own: usize, side: u32, came: [u32; 3]| {
+        let [ended, struck, harm] = came;
+        let mut words = on(side, 0);
+        words.extend([("ended", ended), ("struck", struck), ("harm", harm)]);
+        hall.set(own, "Fighter", &words);
+    };
+    over(&mut hall, 0, 1, [250, 5, 40]);
+    over(&mut hall, 1, 2, [250, 3, 12]);
     let hand = hall.hand(1);
     hall.put(hand, "Wound", &[("kind", 3), ("left", 900)]);
     let told = fight(&hall).unwrap();
@@ -1235,20 +1238,31 @@ fn a_fight_that_is_over_is_told_blow_by_blow() {
     // Nor is it news for long; and a draw is one.
     hall.at(250 + 15 * 300);
     assert!(fight(&hall).is_none());
-    let now = [("ended", 4700), ("harm", 9), ("harm2", 9)];
-    let even: Vec<_> = on
-        .iter()
-        .copied()
-        .filter(|it| it.0 != "over")
-        .chain(now)
-        .collect();
-    hall.add("Brawl", &even);
+    over(&mut hall, 0, 1, [4700, 5, 9]);
+    over(&mut hall, 1, 2, [4700, 3, 9]);
     let words = all(&fight(&hall).unwrap());
     assert!(
         words.contains("Nobody won") || words.contains("A draw"),
         "{words}"
     );
-    assert!(words.contains("nothing at all"), "{words}");
+    // With a friend beside one, they are told of together, and their blows.
+    over(&mut hall, 2, 2, [4700, 6, 30]);
+    let told = fight(&hall).unwrap();
+    let Card::Fight { struck, pair, .. } = &told.card else {
+        panic!("{:?}", told.card);
+    };
+    assert_eq!(*struck, [5, 9]);
+    assert!(pair[1].1.ends_with(" +1"), "{pair:?}");
+    let words = all(&told);
+    assert!(
+        words.contains(" 3 dwarves") || words.contains("3 of them"),
+        "{words}"
+    );
+    // One with the wild is not told of so.
+    let hunted = [("fight", 8), ("over", 28), ("ended", 4710)];
+    hall.set(3, "Fighter", &hunted);
+    let told = fight(&hall).unwrap();
+    assert!(matches!(&told.card, Card::Fight { struck: [5, 9], .. }));
 }
 
 #[test]
@@ -1280,10 +1294,7 @@ fn the_games_own_works_what_nobody_asked_and_its_maps_are_told_of() {
     hall.at(90_000);
     hall.set(4, "Age", &[("years", 81)]);
     hall.set(4, "Skill", &[("miner", 70)]);
-    hall.add(
-        "Brawl",
-        &[("one", hall.slot(0)), ("other", hall.slot(1)), ("ended", 9)],
-    );
+    hall.set(0, "Fighter", &[("ended", 9)]);
     let almanac = Almanac::default();
     let found = hall.reports(&almanac, 0);
     let Card::Figures { rows, .. } = &of(&found, About::Inside).card else {

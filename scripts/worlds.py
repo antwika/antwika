@@ -17,6 +17,10 @@ POSITION = '"Position": {"x": X(0), "y": Y(0)}'
 TILE = '"Tile": {"x": X(0), "y": Y(0)}'
 
 
+# The fields of a blueprint for the kinds of its parts (D-583).
+PART_FIELDS = ("part", "part2", "part3", "part4", "part5", "part6")
+
+
 def world(name, comment, rows, entities, instances, settings):
     out = ["// " + line if line else "//" for line in comment] + ["//"]
     out += ["// " + row for row in rows]
@@ -1528,12 +1532,12 @@ def colony(scene=None, crowd=None, size=None):
             )
             continue
         if workshop.get("blocks") or workshop.get("parts"):
-            # Its parts, up to three kinds (D-414).
+            # Its parts, up to six kinds (D-414, D-583).
             parts = workshop.get("parts", [])
-            assert len(parts) <= 3, workshop["name"]
+            assert len(parts) <= len(PART_FIELDS), workshop["name"]
             fields = "".join(
                 f', "{field}": Int({KIND[kind]}), "{field}_count": Int({count})'
-                for field, (kind, count) in zip(("part", "part2", "part3"), parts)
+                for field, (kind, count) in zip(PART_FIELDS, parts)
             )
             entities.append(
                 f'(id: "blueprint-{workshop["name"]}", components: {{"Blueprint": {{"mark": Int({marks["site"]}), '
@@ -1545,7 +1549,7 @@ def colony(scene=None, crowd=None, size=None):
         parts = [] if first else build.get("parts", [])
         fields = "".join(
             f', "{field}": Int({KIND[kind]}), "{field}_count": Int({count})'
-            for field, (kind, count) in zip(("part", "part2", "part3"), parts)
+            for field, (kind, count) in zip(PART_FIELDS, parts)
         )
         entities.append(
             f'(id: "blueprint-{build["name"]}", components: {{"Blueprint": {{"mark": Int({marks[build["mark"]]}), '

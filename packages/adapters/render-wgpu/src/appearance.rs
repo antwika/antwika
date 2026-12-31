@@ -1111,14 +1111,18 @@ pub struct Sites {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Fights {
     pub component: String,
-    pub one: String,
-    pub other: String,
+    /// Which fight one is in, and on which side.
+    pub fight: String,
+    pub side: String,
     pub over: String,
     pub began: String,
     pub ended: String,
-    pub struck: (String, String),
-    pub harm: (String, String),
-    /// What each note's number is as the cause of one.
+    /// The blows one has landed, the harm in them, and when it was last hit.
+    pub struck: String,
+    pub harm: String,
+    pub hit: String,
+    /// What each note's number is as the cause of one that is told of: one with
+    /// the wild is told of otherwise.
     pub causes: Vec<(u32, String)>,
 }
 

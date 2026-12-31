@@ -1901,6 +1901,86 @@ mod tests {
         found.map(|(_, text)| text.as_str()).expect(name)
     }
 
+    /// The workshops a colony never comes to build, each with the parts it
+    /// lacks, from what nature gives and what the workshops it has make of that
+    /// (D-582): what the rock holds, what sprouts, what is felled and what trees
+    /// bear. Nothing made by taking things apart, nor off a creature, counts.
+    fn out_of_reach(wiki: &Wiki) -> BTreeMap<String, Vec<String>> {
+        let found = wiki.strata.iter().flat_map(|stratum| &stratum.finds);
+        let mut has: BTreeSet<String> = found.flat_map(|(_, kinds)| kinds).cloned().collect();
+        for kind in &wiki.kinds {
+            let grows = kind.fields.contains_key("sprouts");
+            has.extend(grows.then(|| kind.name().to_string()));
+            let gives = ["timber", "bears"].map(|key| kind.fields.get(key));
+            for gives in gives.into_iter().flatten() {
+                let named = wiki.kinds.iter().filter(|it| names(gives, it.name()));
+                has.extend(named.map(|it| it.name().to_string()));
+            }
+        }
+        let parts = |shop: &Entry| -> Vec<String> {
+            let blocks = shop.fields.get("blocks").and_then(int).unwrap_or(0);
+            let blocks = (blocks > 0).then(|| "stone-block".to_string());
+            let parts = shop.fields.get("parts").map(pairs).unwrap_or_default();
+            parts.into_iter().map(|it| it.0).chain(blocks).collect()
+        };
+        // Felling is no workshop: nobody builds it.
+        let mut waits: Vec<&Entry> = wiki.workshops.iter().collect();
+        waits.retain(|shop| !parts(shop).is_empty());
+        let mut stands: BTreeSet<&str> = BTreeSet::new();
+        loop {
+            let before = (stands.len(), has.len());
+            for shop in &waits {
+                let whole = parts(shop).iter().all(|part| has.contains(part));
+                stands.extend(whole.then(|| shop.name()));
+            }
+            for craft in wiki.crafts.iter().filter(|craft| !craft.apart) {
+                let can = stands.contains(craft.at.as_str())
+                    && craft.takes.iter().all(|(kind, _)| has.contains(kind));
+                let gives = craft.gives.iter().filter(|_| can);
+                has.extend(gives.map(|(kind, _)| kind.clone()));
+            }
+            if before == (stands.len(), has.len()) {
+                break;
+            }
+        }
+        let never = waits
+            .into_iter()
+            .filter(|shop| !stands.contains(shop.name()));
+        let lacks = |shop: &Entry| {
+            let parts = parts(shop).into_iter();
+            parts.filter(|part| !has.contains(part)).collect()
+        };
+        never
+            .map(|shop| (shop.name().to_string(), lacks(shop)))
+            .collect()
+    }
+
+    #[test]
+    fn every_workshop_can_be_built_from_what_nature_gives() {
+        let mut sources = colony();
+        let never = out_of_reach(&Wiki::new(&sources).unwrap());
+        assert!(never.is_empty(), "never built, for want of: {never:?}");
+        // The table the plan is drawn at, of what there is before anybody digs:
+        // two stones in it, and no colony ever dug one (D-583).
+        let wiki = Wiki::new(&sources).unwrap();
+        let mut shops = wiki.workshops.iter();
+        let table = shops.find(|shop| shop.name() == "drafting-table").unwrap();
+        assert_eq!(table.fields.get("blocks").and_then(int), Some(0));
+        let parts = pairs(&table.fields["parts"]);
+        assert!(parts.iter().all(|(kind, _)| kind == "log"), "{parts:?}");
+        // A loom of the cloth it weaves is one nobody builds; nor, then, a
+        // tailor's table, to cut it on.
+        let loom = r#"("moss-thread", 4), ("stalk-shuttle""#;
+        assert_eq!(sources.workshops.matches(loom).count(), 1);
+        let own = loom.replace("moss-thread", "cloth");
+        sources.workshops = sources.workshops.replace(loom, &own);
+        let never = out_of_reach(&Wiki::new(&sources).unwrap());
+        let cloth = vec!["cloth".to_string()];
+        assert_eq!(never["loom"], cloth);
+        assert_eq!(never["tailors-table"], cloth);
+        assert!(!never.contains_key("spinning-wheel"), "{never:?}");
+    }
+
     #[test]
     fn every_kind_workshop_role_and_creature_has_a_page_drawn_from_the_atlas() {
         let sources = colony();

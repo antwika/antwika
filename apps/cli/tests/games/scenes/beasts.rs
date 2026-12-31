@@ -108,6 +108,9 @@ fn a_fierce_creature_goes_for_a_dwarf_that_fights_it_or_dies() {
     let (world, bitten) = scene.play_until(1500, |world| told(world, ATTACKED) > 0);
     assert!(bitten, "it went for one of them");
     let beast = beasts(&world)[0].0;
+    // By a move of a fight, on a side of its own (D-584).
+    let fighter = value(&world, "Fighter", beast).unwrap();
+    assert!(fighter[1] != 0 && fighter[2] == ATTACKED && fighter[14] > 0);
     assert!(noted(&world, one, ATTACKED, beast) || noted(&world, other, ATTACKED, beast));
     // Bold, both of them, they fell it; its hides are left in the end.
     let bold = ["dwarf-0", "dwarf-1"]

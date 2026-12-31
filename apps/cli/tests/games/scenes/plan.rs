@@ -577,6 +577,31 @@ fn a_workshop_is_built_once_its_parts_lie_beside_its_site_and_takes_only_as_many
     assert_eq!(bars, 3, "three left of five");
 }
 
+#[test]
+fn a_workshop_of_wood_is_planned_while_there_is_a_tree_to_fell() {
+    // D-583: a forge of a log, and not one lying about. Before, with none, the
+    // plan had no bench of wood, however many trees stood round it.
+    let hall = with_parts(
+        Scene::new("plan-hall")
+            .ladder()
+            .housed(1)
+            .well_at((28, 16))
+            .work_stack("blocks", "stone-block", 30, "workshop-2"),
+        "forge",
+        &[("log", 1)],
+    );
+    let tree = Scene::new("work-fell").line("tree-0").to_string();
+    let sited = |scene: &Scene| {
+        let (_, sited) = scene.play_until(4000, |world| {
+            let mut marks = values(world, "Mark").into_iter();
+            marks.any(|(_, mark)| mark[..2] == [2, 0])
+        });
+        sited
+    };
+    assert!(!sited(&hall), "no log, and nothing to fell for one");
+    assert!(sited(&hall.work_add(&tree)));
+}
+
 /// A stack of `count` of `kind`, `id`, lying loose at `(x, y)`.
 fn loose(id: &str, kind: &str, count: u32, (x, y): (i32, i32)) -> String {
     format!(

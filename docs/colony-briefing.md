@@ -180,9 +180,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **What it goes deeper into** (D-563 to D-565): `packages/shell/src/deeper.rs`,
   its pictures in `card/lens.rs`, its words in `broadcast.report` and what it
   reads in `broadcast.deeper`. What flies at a blow and
-  lies there after is in `burst.rs` (D-573); brawls are
-  `body/src/brawl.rs` (D-562). A new kind of component a thing may have wants a
+  lies there after is in `burst.rs` (D-573). A new kind of component a thing may have wants a
   line in `purposes`, or nobody is told what the thing is good for.
+- **Fights** (D-584): `body/src/melee.rs` plays them, `core/src/melee.rs` has
+  what a body can do, `data/content/moves.ron` the moves; a new one also wants a
+  line in `figures.ron`'s `fights` and, for its look, a clip (one that has none
+  strikes, or stands). `fray` only tells of the dead and clears them away.
 - **Tension** (D-578): envy is in `mood/src/feel.rs`, its settings in the `feel`
   system's config (`envy`, `envy_every`, `envy_least`, `envious`) and in the
   tuning (`beauty_till`, `beauty_every`). To weigh a change of mood, play several

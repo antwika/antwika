@@ -114,7 +114,7 @@ macro_rules! mind_reads {
                 timber: crate::Timber,
                 offer: crate::Offer,
                 species: crate::Species,
-                brawl: crate::Brawl,
+                fighter: crate::Fighter,
                 nature: crate::Nature,
                 account: crate::Account,
                 coffer: crate::Coffer,

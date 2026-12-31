@@ -35,15 +35,16 @@
 //! takes or holds it, from within two tiles of it on its level: two
 //! carry together what neither could alone. A thing held that its hand
 //! and those bearing it can no longer grip, its bearers gone, is set
-//! down where its holder stands.
+//! down where its holder stands. What a hand throws at another comes down
+//! where that is (D-584).
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, WriteColumn};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
 use common_components::hold::{
-    BEAR, HELD, INSIDE, LOOSE, Links, Living, PART, PUT, Strength, TAKE, WORN, alive, carry, near,
-    works,
+    BEAR, HELD, INSIDE, LOOSE, Links, Living, PART, PUT, Strength, TAKE, THROW, THROWN, WORN,
+    alive, carry, near, works,
 };
 use common_components::kinds::Kinds;
 use common_components::rules::{entity, value_mut};
@@ -290,6 +291,15 @@ impl Scene<'_> {
                     }
                 };
                 can.then_some((item, attach(entity(self.generations, hand), HELD), None))
+            }
+            // Down where the one it is thrown at is (D-584).
+            THROW if held.is_some_and(|item| item == grip.item.slot) => {
+                let from = self.spot(body, tiles)?;
+                let to = self.spot(into.slot, tiles)?;
+                let far = from.0.abs_diff(to.0).max(from.1.abs_diff(to.1));
+                let reaches = alive(self.generations, into) && from.2 == to.2 && far <= THROWN;
+                let lies = attach(Entity::NONE, LOOSE);
+                reaches.then_some((grip.item.slot, lies, Some(to)))
             }
             PUT if held.is_some_and(|item| item == grip.item.slot) => {
                 let item = grip.item.slot;
@@ -1224,6 +1234,23 @@ mod tests {
         assert!(!writes[2].get(2).is_some_and(|words| Deed::read(words).done));
         // On its own level, it takes it.
         assert!(does(&[], 2, take(7)));
+    }
+
+    #[test]
+    fn a_thing_thrown_comes_down_where_the_one_it_is_thrown_at_stands() {
+        // D-584: from the hand of body 0 at body 3 beside it; not at the one so
+        // far off, nor by one that does not hold it.
+        let throw = |into: u32| Grip {
+            act: THROW,
+            ..put(7, item(into))
+        };
+        let holds = [(7, held(2))];
+        let (attached, tiles, done) = tick(&holds, &[], &[(2, throw(3))]);
+        assert_eq!((done[2], attached[7].how), (true, LOOSE));
+        let (_, own, _) = tick(&holds, &[], &[(2, put(7, Entity::NONE))]);
+        assert_ne!(tiles[7], own[7]);
+        assert!(!does(&holds, 2, throw(9)));
+        assert!(!does(&[], 2, throw(3)));
     }
 
     #[test]

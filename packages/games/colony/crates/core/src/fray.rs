@@ -1,7 +1,5 @@
-//! Fights between bodies (D-539): a fierce creature that has a dwarf in reach
-//! bites it, and a dwarf that fights one off strikes it, with its pick or its
-//! fists. Nothing decides here but where a blow lands; `tasks` decides who
-//! goes for whom.
+//! Those killed in fights with the wild (D-539), and what is left of a creature;
+//! and where a blow lands. The fights themselves are `melee`'s.
 
 antwika_abi::reads! {
     /// The components `fray` reads.
@@ -11,14 +9,8 @@ antwika_abi::reads! {
         attached: crate::Attached,
         health: crate::Health,
         vital: crate::Vital,
-        rest: crate::Rest,
-        hand: crate::Hand,
-        kind: crate::Kind,
-        stack: crate::Stack,
-        edible: crate::Edible,
-        digs: crate::Digs,
-        age: crate::Age,
         note: crate::Note,
+        fighter: crate::Fighter,
         energy: crate::Energy,
         water: crate::Water,
     }
@@ -28,7 +20,6 @@ antwika_abi::writes! {
     /// The components `fray` writes, and spawns.
     pub struct FrayWrites {
         beast: crate::Beast,
-        harm: crate::Harm,
     }
     spawns {
         note: crate::Note,

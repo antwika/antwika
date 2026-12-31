@@ -6226,3 +6226,20 @@ Seven worlds an hour each, before and after (D-574 to D-581).
 Found on the way: the only healer lay down with its own wounds and died of them;
 one stood for good over a dead dwarf's pack, two hundred grams too heavy; axes
 lay about while all but the woodcutters felled with their hands.
+
+### Iteration 196: workshops' bills, and fights in the world
+
+Seven worlds an hour each (D-582 to D-584).
+
+```
+[1 bills]   PASS  every workshop reachable from nature, by a test; 25 built in
+                 five worlds, 23 before
+[2 brawls]  PASS  15 of them, a third with friends joining, none dead of one
+[3 wild]    FAIL  54 meetings, hardly a blow landed: both wove without end
+            PASS  one creature slain, one dwarf dead
+[4 frames]  PASS  a brawl's pictures: 1.95 ms at the 95th hundredth, 1.07 now;
+                 what flies, 26 us at the middle, 6 now (a desktop's, no phone)
+```
+
+Found on the way: a replay on Deep TV turned the channel off, for the earlier
+moment it shows was taken for another world.

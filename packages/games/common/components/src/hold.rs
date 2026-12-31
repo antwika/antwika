@@ -29,6 +29,10 @@ pub const PUT: u32 = 2;
 /// To bear part of the weight of a thing another hand takes or holds,
 /// beside it (D-265).
 pub const BEAR: u32 = 3;
+/// To let go of what it holds so that it comes down where another is, no
+/// farther than [`THROWN`] tiles off on its level (D-584).
+pub const THROW: u32 = 4;
+pub const THROWN: u32 = 6;
 
 /// The longest chain followed from a thing to what it hangs from.
 const DEPTH: usize = 8;
