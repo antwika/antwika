@@ -18,6 +18,7 @@ mod screen;
 mod session;
 mod sheet;
 mod ui;
+mod variety;
 mod vary;
 mod view;
 mod watch;

@@ -399,13 +399,13 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     assert_eq!(said[0][0], "DEEP TV NEWS");
     assert!(said[0][2].contains("Deep TV News"), "{said:?}");
     assert!(director.headlines().iter().any(|it| it.contains("found")));
-    // It stays with whom it goes on to, and shows nobody else for half a minute
+    // It stays with whom it goes on to, and shows nobody else for a good while
     // (D-551). What is small and long over is not told of any more (D-585).
     director.hear(&eyes, &[event(15, who, Entity::NONE, tick - 1000)]);
     let mut led = Vec::new();
     let mut slow = 0.0_f32;
     let mut said = Vec::new();
-    for _ in 0..24 {
+    for _ in 0..18 {
         let (more, far) = on(&mut director, &eyes, 1.0);
         led.push(director.shot().unwrap().event.who);
         slow = slow.max(far);
@@ -676,7 +676,7 @@ fn one_that_takes_the_stairs_is_followed_through_the_dark() {
         level: 3,
         ..slips
     };
-    on(&mut director, &up, 30.0);
+    on(&mut director, &up, 6.0);
     director.hear(&up, &[other]);
     let (said, _) = on(&mut director, &up, 9.0);
     let link = |said: &[[String; 3]], of: &str| {

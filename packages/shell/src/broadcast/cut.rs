@@ -11,9 +11,9 @@ use antwika_render_wgpu::appearance::Tone;
 
 /// How long before a thing happens the first word on it comes, in seconds of
 /// play: it is written by the time it does.
-const HITS: f32 = 1.0;
+const HITS: f32 = 0.8;
 /// And how long before that it is seen where it will.
-const SETTLES: f32 = 1.5;
+const SETTLES: f32 = 1.2;
 /// Both.
 pub(super) const BEFORE: f32 = HITS + SETTLES;
 /// How long it waits for a thing where it is, sooner than cut to it.
@@ -22,7 +22,7 @@ const PATIENT: f32 = 3.5;
 const LATE: f32 = 0.8;
 /// How little there must be till something of one happens for it to begin with
 /// that and not with who it is.
-const MEETS: f32 = 7.0;
+const MEETS: f32 = 5.5;
 /// How long what goes on must go on yet to be told of, in seconds of play; how
 /// much each second it lies ahead counts against it; and how far from now it is
 /// before it is cut to.
@@ -375,6 +375,7 @@ impl Director {
         };
         let stood = self.shot.as_ref().is_some_and(|it| it.lines.is_empty());
         self.show(eyes, event, cue.cut);
+        self.picks(eyes, event);
         self.shot.iter_mut().for_each(|shot| shot.stood = stood);
     }
 
@@ -408,6 +409,8 @@ impl Director {
             lands: 0.0,
             runs: None,
             stood: false,
+            feels: Vec::new(),
+            gasp: None,
             tiles: tiles as f32,
             weight,
             shake: 0.0,

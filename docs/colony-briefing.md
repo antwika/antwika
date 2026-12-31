@@ -185,6 +185,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **What is said and seen together** (D-585): `broadcast/cut.rs` picks the moment,
   `ahead.rs` is the tape, `plan.rs` what comes next. Look at the `sync:` lines
   `--show` ends with after any change to the channel.
+- **What it puts over the picture** (D-587): `packages/shell/src/variety.rs` has
+  the drawings, letters and the mole; `stamps`, `variety` and a story's `feels` in
+  `appearance.ron` say what goes with what.
 - **Fights** (D-584): `body/src/melee.rs` plays them, `core/src/melee.rs` has
   what a body can do, `data/content/moves.ron` the moves; a new one also wants a
   line in `figures.ron`'s `fights` and, for its look, a clip (one that has none

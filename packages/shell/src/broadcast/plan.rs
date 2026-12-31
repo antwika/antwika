@@ -13,16 +13,16 @@ use std::collections::BTreeMap;
 
 /// How long a part lasts, in seconds: at the least, unless there is nothing
 /// more to show of it; and at the most, but for what is under way.
-const LEAST: f32 = 34.0;
-const MOST: f32 = 80.0;
+const LEAST: f32 = 26.0;
+const MOST: f32 = 64.0;
 const STAKES_MOST: f32 = 110.0;
 /// How long it stays on after the last there was to tell of it.
-const AFTER: f32 = 12.0;
+const AFTER: f32 = 9.0;
 /// How long it watches on without a word at a time, and in all.
-const WATCHES: f32 = 3.0;
-const IDLE: f32 = 12.0;
+const WATCHES: f32 = 2.2;
+const IDLE: f32 = 8.0;
 /// How long till what one is at is told of again.
-const AGAIN: f32 = 16.0;
+const AGAIN: f32 = 14.0;
 /// How long before a grave thing it goes there, and how long before any it
 /// does not leave.
 const EVE: f32 = 9.0;
@@ -363,7 +363,7 @@ impl Director {
             level: stop.level,
         };
         self.shown(&event);
-        let lasts = reading(&stop.line).max(4.5) + 1.2;
+        let lasts = reading(&stop.line).max(3.8) + 0.9;
         self.air(Shot {
             event,
             title: stop.title.to_uppercase(),
@@ -386,6 +386,8 @@ impl Director {
             lands: 0.0,
             runs: None,
             stood: false,
+            feels: Vec::new(),
+            gasp: None,
             tiles: WALKS,
             weight: 48,
             shake: 0.0,
@@ -723,7 +725,11 @@ impl Director {
         let link = self.link(eyes, &event, false, last == Some(lead));
         self.fit(eyes, &mut lines);
         self.shown(&event);
-        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(6.0);
+        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(4.6);
+        // As it fares: glad, sorry, or neither.
+        let glad = (fares >= 400).then_some(Tone::Warm);
+        let felt = glad.or((fares <= -250).then_some(Tone::Sad));
+        let feels = felt.map_or_else(Vec::new, |tone| self.feeling(eyes, tone));
         let card = Some(eyes.profile(lead, role));
         self.air(Shot {
             event,
@@ -743,6 +749,8 @@ impl Director {
             lands: 0.0,
             runs: None,
             stood: false,
+            feels,
+            gasp: None,
             tiles: TILES,
             weight: 20,
             shake: 0.0,
