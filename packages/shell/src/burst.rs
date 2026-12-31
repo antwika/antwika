@@ -257,8 +257,14 @@ pub(crate) fn bursts(
     let first = now.saturating_sub((LIES * clock) as u64 + 1);
     for event in eyes.events(first, now.saturating_add(1)) {
         let what = eyes.story(&event).map(|story| story.what);
+        // A bruise, or a sick stomach, draws no blood (D-576).
+        let mut draws = eyes.cast.draws.iter();
+        let hardly = draws.any(|&(of, least)| {
+            Some(of) == what && u32::try_from(event.amount).unwrap_or(0) < least
+        });
         let bursts = eyes.cast.bursts.iter();
-        for (_, burst, many) in bursts.filter(|it| Some(it.0) == what) {
+        let bursts = bursts.filter(|it| Some(it.0) == what);
+        for (_, burst, many) in bursts.filter(|it| !(hardly && it.1 == Burst::Blood)) {
             let when = (event.when, 0.0);
             let seed = mixed(event.who.slot ^ (event.when as u32).rotate_left(9));
             let from = there(event.who).filter(|_| since(when) < lasts(*burst));

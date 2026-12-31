@@ -2061,6 +2061,38 @@ fn an_engine_ahead_of_what_is_shown_changes_nothing_of_it() {
 }
 
 #[test]
+fn what_was_shown_is_shown_again_and_then_it_goes_on_where_it_was() {
+    // D-581.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    // Only while it is ahead is there anything to keep.
+    session.film(3);
+    assert!(!session.replay());
+    session.foresee(12);
+    session.run(4).unwrap();
+    let hash = |session: &Session| antwika_domain::snapshot::encode(session.world());
+    let first = (session.world().tick(), hash(&session));
+    session.film(3);
+    session.run(2).unwrap();
+    assert!(!session.replay(), "not all of it yet");
+    session.run(4).unwrap();
+    let last = (session.world().tick(), hash(&session));
+    assert!(session.replay());
+    assert_eq!((session.world().tick(), hash(&session)), first);
+    assert!(
+        session.ahead().is_none(),
+        "nothing is ahead of what is over"
+    );
+    session.run(3).unwrap();
+    assert_eq!(session.world().tick(), first.0 + 3);
+    session.run(1).unwrap();
+    assert_eq!((session.world().tick(), hash(&session)), last);
+    session.run(1).unwrap();
+    assert_eq!(session.world().tick(), last.0 + 1);
+    assert!(session.ahead().is_some() && !session.replay());
+}
+
+#[test]
 fn an_engine_ahead_works_in_pieces_and_elsewhere_too() {
     // D-550: at half the speed, two frames and more to a tick.
     let dir = tempfile::tempdir().unwrap();

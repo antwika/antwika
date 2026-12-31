@@ -883,6 +883,12 @@ fn each_wound_bleeds_of_its_own_and_one_who_can_sew_sews_itself() {
     };
     let (one, two) = (bled(&cut(&["hand-0"])), bled(&cut(&["hand-0", "foot-0"])));
     assert!(one.0 && two.0 && two.1 * 3 < one.1 * 2, "{one:?} {two:?}");
+    // Dead, it bleeds no more, and nothing more hurts it.
+    let later = cut(&["hand-0", "foot-0"]).play(two.1 + 300);
+    let dead = Scene::new("carry-pair").slot("dwarf-0");
+    let after = |note: &[u32]| note[0] == dead && u64::from(note[5]) > two.1 + 5;
+    let hurt = values(&later, "Note").into_iter();
+    assert_eq!(hurt.filter(|(_, note)| after(note)).count(), 0);
     let scene = cut(&["hand-0"]);
     let roles = (1u32 << word("roles", "suturer")) | (1u32 << word("roles", "diagnostician"));
     let sews = scene.with("dwarf-0", "Role", "held", &format!("Int({roles})"));

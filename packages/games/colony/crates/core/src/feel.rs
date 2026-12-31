@@ -171,6 +171,40 @@ impl Lying<'_> {
     }
 }
 
+/// How the wealth of others weighs on one (D-578): how much it sinks its mood
+/// each time it looks about, with nothing of its own beside plenty; the least it
+/// must lack to mind; and by how much it cools to whoever has the most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Envy {
+    pub sinks: i32,
+    pub least: i64,
+    pub cools: i32,
+}
+
+impl Envy {
+    /// How far one with `own` stands below one with `most`, in thousandths of
+    /// that, if it is far enough to mind.
+    #[must_use]
+    pub fn lacks(&self, own: i64, most: i64) -> Option<i32> {
+        let lacks = most.saturating_sub(own);
+        let share = lacks.saturating_mul(1000).checked_div(most.max(1))?;
+        (lacks >= self.least).then(|| i32::try_from(share).unwrap_or(1000))
+    }
+
+    /// What lacking `share` does to the mood of one that cares so much for
+    /// others, `care`: the less it does, the more it minds.
+    #[must_use]
+    pub fn stings(&self, share: i32, care: u32) -> i32 {
+        let minds = 1500_i32.saturating_sub(i32::try_from(care.min(1000)).unwrap_or(1000));
+        let sinks = self
+            .sinks
+            .saturating_mul(share)
+            .checked_div(1000)
+            .unwrap_or(0);
+        sinks.saturating_mul(minds).checked_div(1000).unwrap_or(0)
+    }
+}
+
 antwika_abi::reads! {
     /// The components `feel` reads.
     pub struct FeelReads {
@@ -230,6 +264,9 @@ antwika_abi::reads! {
         crafting: crate::Crafting,
         blood: crate::Blood,
         account: crate::Account,
+        worth: crate::Worth,
+        room: crate::Room,
+        youth: crate::Youth,
     }
 }
 
@@ -546,4 +583,25 @@ pub fn regard(
         );
     }
     commands
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_with_little_beside_one_with_much_minds_it_and_the_careless_the_more() {
+        // D-578.
+        let envy = Envy {
+            sinks: -10,
+            least: 6,
+            cools: -2,
+        };
+        assert_eq!(envy.lacks(5, 10), None, "near enough");
+        assert_eq!(envy.lacks(20, 10), None, "it is the richer");
+        assert_eq!(envy.lacks(10, 40), Some(750));
+        assert_eq!(envy.lacks(0, 40), Some(1000));
+        assert_eq!((envy.stings(1000, 0), envy.stings(1000, 1000)), (-15, -5));
+        assert!(envy.stings(750, 500) > envy.stings(1000, 500));
+    }
 }

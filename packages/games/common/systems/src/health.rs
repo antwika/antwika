@@ -18,6 +18,10 @@ use common_components::rules::entity;
 use common_components::{Energy, Harm, Health, Water};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The most a tick takes of a body that is no blow, and is not told of: it
+/// wastes away, or bleeds of a wound or two.
+const DRAINED: u32 = 2;
+
 /// The health kernel.
 pub struct Mend;
 
@@ -131,8 +135,8 @@ impl CpuKernel for Mend {
         });
         let notes = hurt
             .into_iter()
-            // A point that wastes or drains away is no blow (D-571).
-            .filter(|&(_, harm)| harm > 1)
+            // A point or two that wastes or drains away is no blow (D-571).
+            .filter(|&(_, harm)| harm > DRAINED)
             .map(|(body, harm)| (body, HURT, i32::try_from(harm).unwrap_or(i32::MAX)))
             .chain(died.map(|body| (body, DIED, 0)));
         for (body, what, amount) in notes {
@@ -205,7 +209,7 @@ mod tests {
             .to_words()
         };
         let reads = [
-            column(Harm::WORDS as u32, &[(0, &[7]), (1, &[2])]),
+            column(Harm::WORDS as u32, &[(0, &[7]), (1, &[3])]),
             column(Energy::WORDS as u32, &[]),
             column(Water::WORDS as u32, &[]),
             column(Attached::WORDS as u32, &[(0, &link(9)), (1, &link(8))]),
@@ -230,6 +234,6 @@ mod tests {
             .map(|(_, words)| Note::read(words))
             .map(|note| (note.who.slot, note.what, note.amount))
             .collect();
-        assert_eq!(notes, vec![(8, HURT, 2), (9, HURT, 7), (9, DIED, 0)]);
+        assert_eq!(notes, vec![(8, HURT, 3), (9, HURT, 7), (9, DIED, 0)]);
     }
 }

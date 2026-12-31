@@ -6209,3 +6209,20 @@ Found on the way: miners faced the corner of the map, for what they aim at was
 read off a wish that is empty while they dig.
 A colony's only suturer could not sew itself, and a healer saw nobody on another
 level. In the hospital bed one rested nodded off and woke every third tick.
+
+### Iteration 195: brawls weighed, tension, and seventeen asks
+
+Seven worlds an hour each, before and after (D-574 to D-581).
+
+```
+[1 brawls]  FAIL  12 of them, 3 dead within seconds: wounds drained too fast
+            PASS  11 of them, none dead: what bleeds does not mend, and slowly
+[2 mood]    FAIL  550 to 960 on the whole, all day: three chairs in sight
+            PASS  from miserable to glad in each world, and they still grow
+[3 tapes]   PASS  two masons that built nothing for good, on tape, now build
+[4 watch]   PASS  signs over sites, a replay of a brawl, children, a real heart
+```
+
+Found on the way: the only healer lay down with its own wounds and died of them;
+one stood for good over a dead dwarf's pack, two hundred grams too heavy; axes
+lay about while all but the woodcutters felled with their hands.

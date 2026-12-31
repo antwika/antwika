@@ -756,8 +756,25 @@ fn a_woodcutter_fells_a_grown_tree_for_logs_the_sooner_with_an_axe() {
     assert!(logs + planks > 0, "{logs} logs, {planks} planks");
     // With a stone axe in its pack, it is down sooner.
 
-    let with_axe = scene.work_stack("axe", "stone-axe", 1, "backpack-0");
+    let with_axe = scene
+        .clone()
+        .work_stack("axe", "stone-axe", 1, "backpack-0");
     assert!(!work_timber(&with_axe.play(250)).0, "felled sooner");
+    // D-577: with it in its hand; and away again after, not left on the ground.
+    let axe = with_axe.slot("axe");
+    let how = |world: &World| value(world, "Attached", axe).unwrap()[2];
+    let (_, in_hand) = with_axe.play_until(250, |world| how(world) == HELD);
+    assert!(in_hand);
+    let (_, away) = with_axe.play_until(900, |world| !work_timber(world).0 && how(world) == INSIDE);
+    assert!(away);
+    // And with none of its own, it takes the one that lies ready first.
+    let ready = scene.work_stack("axe", "stone-axe", 1, "workshop-12");
+    let (axe, dwarf) = (ready.slot("axe"), ready.slot("dwarf-0"));
+    let (world, took) = ready.play_until(900, |world| {
+        value(world, "Owner", axe).is_some_and(|owner| owner[0] == dwarf)
+    });
+    assert!(took);
+    assert!(work_timber(&world).0, "before it fells");
 }
 
 #[test]

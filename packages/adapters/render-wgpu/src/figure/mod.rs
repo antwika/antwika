@@ -89,6 +89,9 @@ pub struct Figure {
     pub minds: Option<(String, String)>,
     /// The way it faces at some movements, whatever it works at (D-571).
     pub turned: BTreeMap<String, u8>,
+    /// The figure one is drawn as while it has a component: one not grown yet
+    /// (D-580).
+    pub young: Option<(String, String)>,
     /// Whether it has hands and wears things, read as the gear says.
     pub geared: bool,
 }
@@ -339,6 +342,7 @@ impl Book {
             figure.looks = own.looks;
             figure.acts = own.acts.or_else(|| of.acts.clone());
             figure.geared = own.geared;
+            figure.young = own.young;
         }
         let book = Self {
             ramps,
@@ -369,6 +373,9 @@ impl Book {
         };
         self.file.shapes.values().flatten().try_for_each(solid)?;
         for (name, figure) in &self.file.figures {
+            let young = figure.young.as_ref().map(|it| &it.1);
+            let missing = young.filter(|&young| !self.file.figures.contains_key(young));
+            missing.map_or(Ok(()), |young| Err(format!("{name}: no figure {young}")))?;
             let place = |of: &str| {
                 let known = of.is_empty() || figure.rest.contains_key(of);
                 known.then_some(()).ok_or(format!("{name}: no place {of}"))

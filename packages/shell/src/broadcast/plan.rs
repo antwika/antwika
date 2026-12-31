@@ -394,6 +394,13 @@ impl Director {
         any
     }
 
+    /// What is known to happen after the tick `from`, up to `to`.
+    pub(super) fn coming(&self, from: u64, to: u64) -> Vec<Event> {
+        let coming = self.coming.events.iter();
+        let soon = coming.filter(|event| event.when > from && event.when <= to);
+        soon.copied().collect()
+    }
+
     /// Whether much is at stake for the one it is with, now or right after.
     fn at_stake(&self, eyes: &Eyes<'_>) -> bool {
         let Some(part) = &self.part else {

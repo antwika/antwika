@@ -315,6 +315,59 @@ pub(super) fn kit(
     }
 }
 
+/// A deal: the two, and between them what each gives the other, on its way from
+/// the one to the other and, once there, told of (D-575).
+pub(super) fn deal(
+    overlay: &mut Overlay,
+    pair: &[(u32, String); 2],
+    gives: &[(Look, String); 2],
+    area: Rect,
+    k: f32,
+    age: f32,
+    faces: Faces<'_>,
+) {
+    let size = (area.w * 0.2).min(46.0 * k);
+    let edges = [area.x + size * 0.6, area.x + area.w - size * 0.6];
+    let middle = area.x + area.w / 2.0;
+    for (nth, (who, name)) in pair.iter().enumerate() {
+        let at = (edges[nth], area.y + size * 0.62);
+        let pop = popped(age, 0.2 + nth as f32 * 0.25);
+        face(overlay, faces, *who, name, at, size, k, pop);
+    }
+    let side = 24.0 * k;
+    let (from, to) = (edges[0] + size * 0.75, edges[1] - size * 0.75);
+    for (nth, (look, _)) in gives.iter().enumerate() {
+        // Over and over, so that nobody misses which way it goes.
+        let y = area.y + 14.0 * k + nth as f32 * 30.0 * k;
+        let come = eased_in(age, 0.7 + nth as f32 * 0.3, 0.4);
+        let gone = ((age - 1.2) * 0.45 + nth as f32 * 0.5).rem_euclid(1.0);
+        let gone = if age < 1.2 {
+            0.0
+        } else {
+            eased_in(gone, 0.1, 0.7)
+        };
+        let (start, end) = if nth == 0 { (from, to) } else { (to, from) };
+        let ink = [230, 205, 130, 150];
+        line(overlay, (start, y), (end, y), 1.4 * k, come, ink);
+        let tip = if nth == 0 { -1.0 } else { 1.0 };
+        for up in [-1.0, 1.0] {
+            let back = (end + tip * 6.0 * k, y + up * 5.0 * k);
+            line(overlay, (end, y), back, 1.4 * k, come, ink);
+        }
+        let x = start + (end - start) * gone;
+        let large = side * popped(age, 0.5 + nth as f32 * 0.3);
+        let corner = (x - large / 2.0, y - large / 2.0);
+        super::pictured(overlay, faces, *look, corner, large);
+    }
+    for (nth, ((_, name), (_, thing))) in pair.iter().zip(gives).enumerate() {
+        if age > 1.0 + nth as f32 * 0.6 {
+            let told = fit(&format!("{name} gives {thing}"), area.w, k);
+            let y = area.y + area.h - (22.0 - nth as f32 * 11.0) * k;
+            overlay.text((middle - wide(&told, k) / 2.0, y), k, INK, &told);
+        }
+    }
+}
+
 /// A body: what it needs, and each part of it that is hurt, or all is well.
 pub(super) fn body(
     overlay: &mut Overlay,

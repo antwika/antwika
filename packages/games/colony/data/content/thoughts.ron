@@ -100,6 +100,8 @@
         (name: "missing", weight: 95, says: ["Something has happened. I know it. Where is", "I will not sleep before we find", "Has nobody seen"]),
         // An ailment of age is on it (D-536).
         (name: "ailing", weight: 55, says: ["This old body is failing me.", "Getting up takes longer every morning.", "I need the herbalist, and something strong."]),
+        // Another has so much more than it (D-578).
+        (name: "envious", weight: 70, says: ["Some have everything. Just look at", "I break my back, and who lives well for it?", "It is always the same one who gets it all:"]),
         // Nothing much is on its mind.
         (name: "idle", weight: 5, says: ["Hm.", "Now, what was I doing?", "I wonder what is for supper."]),
     ],

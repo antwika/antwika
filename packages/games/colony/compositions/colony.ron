@@ -115,6 +115,14 @@
             // two, and shoves, strikes and breaks things as the miserable
             // do (D-423).
             "unpaid": -4, "unpaid_every": 10,
+            // How much more another has (D-578): every `envy_every` ticks what
+            // it sinks one that has nothing beside plenty, less the more it has
+            // and the more it cares for others; at least `envy_least` coins of
+            // difference; what it cools it to the richest, unless a friend; and
+            // the share it lacks, in thousandths, from which it is told of.
+            "envy": -16, "envy_every": 60, "envy_least": 8, "envy_cold": -2, "envious": 600,
+            // And it sinks nobody below `envy_till`.
+            "envy_till": -300,
             // At work it likes, what it lifts a dwarf every
             // `work_taste_every` ticks; at work it dislikes, what it sinks
             // it (D-428).
@@ -205,9 +213,10 @@
             "clots": 900,
             // A deep cut bleeds its body dry unless it is sewn (D-571): of the
             // heart or the head, dead in some two minutes, of a limb in some four;
-            // against a point mended each twenty ticks. A lesser cut bleeds slower
-            // than that, till it clots. Each on its own: they add up.
-            "drains_heart": 14, "drains_limb": 16, "drains_cut": 40,
+            // and what bleeds does not mend meanwhile. A lesser cut bleeds slower,
+            // till it clots. Each on its own: they add up, but leave one cut all
+            // over the better part of a minute for a healer to come.
+            "drains_heart": 47, "drains_limb": 80, "drains_cut": 200,
             // The ailments of old age (D-536): a chance once a year, of 1.2 in a
             // hundred for each year past its prime; eased for ten minutes by a
             // healer; an organ nobody eases fails for good in some twenty.

@@ -996,10 +996,23 @@ pub struct Broadcast {
     /// what, and how much of it.
     #[serde(default)]
     pub bursts: Vec<(u32, Burst, u32)>,
+    /// How much of it, at the least, a note of this number says before any blood
+    /// flies (D-576): a bruise, or what bad food does to a stomach, draws none.
+    #[serde(default)]
+    pub draws: Vec<(u32, u32)>,
     /// What stops what flies, beside the ground's bits: a component, and that of
     /// its place (D-573).
     #[serde(default)]
     pub walls: Option<(String, String)>,
+    /// The component whose bits are the tiles that are known, all others lying
+    /// under fog: it looks at nothing else (D-575).
+    #[serde(default)]
+    pub known: Option<String>,
+    /// How grave a story must be to be shown again, slowly, once it is told, and
+    /// how many seconds there are at the least between two such (D-581); none, if
+    /// it says not.
+    #[serde(default)]
+    pub replays: Option<(i32, u32)>,
     /// What pops up over the one shown, by its tone.
     #[serde(default)]
     pub stamps: Vec<(Tone, Vec<String>)>,
@@ -1058,6 +1071,40 @@ pub struct Deeper {
     /// What it says for the game between two parts.
     #[serde(default)]
     pub adverts: Vec<Advert>,
+    /// How a deal between two is read, and how what is being built is (D-575).
+    #[serde(default)]
+    pub deal: Option<Deal>,
+    #[serde(default)]
+    pub sites: Option<Sites>,
+}
+
+/// A deal between two (D-575): while one's component has a field so, it buys the
+/// thing its field `ware` names, of whoever has that on it, for `price` coins;
+/// or, while another component of it has a field so, for the thing a field of
+/// that names. `coin` is the kind coins are.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Deal {
+    pub when: (String, String, u32),
+    pub ware: String,
+    pub price: String,
+    pub goods: (String, String, u32, String),
+    pub coin: u32,
+    /// The number of the note of one made: its amount is a thousand for each
+    /// number of the kind that was bought, and the coins it was bought for.
+    pub note: u32,
+}
+
+/// What is being built (D-575): while one's component has a field so, a component
+/// of it names what it works `on`, how far it is and how much it `needs`. That
+/// has a component with a field for what sort of thing is built, each as `names`
+/// says, and one for which shop, if it is of the sort `shop`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Sites {
+    pub when: (String, String, u32),
+    pub job: (String, String, String, String),
+    pub mark: (String, String, String),
+    pub shop: u32,
+    pub names: Vec<(u32, String)>,
 }
 
 /// See [`Deeper::fights`].

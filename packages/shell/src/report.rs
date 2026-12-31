@@ -131,6 +131,33 @@ pub(crate) fn one(name: &str) -> String {
     }
 }
 
+/// How much `share` hundredths of a thing are, in words: "most" of it (D-575).
+pub(crate) fn much(share: u32) -> String {
+    let said = match share {
+        0..=7 => "next to nothing",
+        8..=29 => "only a little",
+        30..=44 => "less than half",
+        45..=56 => "about half",
+        57..=84 => "most",
+        85..=99 => "nearly all",
+        _ => "all",
+    };
+    said.to_string()
+}
+
+/// How far along something `share` hundredths done is, in words.
+pub(crate) fn along(share: u32) -> String {
+    let said = match share {
+        0..=11 => "barely begun",
+        12..=37 => "well under way",
+        38..=62 => "about half done",
+        63..=84 => "more than half done",
+        85..=94 => "nearly done",
+        _ => "as good as done",
+    };
+    said.to_string()
+}
+
 impl Eyes<'_> {
     pub(crate) fn report(&self) -> Option<&Report> {
         self.cast.report.as_ref()
@@ -384,7 +411,7 @@ impl Eyes<'_> {
                 Some(if key == "worn" {
                     self.kind(worst.1)
                 } else {
-                    worst.0.to_string()
+                    much(worst.0)
                 })
             }
             "making" => Some(one(&self.kind(first(&made()?.makes)?))),
@@ -397,8 +424,12 @@ impl Eyes<'_> {
             }
             "done" => {
                 let done = made()?.done? / 10;
-                (1..100).contains(&done).then(|| done.to_string())
+                (1..100).contains(&done).then(|| along(u32::from(done)))
             }
+            "site" => Some(one(&self.site(slot)?.name)),
+            "seller" => Some(self.called(self.deal(slot)?.seller)),
+            "ware" => self.deal(slot).map(|deal| deal.ware.1),
+            "pays" => self.deal(slot).map(|deal| deal.pays.1),
             "use" => {
                 let kind = first(&made()?.makes)?;
                 Some(one(&self.kind(self.use_of(&self.recipes(), kind)?)))
@@ -574,7 +605,7 @@ impl Pages {
             "carried",
             "lying about",
         ];
-        let share = |at: usize| (lies[at] * 100 / all).to_string();
+        let share = |at: usize| much(u32::try_from(lies[at] * 100 / all).unwrap_or(100));
         let with = [
             ("piles", share(0)),
             ("shops", share(1)),
@@ -703,9 +734,10 @@ pub(crate) fn body(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight> 
     let with = [
         ("who", name.clone()),
         ("need", need),
-        ("share", share.to_string()),
+        ("share", much(share)),
         ("part", worst.0.clone()),
-        ("well", worst.1.to_string()),
+        // A sore part is never quite whole.
+        ("well", much(worst.1.min(99))),
         ("wound", one(&worst.2)),
         ("count", hurts.len().to_string()),
     ];
@@ -1443,4 +1475,27 @@ pub(crate) fn laws(eyes: &Eyes<'_>) -> Vec<i64> {
     laws.iter()
         .map(|(_, component, field, _)| first(component, field))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shares_are_told_in_words_the_more_the_more() {
+        // D-575.
+        let distinct = |of: fn(u32) -> String| {
+            let mut all: Vec<String> = (0..=100).map(of).collect();
+            assert!(all.iter().all(|it| !it.contains(char::is_numeric)));
+            all.dedup();
+            let several = all.iter().collect::<BTreeSet<_>>().len();
+            assert_eq!(all.len(), several, "none comes back");
+            all.len()
+        };
+        assert_eq!((distinct(much), distinct(along)), (7, 6));
+        assert_eq!(
+            (much(50), along(90)),
+            ("about half".into(), "nearly done".into())
+        );
+    }
 }

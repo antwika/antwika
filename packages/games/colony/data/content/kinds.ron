@@ -636,7 +636,7 @@
         (name: "stone-pick", hands: 2, weight: 2200, digs: 70, lasts: 700, look: ("pick", (150, 145, 135), (160, 115, 70))),
         (name: "joiners-mallet", weight: 700, tool: ("carpenters-bench", 125), lasts: 1500, look: ("mallet", (185, 135, 85), (215, 175, 120))),
         (name: "timber-chair", hands: 2, weight: 3500, decor: 1, worth: 2, label: "wooden chair", look: ("chair", (185, 135, 85), (140, 95, 60))),
-        (name: "timber-table", hands: 2, weight: 8000, decor: 1, worth: 3, label: "wooden table", look: ("table", (185, 135, 85), (140, 95, 60))),
+        (name: "timber-table", hands: 2, weight: 7000, decor: 1, worth: 3, label: "wooden table", look: ("table", (185, 135, 85), (140, 95, 60))),
         (name: "timber-bench", hands: 2, weight: 6000, decor: 1, worth: 2, label: "wooden bench", look: ("bench", (185, 135, 85), (140, 95, 60))),
         (name: "timber-chest", hands: 2, weight: 5000, decor: 1, worth: 2, label: "wooden chest", look: ("chest", (185, 135, 85), (110, 80, 50)), holds: (8, false)),
         // A frame of pegged planks over a straw pallet (D-122).

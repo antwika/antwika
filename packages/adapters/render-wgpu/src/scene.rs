@@ -1075,14 +1075,15 @@ impl Scene {
     /// The figure the rule `rule` draws the entity in `slot` as, if any.
     fn figure(&self, world: &World, rule: usize, slot: u32) -> Option<&String> {
         let own = &self.rules[rule];
-        self.cast.as_ref()?;
+        let cast = self.cast.as_ref()?;
         let last = own.figures.len().checked_sub(1)?;
         let value = own.field.and_then(|field| {
             let words = world.set(own.component)?.get(slot)?;
             words.get(field).copied()
         });
         let value = usize::try_from(value.unwrap_or(0)).unwrap_or(last);
-        own.figures.get(value.min(last))
+        let figure = own.figures.get(value.min(last))?;
+        Some(cast.grown(world, figure, slot))
     }
 
     /// The layer all creatures of pieces are on: that of the first rule with
@@ -1742,6 +1743,9 @@ impl Scene {
                     let mut over = self.rules[rule].over.iter();
                     over.any(|&(own, other, _)| own == tile && within(other, cell))
                 });
+                // Not before it is there (D-576): still on its way over the
+                // last tile, it slid into bed lying down.
+                let over = over && from == to;
                 if let Some((_, _, cell)) = cell.filter(|_| !over) {
                     frame.top[cell] = key(self.look(world, rule, slot, tile));
                     let figure = figure.clone();

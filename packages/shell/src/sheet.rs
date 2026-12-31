@@ -1387,6 +1387,14 @@ fn set_in(reader: &Reader<'_>, component: &str, (x, y): (i32, i32), level: i32) 
 }
 
 impl crate::Eyes<'_> {
+    /// Whether the tile `at` of `level` is seen, not under fog (D-575): with
+    /// nothing said of fog, all are.
+    pub(crate) fn known(&self, at: (i32, i32), level: i32) -> bool {
+        let reader = Reader::new(self.world, self.inspect);
+        let known = self.cast.known.as_ref();
+        known.is_none_or(|component| set_in(&reader, component, at, level))
+    }
+
     /// Whether what flies is stopped at the tile `at` of `level`: by rock, or by
     /// something built that stands in the way (D-573).
     pub(crate) fn solid(&self, at: (i32, i32), level: i32) -> bool {

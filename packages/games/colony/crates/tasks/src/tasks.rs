@@ -1328,6 +1328,7 @@ fn mind<'a>(
             (does(reading.garb, kind).is_some() && does(reading.holds, kind).is_some())
                 || colony_core::catalogue::is_skin(kind)
                 || catalogue.pick(kind).is_some()
+                || does(reading.tool, kind).is_some()
         };
         let outfits: Vec<(u32, u32, Spot)> = reading
             .workshop
@@ -5759,6 +5760,10 @@ fn mind<'a>(
                     })
                 })
                 .min_by_key(|&(x, y, z)| (z.abs_diff(level), away((x, y)), x, y));
+            // Logs its work wants while too few lie about (D-159).
+            let logs_wanted = (((wanted(LOG) || !low_torches.is_empty()) && logs_had < logs_ahead)
+                || parts_wanted().contains_key(&LOG))
+                && fellers.iter().filter(|&&other| other < slot).count() < work.fell_at_once;
             for (sensor, value) in [
                 (sensors::WORK_DRIVE, many(temper.work)),
                 // Its account with the treasury (D-164).
@@ -5910,15 +5915,7 @@ fn mind<'a>(
                     many(u32::try_from(pack_drink.len()).unwrap_or(u32::MAX)),
                 ),
                 // Logs its work wants while too few lie about (D-159).
-                (
-                    sensors::LOGS_WANTED,
-                    so(
-                        (((wanted(LOG) || !low_torches.is_empty()) && logs_had < logs_ahead)
-                            || parts_wanted().contains_key(&LOG))
-                            && fellers.iter().filter(|&&other| other < slot).count()
-                                < work.fell_at_once,
-                    ),
-                ),
+                (sensors::LOGS_WANTED, so(logs_wanted)),
                 // What the climb back to the first level costs it, its
                 // needs weighing the more for it, so that far below it
                 // turns back in time (D-151).
@@ -6192,7 +6189,18 @@ fn mind<'a>(
                                         .get(thing)
                                         .map_or(0, |words| Oil::read(words).amount),
                                 ),
-                                _ => so(trades::holds(role, gathered.suits)),
+                                // A tree, sooner with an axe (D-577).
+                                _ => many(
+                                    u32::from(trades::holds(role, gathered.suits)).saturating_add(
+                                        if gathered.suits == roles::WOODCUTTER
+                                            && paces.contains_key(&FELLING)
+                                        {
+                                            2
+                                        } else {
+                                            0
+                                        },
+                                    ),
+                                ),
                             };
                             (sensor, value)
                         })
@@ -6828,6 +6836,14 @@ fn mind<'a>(
             // and has yet to put away. A flask and a pick go into a pack,
             // so that comes first.
             let has_no = |kind: u32| {
+                // A tool of its trade better than any it carries (D-577): few
+                // who felled had an axe to do it with.
+                if let Some(tool) = tool_of(kind) {
+                    // An axe, whoever is about to fell (D-577).
+                    let pace = paces.get(&tool.workshop).copied().unwrap_or(craft::PACE);
+                    let fells = logs_wanted && tool.workshop == FELLING && tool.speed > pace;
+                    return pack_room && (faster_tool(&tool) || fells);
+                }
                 let on = does(reading.garb, kind).map(|words| Garb::read(words).on);
                 // A pick it can do with in its hand.
                 let holds =
@@ -8527,11 +8543,20 @@ fn mind<'a>(
                 };
             }
             let to_rest = to_rest.filter(|(lies, _)| lies.2 == level);
-            // First what it has on it taken off, beside it (D-534).
+            // First what it has on it taken off, beside it (D-534); of a pack
+            // too heavy to lift, what is in it, thing by thing (D-574): one
+            // stood for good over a pack of two hundred grams too many. What
+            // it cannot lift at all goes into the grave.
+            let taken_off = |it: u32| {
+                let lifted = lifts(it).then_some(it);
+                lifted.or_else(|| links.inside(it).into_iter().find(|&within| lifts(within)))
+            };
             let dead_things: Vec<u32> = to_rest
                 .filter(|&(lies, _)| near((lies.0, lies.1), here))
-                .map(|_| has_on(dwarf.aid.slot))
-                .unwrap_or_default();
+                .map(|_| has_on(dwarf.aid.slot).into_iter().filter_map(taken_off))
+                .into_iter()
+                .flatten()
+                .collect();
             let of_the_dead = |held: u32| {
                 to_rest.is_some()
                     && reading
@@ -9569,6 +9594,29 @@ fn mind<'a>(
                     .contains(&(x, y, level))
             })
             .map(|(thing, _)| thing);
+            // What it holds that is in the way of what it builds, or of clearing
+            // that, it sets down off the site (D-576): standing on a workshop's
+            // bay, it set its blocks down there and took them up as litter, by
+            // turns, for good. So it steps off first.
+            let in_the_way = in_hand
+                .filter(|_| dwarf.task == BUILD && target.set && site_at.2 == level)
+                .filter(|&held| !is_tool(held))
+                .filter(|&held| site_litter.is_some() || !catalogue.is(held, STONE_BLOCK));
+            let site = colony_core::space::footprint(
+                colony_core::space::Fixture::Mark(site_kind),
+                site_at,
+            );
+            let on_site = |(x, y): (i32, i32)| site.contains(&(x, y, level));
+            if in_the_way.is_some() && on_site(here) {
+                let about = (-2..=2_i32).flat_map(|dy| (-2..=2_i32).map(move |dx| (dx, dy)));
+                let about = about
+                    .map(|(dx, dy)| (site_at.0.saturating_add(dx), site_at.1.saturating_add(dy)));
+                let off = about
+                    .filter(|&at| !on_site(at) && reachable(at))
+                    .min_by_key(|&at| (at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)), at));
+                target = off.map_or(target, |(x, y)| on_level((x, y)));
+            }
+            let sets_down = in_the_way.is_some() && !on_site(here);
             // Chained in the colony's cell (D-331): wherever it would go
             // outside it, it is held back in by the chain lying there,
             // unless a need past hardship presses, so that none starves or
@@ -9650,7 +9698,15 @@ fn mind<'a>(
             // colony's habits that holds says (D-117), by what it senses of
             // itself, what the hand holds, and what each thing a habit
             // names is.
-            let fetching = match opening.filter(|_| arrived) {
+            //
+            // Its site, once beside it, is cleared before it takes up what it builds with
+            // (D-576): with a stone on the site and the blocks lying by, it
+            // set them down to clear it, took them up again to build, and so
+            // on for good.
+            let clears = site_litter
+                .and_then(place_of)
+                .is_some_and(|(x, y, z)| z == level && near((x, y), here));
+            let fetching = match opening.filter(|_| arrived && !clears) {
                 Some(Opening::Fetch(stack, count)) => Some((stack, count)),
                 _ => None,
             };
@@ -9675,6 +9731,21 @@ fn mind<'a>(
                 fetching.is_some() || in_hand.is_some_and(|held| catalogue.is(held, STONE_BLOCK));
             let hauling = hauling && !blocks_first;
 
+            // The axe it fells with, in its hand while it does (D-577); and one
+            // in its hand when it does not, to be put away.
+            let work_tool = (dwarf.task == CHOP)
+                .then(|| craft::best_tool(&links, &catalogue, reading.tool, slot, FELLING))
+                .flatten()
+                .map(|(tool, _)| tool);
+            let done_with = in_hand.filter(|&held| {
+                let axe = tool_of(catalogue.kind(held).unwrap_or(u32::MAX));
+                axe.is_some_and(|tool| tool.workshop == FELLING)
+                    && work_tool != Some(held)
+                    && errand.item.slot != held
+                    && errand.other.slot != held
+                    && dwarf.aid.slot != held
+                    && pack_room
+            });
             let stool_to_set = match opening.filter(|_| arrived) {
                 Some(Opening::Stool(stool)) => Some(stool),
                 _ => None,
@@ -9802,7 +9873,12 @@ fn mind<'a>(
                     sensors::COIN_IN_HAND,
                     so(coin(in_hand).is_some() && my_coffer.is_none()),
                 ),
-                (sensors::SITE_LITTER, so(arrived && site_litter.is_some())),
+                (
+                    sensors::SITE_LITTER,
+                    so(sets_down || arrived && site_litter.is_some()),
+                ),
+                (sensors::TOOL_FOR_IT, so(work_tool.is_some())),
+                (sensors::TOOL_DONE_WITH, so(done_with.is_some())),
                 (sensors::DRESSING, so(dressing)),
             ] {
                 sense(&mut senses, sensor, value);
@@ -9863,6 +9939,7 @@ fn mind<'a>(
                     objects::PUMP_SPRING => pump_worked(&dwarf).map(|(_, below)| below),
                     // The coins in the box of the well it keeps (D-328).
                     objects::SITE_LITTER => site_litter,
+                    objects::WORK_TOOL => work_tool,
                     objects::WELL_COINS => links
                         .inside(dwarf.aid.slot)
                         .into_iter()
@@ -9935,6 +10012,7 @@ fn mind<'a>(
                 holdings::GOODS => held.is_some() && held == goods,
                 holdings::GARB => held.is_some() && held == garb_in_hand,
                 holdings::KEEPSAKE => held.is_some_and(keepsake),
+                holdings::WORK_TOOL => held.is_some() && held == work_tool,
                 holdings::OLD_GEAR => held.is_some_and(|held| {
                     // One of those it wore, a better on it.
                     catalogue.carries(held) && !betters(held) && dwarf.task != OUTFIT
