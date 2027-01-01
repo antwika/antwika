@@ -1,7 +1,9 @@
 # What opens in the floor, in the oblique perspective: a hole down to the
 # level below, stairs down, and water lying on the floor. The far wall of
 # an opening faces the viewer and takes the light; the near one is hidden.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/pits.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of pits.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has
@@ -19,7 +21,7 @@ puddle 2 0
   tags: ground
 # Water that runs over the floor (D-497), the whole tile wide: shallows,
 # the floor showing through, and deep water; and the grate of a drain
-# bored in the bed of a pool. Written by a throwaway layout script.
+# bored in the bed of a pool.
 shallows 0 2
   tags: ground
 deep-water 1 2
@@ -45,14 +47,12 @@ blood-arm-s 2 1
 blood-arm-w 3 1
   tags: layer
 # Stairs up from the level below to a stair down above (D-419): the
-# stair down flipped and open, steps on the floor; drawn by a throwaway
-# script, then the sheet is the source.
+# stair down flipped and open, steps on the floor.
 stairs-up 3 0
   tags: furniture
 # What leads water to a well (D-503): a pipe of stone, an arm of it on each
 # side where another is, a peephole in its joint; the valve by a spring,
 # its wheel red; and the shaft under a well, the sump water is led to.
-# Written by a throwaway layout script, then the sheet is the source.
 water-pipe 4 1
   tags: ground
   sides: n=pipe-arm-n e=pipe-arm-e s=pipe-arm-s w=pipe-arm-w
@@ -86,8 +86,7 @@ cairn 0 5
   tags: furniture
 # The air over a cavern's floor levels below (D-537): dark, a rim of the
 # floor on each side where there is floor, and under the far one the wall it
-# falls away by. Written by a throwaway layout script, then the sheet is the
-# source.
+# falls away by.
 gulf 1 5
   tags: ground
   sides: n=gulf-rim-n e=gulf-rim-e s=gulf-rim-s w=gulf-rim-w

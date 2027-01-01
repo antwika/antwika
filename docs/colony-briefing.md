@@ -171,9 +171,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   cavern nobody has found. Beasts have a `Mind`: whatever goes through all
   minds must ask for no `Species` where it means dwarves.
 - **How creatures look** (D-559 to D-561): their pieces, movements, tools and
-  clothes are in `packages/games/colony/data/figures.ron`, each piece of flat
-  folded sheets (D-590); `packages/adapters/render-wgpu/src/figure/` paints them
-  small and puts a face on them, and its `cast.rs` reads what each wears, holds
+  clothes' looks are in `packages/games/colony/data/figures.ron`; their pieces are
+  models in `data/art/models/*.glb`, of flat folded sheets (D-590, D-593): change
+  them as `scripts/art/MODELS.md` says and run `cargo xtask art`. So are things,
+  furniture, workshops and the ground (D-596), painted into the sheets of `data/art/`.
+  `packages/adapters/render-wgpu/src/figure/` paints them small, their eyes moved by
+  shape keys (D-595), and its `cast.rs` reads what each wears, holds
   and is at. A new tool or garment needs a line in
   the file's `holds` or `wears`, a new task one in the dwarf's `acts`.
   Nothing is shown that is not worn (D-572); `aims` says what a task faces and

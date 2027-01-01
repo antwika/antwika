@@ -3,6 +3,7 @@
 //! one of eight sides.
 
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_4, TAU};
 
 /// A place or a size in a creature's own directions, in art pixels, of which a
@@ -141,6 +142,14 @@ pub enum Form {
     },
     /// By its corners, in order.
     Flat(Vec<Place>),
+    /// As an artist has made it (D-593): its points, and each flat face by theirs;
+    /// and its shape keys (D-595), each how far some of the points are moved in it.
+    Mesh {
+        points: Vec<Place>,
+        faces: Vec<Vec<u16>>,
+        #[serde(default)]
+        keys: BTreeMap<String, Vec<(u16, Place)>>,
+    },
 }
 
 pub(super) fn dot(a: Place, b: Place) -> f32 {
@@ -263,7 +272,48 @@ impl Form {
                 put((0..12).map(corner).collect(), 0);
             }
             Self::Flat(ref corners) => put(corners.clone(), 0),
+            Self::Mesh {
+                ref points,
+                ref faces,
+                ..
+            } => {
+                for face in faces {
+                    let corners = face.iter().filter_map(|&at| points.get(usize::from(at)));
+                    put(corners.copied().collect(), 0);
+                }
+            }
         }
+    }
+
+    /// It with each of its shape keys as much on as `much` says: none, if it has
+    /// none that is.
+    pub(super) fn posed(&self, much: &dyn Fn(&str) -> f32) -> Option<Self> {
+        let Self::Mesh {
+            points,
+            faces,
+            keys,
+        } = self
+        else {
+            return None;
+        };
+        let on = keys.iter().map(|(name, moves)| (much(name), moves));
+        let on: Vec<(f32, &Vec<(u16, Place)>)> = on.filter(|it| it.0 != 0.0).collect();
+        if on.is_empty() {
+            return None;
+        }
+        let mut points = points.clone();
+        for (much, moves) in on {
+            for &(at, by) in moves {
+                if let Some(point) = points.get_mut(usize::from(at)) {
+                    *point = added(*point, times(by, much));
+                }
+            }
+        }
+        Some(Self::Mesh {
+            points,
+            faces: faces.clone(),
+            keys: BTreeMap::new(),
+        })
     }
 
     /// An arm or a leg as leaves about it, from `from` to `to`, so thick at each
@@ -320,7 +370,7 @@ pub fn tipped(at: Place, angle: f32) -> Place {
 }
 
 /// The way a flat piece looks, about: as long as it is large.
-fn square(corners: &[Place]) -> Place {
+pub(super) fn square(corners: &[Place]) -> Place {
     let next = corners.iter().cycle().skip(1);
     let all = corners.iter().zip(next).map(|(&a, &b)| cross(a, b));
     all.fold((0.0, 0.0, 0.0), added)
@@ -423,6 +473,35 @@ mod tests {
         assert!(near(size((0.0, 1.0, 0.0)), (2.0, 0.0, 5.0)));
         assert!(near(size((1.0, 0.0, 0.0)), (0.0, 2.0, 5.0)));
         assert!(near(size((0.0, 0.0, 1.0)), (2.0, 5.0, 0.0)));
+    }
+
+    #[test]
+    fn a_mesh_is_its_faces_by_the_points_it_has() {
+        let mesh = Form::Mesh {
+            points: vec![(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 1.0)],
+            faces: vec![vec![0, 1, 2], vec![2, 1, 9]],
+            keys: [
+                (
+                    "up".to_string(),
+                    vec![(2, (0.0, 0.0, 4.0)), (9, (1.0, 1.0, 1.0))],
+                ),
+                ("on".to_string(), vec![(2, (0.0, 2.0, 0.0))]),
+            ]
+            .into(),
+        };
+        let all = parts(&mesh);
+        assert_eq!(all[0].0[2], (1.0, 0.0, 1.0));
+        assert_eq!(
+            (all.len(), all[1].0.len()),
+            (2, 2),
+            "none has no point nine"
+        );
+        // Its keys move what points they have, each as much as it is on.
+        let much = |name: &str| if name == "up" { 0.5 } else { 1.0 };
+        let moved = parts(&mesh.posed(&much).unwrap());
+        assert_eq!(moved[0].0[1..], [(1.0, 0.0, 0.0), (1.0, 2.0, 3.0)]);
+        assert_eq!(mesh.posed(&|_| 0.0), None);
+        assert_eq!(Form::Flat(Vec::new()).posed(&|_| 1.0), None);
     }
 
     #[test]

@@ -17,7 +17,9 @@
 # pattern's `sides:` makes its tile for every set of sides,
 # `NAME{pattern}-{sides}` in "nesw" order (`rock-c-ns`), layered from its
 # parts; autotiles.txt says which the renderer's masks pick (D-241).
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/ground.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of ground.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has

@@ -8,6 +8,11 @@ and the workshops, the trader, the goat and the trees, every thing by its
 look (D-242), the interface and the font (D-243). There is no other way
 to draw a colony tile.
 
+**What lies in the world is modelled** (D-596): every sheet but the interface's, the
+fog's and the font's is painted from 3D models, `data/art/models/SHEET.glb`, by
+`cargo xtask art`, and the check fails if it is not. Change the model, as
+[MODELS.md](MODELS.md) says; what is below of drawing pixels is for the other three.
+
 ## How it works
 
 ```
@@ -113,6 +118,8 @@ its name:
 | `swap: a=b ...` | every pixel of a step of ramp `a`, in the cell and the layers, takes ramp `b`'s; the step moves to the same place along `b` if the two differ in length, and the pixel keeps its opacity. `b` may be `#rrggbb`, the ramp the palette's `derive:` makes of that colour. A swap to a ramp that is swapped in turn follows on, so a layer's `[stone=main]` and its sprite's `main=#c87846` draw the stone in the derived ramp |
 | `sides: s=A n=B ...` | a tile for every set of these sides, `NAME-{sides}` in "nesw" order: the sprite with the layer of each of those sides over it, in the order given (see "Ground by its neighbours") |
 | `span: C R` | the sprite's picture is `C` cells across and `R` down, its cell the top left one; the compiler cuts it into a tile for each cell, `NAME.0`, `NAME.1`, ... across then down (a workshop of 3 by 3 is `forge.0` to `forge.8`, `forge.4` its middle). Its layers span as it does; a sprite of layers alone, as a look, spans as its first layer |
+| `model: NAME` | the model it is painted from, if not that of its own name |
+| `figure: ...` | a creature painted in it, as `examples/tiles.rs` of `render-wgpu` tells |
 | `old: NAME` | the live atlas tile it replaces, for the before/after sheet (default: its own name; `none` to leave it out) |
 
 The loader fails a sheet that is not a whole number of cells, a cell
@@ -224,7 +231,7 @@ fits its 32 (or 16) tile, as the engine draws them.
   and the outer edge are left mostly floor, so that the worker and the
   next workshop read apart.
 - **Dwarves** are pictures of those in the world, which are drawn of folded
-  sheets (`figures.ron`, D-590): a large head on a small body. Their poses face
+  sheets, modelled in 3D (`MODELS.md`, D-590, D-593): a large head on a small body. Their poses face
   south; walking, a dwarf shows `dwarf-walk-n`,
   `-e` or `-w` by the way it walks (the appearance's `facing`, D-243). A
   dwarf asleep on a bed is drawn in it, `bed-sleeping` (the appearance's
@@ -363,7 +370,8 @@ Any pixel editor that saves 8-bit RGBA PNG and loads a .gpl palette
 
    The desktop app cannot load a look viewer's snapshot: to see a later
    colony, play more ticks with `--ticks` (90,000 take about two minutes).
-5. Run the lint and the tests (below), or `cargo xtask check-art`.
+5. Of a modelled sheet, run `cargo xtask art` instead of drawing. Then run the lint
+   and the tests (below), or `cargo xtask check-art`.
 
 To add a colour, add it to a ramp in `palette.txt`, or add a new ramp of
 3 to 5 steps, a colour that is in no other, and run `python3
@@ -406,7 +414,8 @@ python3 scripts/art/lint.py --strict        # warnings fail too
 python3 scripts/art/lint.py --report        # each tile's contrast with floor and rock, and its light
 python3 -m unittest discover -s scripts/art # the tests
 python3 scripts/tileset.py --check          # fails if an atlas is not what tileset.py draws
-cargo xtask check-art                       # the lint (strict), the tests and the atlas check
+cargo xtask art                             # paints the sheets from their models, and the atlas
+cargo xtask check-art                       # the lint (strict), the tests, and that all is as its models
 ```
 
 Images go to `$ART_OUT`. If that is not set, they go to the scratchpad

@@ -9,24 +9,41 @@
 size: 32
 
 dwarf-mine 0 0
+  figure: dwarf dig 3 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot right=pick in skin beard tunic linen boot wood iron red
 dwarf-drink 1 0
+  figure: dwarf drink 4 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot right=cup in skin beard tunic linen boot wood iron red
 dwarf-eat 2 0
+  figure: dwarf eat 3 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot in skin beard tunic linen boot wood iron red
 dwarf-chat 3 0
+  figure: dwarf talk 4 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot in skin beard tunic linen boot wood iron red
 dwarf-walk 4 0
+  figure: dwarf walk 2 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot in skin beard tunic linen boot wood iron red
 dwarf-sleep 5 0
+  figure: dwarf sleep 0 2 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot eyes=shut in skin beard tunic linen boot wood iron red
 odwarf-lying 6 0
+  figure: dwarf dead 0 2 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot eyes=shut in skin beard tunic linen boot wood iron red
   tags: layer
 dwarf-mine-f 0 1
+  figure: dwarf dig 3 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot right=pick in skin beard tunic linen boot wood iron red
 dwarf-drink-f 1 1
+  figure: dwarf drink 4 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot right=cup in skin beard tunic linen boot wood iron red
 dwarf-eat-f 2 1
+  figure: dwarf eat 3 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot in skin beard tunic linen boot wood iron red
 dwarf-chat-f 3 1
+  figure: dwarf talk 4 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot in skin beard tunic linen boot wood iron red
 dwarf-walk-f 4 1
+  figure: dwarf walk 2 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot in skin beard tunic linen boot wood iron red
 dwarf-sleep-f 5 1
+  figure: dwarf sleep 0 2 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot eyes=shut in skin beard tunic linen boot wood iron red
 odwarf-lying-f 6 1
+  figure: dwarf dead 0 2 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot eyes=shut in skin beard tunic linen boot wood iron red
   tags: layer
 dwarf-walk-n 7 0
+  figure: dwarf walk 2 4 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot in skin beard tunic linen boot wood iron red
 dwarf-walk-e 8 0
+  figure: dwarf walk 2 2 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot in skin beard tunic linen boot wood iron red
 dwarf-walk-w 7 1
+  figure: dwarf walk 2 6 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot in skin beard tunic linen boot wood iron red
 
 dwarf-dead
   from: odwarf-lying

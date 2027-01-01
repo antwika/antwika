@@ -6,14 +6,15 @@
 # capstone. And a built door (D-350, D-351), drawn by the walls it
 # joins as the family `door`: `door-across` in a run east and west,
 # `door-upright` in one north and south; a tile for each set of sides.
-# Laid out by a throwaway
-# script, then the sheet is the source.
 #
 # And a floor laid of stone (D-460): flagstones sixteen pixels a side, a
 # course half a stone along from the one above, the whole tile wide, so
 # that floors laid side by side read as one, drawn by the floors round
 # it as the family `paved`, with a dark rim only where none lies beside
 # it.
+#
+# Painted from the models of `models/walls.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of walls.png, cells of 32 pixels (scripts/art/README.md).
 size: 32

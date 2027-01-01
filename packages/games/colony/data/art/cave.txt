@@ -3,7 +3,9 @@
 # humps lit on their top-left slopes, pebbles, a crack or two. Sixteen
 # patterns cut from one block of four tiles a side, as the floor's are,
 # laid out whole in the sheet, and shadowed by rock to the north and west with the floor's shades.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/cave.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of cave.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has

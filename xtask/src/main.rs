@@ -16,7 +16,8 @@ const USAGE: &str = "usage: cargo xtask <task>
   check-boundaries                  crates use only what boundaries.ron allows
   check-floats                      state crates hold no floats
   check-numbers                     the colony's code and minds hold no magic numbers
-  check-art                         the art lints, its tests pass, the atlases are drawn
+  art                               the art made of its 3D models: creatures, sheets, atlases
+  check-art                         the art lints, its tests pass, and it is as its models make it
   coverage                          every line is covered, apart from coverage.ron
   coverage-merge <lcov files>       the same, of the tests run in parts, each its lcov file
   check [--quick]                   everything CI checks; --quick: no coverage, slow tests nor web build";
@@ -500,16 +501,34 @@ fn build_pages() -> Result<(), String> {
     Ok(())
 }
 
+/// The game's art made of its models (D-593, D-596): the creatures' data, the sheets
+/// painted, and the atlases drawn from those; or, `checked`, that all of it is as
+/// its models make it.
+fn make_art(checked: bool) -> Result<(), String> {
+    let how: &[&str] = if checked { &["--check"] } else { &[] };
+    let python = |script: &str, more: &[&str]| {
+        let args = [&["-B", script], more].concat();
+        run("python3", &args)
+    };
+    python("scripts/art/models.py", how)?;
+    let made = "target/sheets.ron";
+    python("scripts/art/models.py", &["--sheets", made])?;
+    let paint = "run -q -p antwika-render-wgpu --example tiles --";
+    let paint: Vec<&str> = paint.split(' ').chain([made]).collect();
+    run("cargo", &[&paint[..], how].concat())?;
+    python("scripts/tileset.py", how)
+}
+
 /// The art and the atlases drawn from it (D-241): the art's lint, warnings
-/// failing too, its tests, and every committed atlas as
-/// `scripts/tileset.py` draws it. `-B` leaves no bytecode behind.
+/// failing too, its tests, and that all of it is as its models make it. `-B` leaves no
+/// bytecode behind.
 fn check_art() -> Result<(), String> {
     run("python3", &["-B", "scripts/art/lint.py", "--strict"])?;
     run(
         "python3",
         &["-B", "-m", "unittest", "discover", "-s", "scripts/art"],
     )?;
-    run("python3", &["-B", "scripts/tileset.py", "--check"])
+    make_art(true)
 }
 
 /// Runs `work` as the step `name` of a check, and says how it went and
@@ -583,6 +602,7 @@ fn main() -> ExitCode {
         Some("check-boundaries") => check_boundaries(),
         Some("check-floats") => check_floats(),
         Some("check-numbers") => check_numbers(),
+        Some("art") => make_art(false),
         Some("check-art") => check_art(),
         Some("coverage") => check_coverage(),
         Some("coverage-merge") => merge_coverage(&args[1..]),

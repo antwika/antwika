@@ -4,7 +4,9 @@
 # `stone`) and a few flecks (`ofleck-*`, drawn in `gold`), their ramps
 # swapped; the gems are a rough and a cut one in `ruby`, swapped too.
 # things.png's ores and gems are layered from these parts.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/ores.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of ores.png, cells of 16 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has

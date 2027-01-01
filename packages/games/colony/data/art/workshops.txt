@@ -21,7 +21,9 @@
 # anvil, the mason's bench, the hearth, the still, the jeweller's bench
 # and the drafting table are drawn by name, each the only one of its shape.
 #
-# Laid out by a throwaway script, then the sheet is the source.
+#
+# Painted from the models of `models/workshops.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of workshops.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its top left cell's column and row, if it has

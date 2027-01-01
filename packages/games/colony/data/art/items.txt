@@ -5,7 +5,9 @@
 # the right), not floating. The ores and gems are in ores.png. The
 # first catalogue's things that have no look in the content (D-242) are
 # the shapes of things.png in the colours scripts/items16.py gave them.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/items.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of items.png, cells of 16 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has
