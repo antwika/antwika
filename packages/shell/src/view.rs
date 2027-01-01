@@ -14,7 +14,6 @@ use antwika_ports::data_source::DataSource;
 use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance};
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::figure::{Book, Figures, parse_figures, parse_models};
-use antwika_render_wgpu::iso::{Isometric, Lit, parse_isometric};
 use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::Scene;
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
@@ -32,9 +31,6 @@ pub struct Assets {
     pub atlas: Image,
     /// The creatures of pieces, if the appearance has any (D-559).
     pub figures: Option<Rc<Book>>,
-    /// How the tiles are in the isometric view, and its pictures, if the appearance has
-    /// that view (D-597).
-    pub isometric: Option<Rc<(Isometric, Image)>>,
 }
 
 impl Assets {
@@ -90,20 +86,8 @@ pub fn load_assets(appearance: Option<&str>, data: &dyn DataSource) -> Result<As
             .and_then(|file| Book::new(file, &tileset, &atlas, |tone| tones[usize::from(tone)]));
         figures = Some(Rc::new(book.map_err(|e| format!("{path}: {e}"))?));
     }
-    let mut isometric = None;
-    if !appearance.isometric.is_empty() {
-        let path = resolve(appearance_path, &appearance.isometric);
-        let set = parse_isometric(&text(data, &path)?).map_err(|e| format!("{path}: {e}"))?;
-        let image = resolve(&path, &set.image);
-        let bytes = data.read(&image);
-        let bytes = bytes.map_err(|error| format!("{image}: {}", error.reason))?;
-        let mut own = Image::from_png(&bytes).map_err(|e| format!("{image}: {e}"))?;
-        brightened(&mut own, appearance.brighten);
-        isometric = Some(Rc::new((set, own)));
-    }
     Ok(Assets {
         figures,
-        isometric,
         appearance,
         tileset,
         atlas,
@@ -187,40 +171,33 @@ fn resolve(file: &str, relative: &str) -> String {
     parts.join("/")
 }
 
-/// What lights level `level`, each light where it is `drawn`, and how dark it is
-/// without, if the inspection says it is dark there (D-427).
-fn lit(
+/// `overlay`, under it the dark of level `level` where no light reaches,
+/// if the inspection says it is dark there (D-427); each light where it
+/// is `drawn`.
+#[allow(clippy::too_many_arguments)]
+fn darkened(
+    overlay: Overlay,
     world: &World,
     inspect: Option<&Inspect>,
     position: &str,
+    camera: &Camera,
+    screen: (u32, u32),
     level: i32,
     drawn: impl Fn(Entity) -> Option<(f32, f32)>,
-) -> Lit {
+) -> Overlay {
     let Some((inspect, lighting)) = inspect
         .and_then(|inspect| Some((inspect, inspect.lighting.as_ref()?)))
         .filter(|(_, lighting)| level > lighting.below)
     else {
-        return Lit::default();
+        return overlay;
     };
     let lights: Vec<((f32, f32), u32)> = crate::sheet::lights(world, inspect, position, level)
         .into_iter()
         // Where it is drawn: one not drawn lights nothing seen.
         .filter_map(|(entity, radius)| Some((drawn(entity)?, radius)))
         .collect();
-    Lit {
-        lights,
-        dark: Some(lighting.dark),
-    }
-}
-
-/// `overlay`, under it the dark where no light of `lit` reaches (D-427): none in the
-/// isometric view, which has it in the world (D-597).
-fn darkened(overlay: Overlay, lit: &Lit, camera: &Camera, screen: (u32, u32)) -> Overlay {
-    let Some(much) = lit.dark.filter(|_| !camera.turned) else {
-        return overlay;
-    };
     let mut dark = Overlay::default();
-    crate::ui::darkness(&mut dark, &lit.lights, camera, screen, much);
+    crate::ui::darkness(&mut dark, &lights, camera, screen, lighting.dark);
     dark.append(overlay);
     dark
 }
@@ -359,8 +336,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
     let mut scene = assets.scene(world)?;
     scene.show_level(options.level);
     scene.update(world);
-    let iso = assets.isometric.as_ref().filter(|_| options.isometric);
-    scene.posed(1.0, iso.is_some());
+    scene.pose(1.0);
     let size = (options.size.0 as f32, options.size.1 as f32);
     let mut camera = Camera::fit(scene.start(), size);
     if let Some(zoom) = options.zoom {
@@ -369,7 +345,6 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
     if let Some(center) = options.center {
         camera.center = center;
     }
-    camera.turned = iso.is_some();
     // What a player would see over it: what the options pick, open and
     // point at (D-146).
     let inspect = assets.appearance.inspect.as_ref();
@@ -424,10 +399,16 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
             &|look| looked(&scene, world, inspect, look),
         );
     }
-    let lit = lit(world, inspect, position, options.level, |entity| {
-        scene.drawn_at(entity, 0.0)
-    });
-    let overlay = darkened(overlay, &lit, &camera, options.size);
+    let overlay = darkened(
+        overlay,
+        world,
+        inspect,
+        position,
+        &camera,
+        options.size,
+        options.level,
+        |entity| scene.drawn_at(entity, 0.0),
+    );
     let (overlay, decals) = flying(
         overlay,
         &mut Stains::default(),
@@ -449,7 +430,6 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
             decals: (&decals, scene.floor()),
             overlay: &overlay,
             cut: None,
-            iso: iso.map(|iso| (&iso.0, &iso.1, &lit)),
         },
         &camera,
         options.size,
@@ -537,10 +517,16 @@ pub fn televised(
         let mut overlay = Overlay::default();
         let faces = |look: crate::Look| looked(&scene, world, inspect, look);
         aired(&mut overlay, &eyes, &director, screen, &faces);
-        let lit = lit(world, inspect, position, level, |entity| {
-            scene.drawn_at(entity, 1.0)
-        });
-        let overlay = darkened(overlay, &lit, &camera, size);
+        let overlay = darkened(
+            overlay,
+            world,
+            inspect,
+            position,
+            &camera,
+            size,
+            level,
+            |entity| scene.drawn_at(entity, 1.0),
+        );
         let (overlay, decals) = flying(
             overlay,
             &mut stains,
@@ -561,7 +547,6 @@ pub fn televised(
                 decals: (&decals, scene.floor()),
                 overlay: &overlay,
                 cut: bout.as_ref().map(crate::versus::Bout::cut),
-                iso: None,
             },
             &camera,
             size,
@@ -743,10 +728,6 @@ pub struct View {
     skipping: Option<(f32, u64)>,
     /// What was thrown and lies where it fell (D-573).
     stains: Stains,
-    /// Whether the appearance has the isometric view, and whether it is seen so
-    /// (D-597).
-    isometric: bool,
-    turned: bool,
 }
 
 impl View {
@@ -773,10 +754,6 @@ impl View {
             &assets.atlas,
             assets.appearance.background,
         );
-        let isometric = assets.isometric.as_ref();
-        isometric.into_iter().for_each(|iso| {
-            renderer.isometric(&assets.tileset, &iso.0, &iso.1);
-        });
         renderer.upload(scene.bounds(), scene.layers());
         // On what the appearance says to start on (D-455), not all of a
         // wide map, its dwarves a few pixels each.
@@ -804,20 +781,7 @@ impl View {
             since: 0.0,
             skipping: None,
             stains: Stains::default(),
-            isometric: isometric.is_some(),
-            turned: false,
         })
-    }
-
-    /// Changes between the view from above and the isometric one (D-597), if the
-    /// appearance has that: whether it has.
-    pub fn turn(&mut self) -> bool {
-        self.turned = self.isometric && !self.turned;
-        self.camera.turned = self.turned;
-        self.shown.turned = self.turned;
-        let layers = self.turned.then(|| self.scene.layers());
-        self.renderer.turn(layers);
-        self.isometric
     }
 
     /// Picks what is under the pixel `pixel` on the level shown, if the
@@ -826,8 +790,9 @@ impl View {
     pub fn pick(&mut self, world: &World, pixel: (f32, f32), screen: (u32, u32)) {
         // Through the camera as shown, easing, as the world is drawn
         // (D-427).
-        let size = (screen.0 as f32, screen.1 as f32);
-        let at = self.shown.world_at(pixel, size);
+        let at = self
+            .shown
+            .world_at(pixel, (screen.0 as f32, screen.1 as f32));
         let level = self.level();
         let (scene, blend) = (&self.scene, self.blend);
         let found = |at: (f32, f32)| {
@@ -837,10 +802,7 @@ impl View {
                 })
             })
         };
-        // What stands is over what is behind it, in the view that is turned (D-597).
-        let over = STANDS.map(|up| found(self.shown.world_over(pixel, up, size)));
-        let over = over.into_iter().find(|here| !here.is_empty());
-        let mut here = over.unwrap_or_else(|| found(at));
+        let mut here = found(at);
         // A finger that found nothing, the nearest thing about it (D-471).
         if here.is_empty() && antwika_gui::touch() {
             let reach = FINGER * antwika_gui::density() / self.shown.zoom;
@@ -933,7 +895,6 @@ impl View {
         keys.extend(graphs.map(|inspect| inspect.graphs.clone()));
         keys.extend(self.ui.pacing.then(|| "F3".into()));
         keys.extend(self.ui.follow.then(|| "f".into()));
-        keys.extend(self.turned.then(|| TURN.into()));
         let cast = inspect.and_then(|inspect| inspect.broadcast.as_ref());
         let cast = cast.filter(|_| self.director.is_some());
         keys.extend(cast.map(|cast| cast.key.clone()));
@@ -1036,8 +997,7 @@ impl View {
             }
         };
         self.scene.show_level(level);
-        let screen = (screen.0 as f32, screen.1 as f32);
-        self.camera = Camera::fit(bounds, screen).turned(self.turned);
+        self.camera = Camera::fit(bounds, (screen.0 as f32, screen.1 as f32));
     }
 
     /// Takes the engine's pace and load to show, if there is a sample
@@ -1220,20 +1180,17 @@ impl View {
 
     /// Shows the whole world again.
     pub fn fit(&mut self, screen: (u32, u32)) {
-        let screen = (screen.0 as f32, screen.1 as f32);
-        self.camera = Camera::fit(self.scene.bounds(), screen).turned(self.turned);
+        self.camera = Camera::fit(self.scene.bounds(), (screen.0 as f32, screen.1 as f32));
     }
 
     /// Where the view looks to have the tile drawn at `at` in the middle
     /// of what the panels leave of the screen.
     fn centred(&self, at: (f32, f32), screen: (u32, u32)) -> (f32, f32) {
         let off = self.ui.off_middle((screen.0 as f32, screen.1 as f32));
-        let mut looks = Camera {
-            center: (at.0 + 0.5, at.1 + 0.5),
-            ..self.camera
-        };
-        looks.pan(off);
-        looks.center
+        (
+            at.0 + 0.5 - off.0 / self.camera.zoom,
+            at.1 + 0.5 - off.1 / self.camera.zoom,
+        )
     }
 
     /// Draws the scene anew, only for another tick, world or level (D-455):
@@ -1269,9 +1226,6 @@ impl View {
         self.blend = blend;
         let mut changed = self.redrawn(world);
         // The channel's camera, while it is on (D-541).
-        self.director
-            .iter_mut()
-            .for_each(|director| director.turned = self.turned);
         let shot = {
             let scene = &self.scene;
             let drawn = |entity: Entity| scene.drawn_at(entity, blend);
@@ -1292,7 +1246,7 @@ impl View {
             self.scene.show_level(level);
         }
         changed.extend(self.redrawn(world));
-        self.scene.posed(blend, self.turned);
+        self.scene.pose(blend);
         let bout = bouts(self.director.as_mut(), &self.scene, world, size);
         // Where it is drawn between the ticks, not where it was at the
         // last: a camera at the tick's place stepped once a tick while
@@ -1349,7 +1303,10 @@ impl View {
         // tall screen (D-471).
         if let Some(at) = self.ui.picked_at {
             let size = (screen.0 as f32, screen.1 as f32);
-            let pixel = self.camera.on(at, 0.5, size);
+            let pixel = (
+                (at.0 + 0.5 - self.camera.center.0) * self.camera.zoom + size.0 / 2.0,
+                (at.1 + 0.5 - self.camera.center.1) * self.camera.zoom + size.1 / 2.0,
+            );
             if self.ui.hidden(pixel) {
                 self.camera.center = self.centred(at, screen);
             }
@@ -1374,12 +1331,16 @@ impl View {
         );
         let overlay = self.told(world, overlay, size, blend);
         let scene = &self.scene;
-        let inspect = self.inspect.as_ref();
-        let lit = lit(world, inspect, &self.position, level, |entity| {
-            scene.drawn_at(entity, blend)
-        });
-        let overlay = darkened(overlay, &lit, &self.shown, screen);
-        self.renderer.light(lit);
+        let overlay = darkened(
+            overlay,
+            world,
+            self.inspect.as_ref(),
+            &self.position,
+            &self.shown,
+            screen,
+            level,
+            |entity| scene.drawn_at(entity, blend),
+        );
         let (overlay, decals) = flying(
             overlay,
             &mut self.stains,
@@ -1673,13 +1634,6 @@ fn about(reach: f32) -> impl Iterator<Item = (f32, f32)> {
     })
 }
 
-/// How high over where it stands something is looked for under a pixel, in tiles, the
-/// likeliest first.
-const STANDS: [f32; 3] = [0.2, 0.5, 0.8];
-
-/// The key of the isometric view (D-597).
-pub(crate) const TURN: &str = "m";
-
 const EASE: f32 = 0.25;
 /// How many ticks the thing of a tie takes to slide along it (D-467):
 /// a second and a third of play.
@@ -1699,7 +1653,6 @@ fn eased(shown: Camera, target: Camera) -> Camera {
     Camera {
         zoom: shown.zoom * ratio.powf(EASE),
         center: (shown.center.0 + dx * EASE, shown.center.1 + dy * EASE),
-        turned: target.turned,
     }
 }
 
@@ -1803,12 +1756,10 @@ mod tests {
             Camera {
                 center: (0.0, 0.0),
                 zoom: 16.0,
-                turned: false,
             },
             Camera {
                 center: (8.0, 4.0),
                 zoom: 256.0,
-                turned: false,
             },
         );
         let next = eased(from, to);
@@ -1817,7 +1768,6 @@ mod tests {
         let near = Camera {
             center: (8.001, 4.0),
             zoom: 256.1,
-            turned: false,
         };
         assert_eq!(eased(near, to), to);
     }

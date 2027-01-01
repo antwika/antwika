@@ -1114,18 +1114,13 @@ impl Scene {
     /// Draws the creatures of pieces as they are `blend` of the way from the
     /// tick before to now (D-559), before [`Self::sprites`] are asked for.
     pub fn pose(&mut self, blend: f32) {
-        self.posed(blend, false);
-    }
-
-    /// See [`Self::pose`]; `turned`, as the isometric view has them (D-597).
-    pub fn posed(&mut self, blend: f32, turned: bool) {
         let stage = self.stage();
         let Some((cast, stage)) = self.cast.as_mut().zip(stage) else {
             return;
         };
         let layer = &mut self.sprites[stage];
         layer.truncate(self.others);
-        layer.extend(cast.sprites(blend.clamp(0.0, 1.0), turned));
+        layer.extend(cast.sprites(blend.clamp(0.0, 1.0)));
     }
 
     /// The one in `slot`, on its guard or as it strikes, close up (D-589), facing
@@ -2424,7 +2419,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2549,7 +2543,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2656,7 +2649,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2793,7 +2785,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -2943,7 +2934,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3046,7 +3036,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3164,7 +3153,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3315,7 +3303,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3404,7 +3391,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3527,7 +3513,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3672,7 +3657,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3863,7 +3847,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -3982,7 +3965,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -4081,7 +4063,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -4168,7 +4149,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -4283,7 +4263,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,
@@ -4396,7 +4375,6 @@ mod tests {
             background: (0, 0, 0),
             brighten: 0,
             figures: String::new(),
-            isometric: String::new(),
             dynamic: true,
             inspect: None,
             sized: None,

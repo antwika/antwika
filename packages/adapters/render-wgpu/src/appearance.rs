@@ -1547,10 +1547,6 @@ pub struct Appearance {
     /// one; none, if it has no creatures of pieces.
     #[serde(default)]
     pub figures: String,
-    /// How the tileset's tiles are in the isometric view (D-597), a file relative to
-    /// this one; none, if it has no such view.
-    #[serde(default)]
-    pub isometric: String,
     /// Whether entities move, spawn and despawn: then every frame redraws
     /// them from their positions, and wires are not drawn.
     #[serde(default)]

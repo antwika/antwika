@@ -12672,22 +12672,10 @@ The owner asked that a 3D artist be able to work on the art one day.
   are; what lies, and the ground, from straight above. The painting is done as the art
   is made, not as the game runs: the game loads the same atlas as before, no slower.
   The interface stays drawn, being no thing in the world.
-- **D-597: an isometric view.** `m` turns the colony an eighth and looks from higher up,
-  and back. It is the same world, layers and sprites drawn another way, not another game:
-  nothing of the simulation knows of it. The ground's tiles are laid in the slanting
-  plane as they are; rock and built walls are raised as blocks, their sides the faces
-  they have from above; what stands is a picture painted of its own model from that
-  side, by the creatures' painter (`figure/tiles.rs`, `scripts/isometric.py`, an atlas
-  of its own, `colony-iso.png`), stood up where it is. Of two things on a line of sight
-  the higher above the ground is the nearer, so that one depth sorts ground, blocks and
-  pictures (`iso.rs`, `iso.wgsl`), and tells the dark where on the floor each pixel is.
-  Each thing throws a shadow away from the two lights nearest it, or from the sun.
-  Small things stand as they are pictured from above: painted from that side they could
-  not be told apart. Not the models drawn live on the card, as was tried on a page
-  first: the picture is as good as the same, a phone has far less to draw, and creatures
-  are painted as they already were. It is off at first, as it has not been timed on a
-  phone: in a browser without a graphics card it takes some 45 ms a frame to the other
-  view's 17. The close-ups of the channel stay as they were.
+- **D-597: no isometric view.** The colony could for a while be seen isometric by a
+  key, the ground slanting, walls as blocks and shadows from the torches. The owner
+  would have the normal view only, so it was taken out again, all of it. It is in the
+  history, in v1.55.0, if it is ever wanted.
 
 ## Open questions
 

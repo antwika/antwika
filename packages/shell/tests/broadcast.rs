@@ -397,7 +397,6 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
-        turned: false,
     };
     let mut director = Director::new(&eyes, camera, 0);
     // It opens with a word of its own, and says what there was before.
@@ -648,7 +647,6 @@ fn one_that_takes_the_stairs_is_followed_through_the_dark() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
-        turned: false,
     };
     let mut director = Director::new(&up, camera, 0);
     let slips = Event {
@@ -779,7 +777,6 @@ fn when_nothing_happens_for_long_the_story_so_far_is_told_if_there_is_one() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
-        turned: false,
     };
     let mut director = Director::new(&eyes, camera, 0);
     let recaps = |said: &[[String; 3]]| {
@@ -826,7 +823,6 @@ fn the_view_looks_ahead_of_one_that_walks_and_a_pointer_asks_what_a_thing_is() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
-        turned: false,
     };
     let mut director = Director::new(&eyes, camera, 0);
     let slips = Event {
@@ -1032,7 +1028,6 @@ fn the_channel_is_there_before_a_grave_thing_happens() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
-        turned: false,
     };
     let after = |notes: &[(u32, Entity, u32)], seconds: f32| {
         let mut director = Director::new(&eyes, camera, 0);
@@ -1077,7 +1072,6 @@ fn what_is_told_away_from_the_colony_has_it_wait() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
-        turned: false,
     };
     let mut director = Director::new(&eyes, camera, 0);
     // A judgement asks for how the colony is governed, once its part is over.

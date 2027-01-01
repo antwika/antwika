@@ -14,18 +14,6 @@ pub type Place = (f32, f32, f32);
 /// see a face under a brim.
 const PITCH: f32 = 0.34;
 
-/// Seen so, a creature is seen as in the isometric view (D-597): an eighth turned,
-/// and from higher up. To be added to the way it faces.
-pub const ISOMETRIC: u8 = 8;
-/// How far above the ground that is, in radians: each way along the ground is as
-/// long as the other, and as what is up.
-pub const HIGHER: f32 = 0.615_479_7;
-
-/// How far above the ground what faces `way` is looked at from.
-fn pitch(way: u8) -> f32 {
-    if way < ISOMETRIC { PITCH } else { HIGHER }
-}
-
 /// Where the light comes from: the left, before, and above, as it is seen.
 const LIGHT: Place = (-0.283, 0.678, 0.678);
 /// How bright a sheet is that looks at the sky, one that looks at the ground, and
@@ -346,11 +334,10 @@ impl Form {
 }
 
 /// The eight ways to face, from toward the viewer round to its left, each as
-/// how far east and how far south; and the same in the isometric view.
+/// how far east and how far south.
 #[must_use]
 pub fn faces(way: u8) -> (f32, f32) {
-    let eighths = if way < ISOMETRIC { way } else { way + 7 };
-    let turn = f32::from(eighths % 8) * FRAC_PI_4;
+    let turn = f32::from(way % 8) * FRAC_PI_4;
     (turn.sin(), turn.cos())
 }
 
@@ -370,7 +357,7 @@ fn turned(at: Place, way: u8) -> Place {
 #[must_use]
 pub fn seen(at: Place, way: u8) -> Place {
     let (x, y, z) = turned(at, way);
-    let (rise, fall) = pitch(way).sin_cos();
+    let (rise, fall) = PITCH.sin_cos();
     (x, y * rise - z * fall, y * fall + z * rise)
 }
 
@@ -392,7 +379,7 @@ pub(super) fn square(corners: &[Place]) -> Place {
 /// How bright the flat piece `corners` of a creature that faces `way` is, on the
 /// side of it that is seen.
 pub(super) fn bright(corners: &[Place], way: u8) -> f32 {
-    let (rise, fall) = pitch(way).sin_cos();
+    let (rise, fall) = PITCH.sin_cos();
     let looks = turned(unit(square(corners)), way);
     let toward = looks.1 * fall + looks.2 * rise;
     let looks = times(looks, if toward < 0.0 { -1.0 } else { 1.0 });
@@ -523,13 +510,6 @@ mod tests {
         let front = |way| seen((0.0, 10.0, 0.0), way);
         assert!(front(0).2 > 0.0 && front(4).2 < 0.0);
         assert!(front(2).0 > 9.0 && front(6).0 < -9.0);
-        // In the isometric view what it has before it, and to a side, are both down
-        // the picture, as far as each other, and up is up (D-597).
-        let front = front(ISOMETRIC);
-        let side = seen((10.0, 0.0, 0.0), ISOMETRIC);
-        assert!(front.0 < -7.0 && (front.1 - 4.08).abs() < 0.01);
-        assert!((side.0 - front.0).abs() < 0.01 && (side.1 + front.1).abs() < 0.01);
-        assert!((seen((0.0, 0.0, 10.0), ISOMETRIC).1 + 8.165).abs() < 0.01);
         // Up is up, and tipped a quarter forward it is before.
         assert!(seen((0.0, 0.0, 10.0), 3).1 < -8.0);
         let fell = tipped((0.0, 0.0, 10.0), std::f32::consts::FRAC_PI_2);

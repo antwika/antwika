@@ -3049,7 +3049,6 @@ mod tests {
         let camera = antwika_render_wgpu::camera::Camera {
             center: (0.0, 0.0),
             zoom: 16.0,
-            turned: false,
         };
         let mut ui = crate::ui::Ui::default();
         ui.go(*entities.last().unwrap());

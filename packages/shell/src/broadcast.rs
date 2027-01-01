@@ -840,8 +840,6 @@ pub struct Director {
     pub age: f32,
     /// Closer or farther than it would look, as the wheel says.
     pub close: f32,
-    /// Whether the world is seen isometric (D-597).
-    pub turned: bool,
 }
 
 impl Director {
@@ -852,7 +850,6 @@ impl Director {
         let mut director = Self {
             camera: Some((camera, level)),
             close: 1.0,
-            turned: false,
             tempo: 1.0,
             seed: crate::vary::mixed(eyes.world.tick() as u32),
             ..Self::default()
@@ -994,7 +991,6 @@ impl Director {
             Camera {
                 center: (0.0, 0.0),
                 zoom: 1.0,
-                turned: false,
             },
             0,
         ));
@@ -1709,7 +1705,6 @@ impl Director {
                 f32::midpoint(at.1, other.1) + 0.4,
             ),
             zoom: screen.1 / tiles,
-            turned: false,
         };
         Some((camera, level))
     }
@@ -1888,7 +1883,6 @@ impl Director {
                 middle.1 + 0.5 + tiles * 0.07 + beside.1 + lead(self.speed.1),
             ),
             zoom,
-            turned: false,
         };
         if cuts {
             (self.glide, self.travel) = (None, None);
@@ -1933,7 +1927,7 @@ impl Director {
             .shot
             .as_ref()
             .map_or((0.0, 0.0), |shot| (shot.shake, shot.age));
-        Some((shaken(camera, hard, age).turned(self.turned), level))
+        Some((shaken(camera, hard, age), level))
     }
 
     /// How dark the view is, from none to all: while it goes from one level
@@ -2002,7 +1996,6 @@ fn glided(from: Camera, to: Camera, along: f32, pull: f32) -> Camera {
             between(from.center.1, to.center.1),
         ),
         zoom: between(from.zoom.ln(), to.zoom.ln()).exp() * back,
-        turned: to.turned,
     }
 }
 
@@ -2015,7 +2008,6 @@ fn toward(now: Camera, target: Camera, passed: f32) -> Camera {
             now.center.1 + (target.center.1 - now.center.1) * share,
         ),
         zoom: now.zoom * (target.zoom / now.zoom).powf(share),
-        turned: target.turned,
     }
 }
 
@@ -2088,7 +2080,6 @@ mod tests {
                     Camera {
                         center: (0.5, 0.5),
                         zoom: 30.0,
-                        turned: false,
                     },
                     0,
                 )),
