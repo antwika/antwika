@@ -104,6 +104,24 @@ fn a_handle_comes_out_of_a_worn_pick_as_worn_as_it_and_a_fifth_of_its_life_more(
 }
 
 #[test]
+fn a_smith_takes_a_spare_hammer_apart_and_keeps_the_best_it_works_with() {
+    // As above, for a handle; of two hammers, the slower goes (D-203). It is at the
+    // toolmaker's bench, the twenty-first, that they come apart.
+    const TOOLMAKERS: u32 = 21;
+    let scene = Scene::new("mend")
+        .work_stack("better", "steel-hammer", 1, "backpack-0")
+        .work_stack("spare", "iron-hammer", 1, "backpack-0")
+        .work_stack("steel", "bright-steel-bar", 2, "workshop-1")
+        .work_stack("leaf", "gold-leaf", 2, "workshop-1")
+        .work_add(&format!(
+            r#"(id: "bench", at: (19, 12), components: {{"Workshop": {{"number": Int({TOOLMAKERS})}}, "Container": {{"capacity": Int(100)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        ));
+    let (world, apart) = scene.play_until(900, |world| apart_count(world, "iron-hammer") == 0);
+    assert!(apart, "taken apart");
+    assert_eq!(apart_count(&world, "steel-hammer"), 1);
+}
+
+#[test]
 fn a_smith_never_takes_apart_the_pick_it_digs_with() {
     // As above, with no spare: the smith's own pick hangs from its belt,
     // a worn container as a pack is. It keeps it, as it keeps the best

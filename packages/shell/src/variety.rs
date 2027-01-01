@@ -675,6 +675,10 @@ mod tests {
             assert!(quads(FEELS + 0.1).is_empty());
         }
         assert!(drawing("nothing").is_empty());
+        let mut overlay = Overlay::default();
+        let named = ["nothing".to_string()];
+        feels(&mut overlay, &named, (100.0, 100.0), 1.0, (32.0, 1.0));
+        assert!(overlay.quads().is_empty());
     }
 
     #[test]

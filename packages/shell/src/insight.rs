@@ -336,10 +336,8 @@ impl Eyes<'_> {
 
     /// What may have moved `who` to what it did, in a sentence.
     pub(crate) fn motive(&self, who: Entity, lot: usize) -> Option<String> {
-        if self.dead(who) {
-            return None;
-        }
-        let mut has = self.reasons(&self.cast.sorrows, who);
+        let sorrows = (!self.dead(who)).then_some(&self.cast.sorrows[..]);
+        let mut has = self.reasons(sorrows.unwrap_or_default(), who);
         has.truncate(2);
         let with = [
             ("who", name(self.world, self.inspect, who)),

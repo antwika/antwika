@@ -118,6 +118,32 @@ fn bands_fight_each_other_and_a_friend_takes_a_side() {
 }
 
 #[test]
+fn one_that_cheers_may_go_for_whom_it_cannot_stand() {
+    // D-600: three who cannot stand either of the two at blows, and so are no
+    // fonder of the one than of the other.
+    let camp = Scene::new("camp");
+    let ids = (2..5).flat_map(|who| [0, 1].map(|foe| format!("regard-{who}-{foe}")));
+    let hate = ids.fold(camp.0.clone(), |text, id| {
+        let line = camp.line(&id).to_string();
+        text.replacen(&line, &line.replace("Int(150)", "Int(-700)"), 1)
+    });
+    // Another thing in the world, and the draws are others: one of few does.
+    let joined = (0..12).any(|more| {
+        let scene = (0..more).fold(Scene(hate.clone()), |scene, at| {
+            scene.work_add(&format!(
+                r#"(id: "more-{at}", components: {{"Smell": {{}}}}),"#
+            ))
+        });
+        let scene = scene
+            .at_blows("dwarf-0", 1, "dwarf-1")
+            .at_blows("dwarf-1", 2, "dwarf-0");
+        let (world, _) = fought(&scene);
+        fighters(&world).len() > 2
+    });
+    assert!(joined);
+}
+
+#[test]
 fn one_with_nothing_in_its_hands_takes_up_a_stone_and_throws_it() {
     let stone = |id: &str, x: i32, y: i32| {
         format!(
