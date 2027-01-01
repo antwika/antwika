@@ -2115,6 +2115,13 @@ mod tests {
     }
 
     #[test]
+    fn what_is_shown_again_once_is_slow_and_more_times_each_in_its_own_way() {
+        assert_eq!(Again::of(0.0, 0, 1).looks(), SLOWLY);
+        assert_eq!(Again::of(0.0, 1, 3).looks(), TIMES[1]);
+        assert_eq!(Again::of(0.0, 99, 100).looks(), TIMES[TIMES.len() - 1]);
+    }
+
+    #[test]
     fn one_counts_as_one_says_it() {
         let said = [1, 3, 10, 11, 12, 21, 22, 43, 24].map(nth);
         let words = [

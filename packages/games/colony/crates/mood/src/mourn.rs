@@ -204,12 +204,13 @@ impl CpuKernel for Mourning {
             if gone != missed.0 {
                 continue;
             }
-            for &who in dwarves.iter().filter(|&&who| living.lives(who)) {
-                let unknown = !known.contains(&(who, body)) && !learned.contains_key(&(who, body));
-                if unknown && weighs(who, body) >= missed.1 {
-                    lose(who, body, at, Entity::NONE, true);
-                }
-            }
+            let alive = dwarves.iter().copied().filter(|&who| living.lives(who));
+            let misses = alive.filter(|&who| {
+                let pair = (who, body);
+                let unknown = !known.contains(&pair) && !learned.contains_key(&pair);
+                unknown && weighs(who, body) >= missed.1
+            });
+            misses.for_each(|who| lose(who, body, at, Entity::NONE, true));
         }
         commands.extend(
             notes

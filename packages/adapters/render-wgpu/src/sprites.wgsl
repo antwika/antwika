@@ -109,19 +109,20 @@ fn shadow_fragment(in: Cast) -> @location(0) vec4<f32> {
     // By whole pixels of the art, counted from its foot.
     let off = floor((world - in.at) * 32.0) + 0.5;
     let most = reach(in.tile);
-    // The lowest of it that is between here and the light.
+    // The lowest of it that is between here and the light; told of at the end, as the
+    // compiler of Windows would have a value on every way out.
+    var much = 0.0;
     for (var up = 1.0; up < most.y; up += 2.0) {
         let from_ = off - in.way * up;
         let round_ = from_.x / most.x;
         let thick = THICK * sqrt(max(0.0, 1.0 - round_ * round_));
         if (abs(from_.y) <= thick && abs(from_.x) < most.x && solid(in.tile, from_.x, up)) {
             // Lighter, the farther from its foot, in steps.
-            let fades = 1.0 - 0.75 * floor(up / most.y * 5.0) / 5.0;
-            let much = in.much * fades;
-            return vec4<f32>(vec3<f32>(0.0018, 0.0004, 0.0094) * much, much);
+            much = in.much * (1.0 - 0.75 * floor(up / most.y * 5.0) / 5.0);
+            break;
         }
     }
-    discard;
+    return vec4<f32>(vec3<f32>(0.0018, 0.0004, 0.0094) * much, much);
 }
 
 @fragment
