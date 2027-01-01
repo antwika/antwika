@@ -308,10 +308,10 @@ pub(crate) fn rising(
     faces: Faces<'_>,
 ) {
     let k = unit(size) * FONT;
-    let x = (built.at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0;
     // A place for work is three tiles across: over the whole of it.
     let over = if built.look.is_some() { 1.0 } else { 0.0 };
-    let foot = (built.at.1 - over - camera.center.1) * camera.zoom + size.1 / 2.0 - 5.0 * k;
+    let (x, foot) = camera.on(built.at, -over, size);
+    let foot = foot - 5.0 * k;
     let icon = built.look.map_or(0.0, |_| 18.0 * k);
     let name = built.name.to_uppercase();
     let w = (wide(&name, k) + icon + 10.0 * k).max(54.0 * k);
@@ -342,12 +342,7 @@ fn about(
     let share = ((since - 0.8) / 0.4)
         .min((7.0 - since) / 0.8)
         .clamp(0.0, 1.0);
-    let on_screen = |at: (f32, f32), down: f32| {
-        (
-            (at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0,
-            (at.1 + down - camera.center.1) * camera.zoom + size.1 / 2.0,
-        )
-    };
+    let on_screen = |at: (f32, f32), down: f32| camera.on(at, down, size);
     for (name, at) in shot.names.iter().filter(|_| share > 0.0) {
         let (x, y) = on_screen(*at, 1.08);
         let w = wide(name, k) + 6.0 * k;
@@ -901,12 +896,7 @@ pub fn way(
     age: f32,
 ) {
     let k = unit(size) * FONT;
-    let pixel = |at: (f32, f32)| {
-        (
-            (at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0,
-            (at.1 + 0.6 - camera.center.1) * camera.zoom + size.1 / 2.0,
-        )
-    };
+    let pixel = |at: (f32, f32)| camera.on(at, 0.6, size);
     let (a, b) = (pixel(from), pixel(to));
     let far = (b.0 - a.0).hypot(b.1 - a.1);
     let step = 9.0 * k;
@@ -949,10 +939,7 @@ pub fn mark(
     let tint = color(alert.tone);
     // A sign over its head, and its name under its feet.
     let zoom = camera.zoom;
-    let pixel = (
-        (at.0 + 0.5 - camera.center.0) * camera.zoom + size.0 / 2.0,
-        (at.1 + 0.5 - camera.center.1) * camera.zoom + size.1 / 2.0,
-    );
+    let pixel = camera.on(at, 0.5, size);
     // No more than half of a screen smaller than its edges.
     let edge = (14.0 * k).min(size.0 / 2.0).min(size.1 / 2.0);
     let inside =
@@ -1015,6 +1002,7 @@ mod tests {
         let camera = Camera {
             center: (0.0, 0.0),
             zoom: 8.0,
+            turned: false,
         };
         for size in [(16.0, 16.0), (640.0, 9.0), (640.0, 360.0)] {
             for at in [(0.0, 0.0), (900.0, -900.0)] {
@@ -1031,6 +1019,7 @@ mod tests {
         let camera = Camera {
             center: (0.0, 0.0),
             zoom: 32.0,
+            turned: false,
         };
         let gold = |look: Option<card::Look>, done: f32| {
             let built = crate::deeper::Built {
@@ -1285,6 +1274,7 @@ mod tests {
         let camera = Camera {
             center: (0.0, 0.0),
             zoom: 30.0,
+            turned: false,
         };
         let dots = |to: (f32, f32), age: f32| {
             let mut overlay = Overlay::default();

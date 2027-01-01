@@ -5,6 +5,7 @@
 
 use super::cells::{Cells, Of};
 use super::large::{Large, part};
+use super::sheet::ISOMETRIC;
 use super::{Bands, Book, Fights, Figure, Gear, Stance, Thing, toward, way};
 use crate::scene::{SceneError, Sprite, field_index};
 use antwika_domain::entity::Entity;
@@ -658,7 +659,9 @@ impl Cast {
     /// Each as it is drawn `blend` of the way from the tick before to now:
     /// those that lie first, then those farther from the viewer before those
     /// nearer, who so stand before them.
-    pub fn sprites(&mut self, blend: f32) -> Vec<Sprite> {
+    /// `turned`, as the isometric view has them (D-597).
+    pub fn sprites(&mut self, blend: f32, turned: bool) -> Vec<Sprite> {
+        let seen = if turned { ISOMETRIC } else { 0 };
         let mut cells = self.cells.borrow_mut();
         cells.turn();
         // Where each that fights is with what it does: toward the one it is at
@@ -709,7 +712,7 @@ impl Cast {
             let frame = clip.map_or(0, |clip| {
                 clip.frame(fights.map_or(gone, |(share, _)| share * clip.lasts))
             });
-            let of = Of::Pose(Rc::clone(&actor.stance), frame, actor.way);
+            let of = Of::Pose(Rc::clone(&actor.stance), frame, actor.way + seen);
             // Too many new ones this frame: as it was, a frame longer.
             let late = cells.found(&of).is_none() && cells.drawn() >= NEW;
             let last = actor.shown.take().filter(|_| late);
@@ -748,7 +751,8 @@ impl Cast {
         // Before one on its tile, or coming to it from behind; and behind one
         // that has stepped out before it.
         let stand: Vec<(f32, f32)> = sprites.iter().map(|it| it.1.at(blend)).collect();
-        for &((x, y), tile) in &self.fronts {
+        // There what is nearer is known by where it stands.
+        for &((x, y), tile) in self.fronts.iter().filter(|_| !turned) {
             let (left, top) = (x + CORNER.0, y + CORNER.1);
             let by = |at: &(f32, f32)| (at.0 - left).abs() < 1.5 && (at.1 - top).abs() < 1.0;
             if stand.iter().any(by) {
@@ -1162,7 +1166,7 @@ mod tests {
         let hops = |cast: &mut Cast| {
             let actor = cast.actors.get_mut(&of).unwrap();
             actor.stage.hop = (0.2, 0.4);
-            cast.sprites(1.0)[0].hop
+            cast.sprites(1.0, false)[0].hop
         };
         assert_eq!(hops(&mut cast), (0.0, 0.0));
         put(&mut world, "Mind", of, 0, 0);
@@ -1286,7 +1290,7 @@ mod tests {
             let ways = (cast.actors[&one].way, cast.actors[&other].way);
             assert_eq!(ways, if tick < 60 { (2, 6) } else { (1, 7) });
             assert_eq!(cast.hides(stick.slot), tick < 60);
-            let sprites = cast.sprites(blend).into_iter();
+            let sprites = cast.sprites(blend, false).into_iter();
             sprites
                 .map(|it| (it.tile, it.to.0 - it.offset.0, it.to.1 - it.offset.1))
                 .collect()
@@ -1464,7 +1468,7 @@ mod tests {
             };
             cast.enter(world, (0..).zip(&all).map(own).collect(), Vec::new());
         };
-        let drawn = |cast: &mut Cast| (cast.sprites(1.0).len(), cast.fresh().len());
+        let drawn = |cast: &mut Cast| (cast.sprites(1.0, false).len(), cast.fresh().len());
         // All that were not seen before at once.
         enter(&mut cast, &mut world);
         assert_eq!(drawn(&mut cast), (8, 8));

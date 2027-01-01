@@ -5,6 +5,7 @@ use crate::Key;
 use crate::camera::Camera;
 use crate::figure::SIDE;
 use crate::figure::cells::{ACROSS, DOWN, corner};
+use crate::iso::{Iso, Isometric, Lit};
 use crate::mips::{Chunk, Level, chain, chunks, cut};
 use crate::overlay::{CELL, Overlay};
 use crate::scene::{Bounds, Sprite};
@@ -260,6 +261,8 @@ pub struct Renderer {
     overlay_instances: Option<wgpu::Buffer>,
     /// The pictures of creatures, a cell each (D-559).
     figures: wgpu::Texture,
+    /// The isometric view, if the tileset has one (D-597).
+    iso: Option<Iso>,
 }
 
 /// What an overlay is drawn by: how it is seen, and all it reads.
@@ -548,7 +551,7 @@ fn instances<'a>(
     (bytes, ranges)
 }
 
-fn texture(
+pub(crate) fn texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     image: &Image,
@@ -752,6 +755,36 @@ impl Renderer {
             slicing: None,
             overlay_instances: None,
             figures,
+            iso: None,
+        }
+    }
+
+    /// Gives it the isometric view (D-597), by how the tiles of `tileset` are in it and
+    /// the view's own pictures: seen by a camera that is turned, once [`Self::turn`] is
+    /// told.
+    pub fn isometric(&mut self, tileset: &Tileset, set: &Isometric, own: &Image) {
+        let pictures = self
+            .figures
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let on = (&self.device, &self.queue);
+        let (set, of) = ((set, own), (&self.atlas, &pictures));
+        self.iso = Some(Iso::new(on, self.format, tileset, set, of));
+    }
+
+    /// Tells it that the world is seen isometric from now on, by `layers` as last sent;
+    /// or, with none, that it is not.
+    pub fn turn(&mut self, layers: Option<&[Vec<Key>]>) {
+        let (on, bounds) = ((&self.device, &self.queue), self.bounds);
+        if let Some(iso) = self.iso.as_mut() {
+            iso.on = layers.is_some();
+            iso.lay(on, bounds, layers.unwrap_or_default());
+        }
+    }
+
+    /// Tells it what lights what the isometric view shows.
+    pub fn light(&mut self, lit: Lit) {
+        if let Some(iso) = self.iso.as_mut() {
+            iso.lit = lit;
         }
     }
 
@@ -799,6 +832,9 @@ impl Renderer {
             self.planes = planes;
         }
         self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
+        if let Some(iso) = self.iso.as_mut() {
+            iso.lay((&self.device, &self.queue), bounds, layers);
+        }
         for (plane, keys) in self.planes.iter_mut().zip(layers) {
             for gpu in plane {
                 gpu.chain = chain(
@@ -828,6 +864,9 @@ impl Renderer {
         if !changed.is_empty() {
             let bounds = self.bounds;
             self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
+            if let Some(iso) = self.iso.as_mut() {
+                iso.lay((&self.device, &self.queue), bounds, layers);
+            }
         }
     }
 
@@ -915,15 +954,22 @@ impl Renderer {
         let aside = self.slicing.as_ref().map(|slicing| slicing.view.clone());
         let shown = target;
         let target = aside.as_ref().unwrap_or(shown);
+        // Isometric, its own way; and what is over it all as here (D-597).
+        let on = (&self.device, &self.queue);
+        let iso = self.iso.as_mut().filter(|_| camera.turned);
+        let over = iso.map(|iso| [iso.ready(on, camera, screen, (sprites, blend))]);
+        let sprites = over.as_ref().map_or(sprites, |over| &over[..]);
         // Far off, every layer by its mips.
         let near = camera.zoom >= NEAR;
         let tiles = |layer: usize| {
             let few = self.loose.get(layer).filter(|_| near);
             few.and_then(Option::as_deref)
         };
+        let turned = over.is_some();
         let layers = (0..self.planes.len().max(sprites.len())).map(|layer| {
             let over = sprites.get(layer).map_or(&[][..], Vec::as_slice);
-            tiles(layer).unwrap_or_default().iter().chain(over)
+            let own = tiles(layer).filter(|_| !turned).unwrap_or_default();
+            own.iter().chain(over)
         });
         let (bytes, ranges) = instances(layers, blend);
         let whole: Vec<bool> = (0..self.planes.len())
@@ -961,7 +1007,20 @@ impl Renderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("frame"),
             });
-        for gpu in self.planes.iter().flatten() {
+        let iso = self.iso.as_ref().filter(|_| turned);
+        if let Some(iso) = iso {
+            // All at once, if nothing lies on the floor under those who walk there.
+            let whole = marks[0].is_empty();
+            iso.ground(&mut encoder, target, self.background, whole);
+            if !whole {
+                self.draw_overlay(&mut encoder, target, &marks[0], 0);
+                iso.stands(&mut encoder, target);
+            }
+            iso.dark(&mut encoder, target);
+            let all = ranges.first().cloned().unwrap_or(0..0);
+            self.over(&mut encoder, target, (instances, all));
+        }
+        for gpu in self.planes.iter().flatten().filter(|_| iso.is_none()) {
             let view = [
                 screen.0 as f32,
                 screen.1 as f32,
@@ -979,7 +1038,7 @@ impl Renderer {
             let bytes: Vec<u8> = view.iter().flat_map(|v| v.to_le_bytes()).collect();
             self.queue.write_buffer(&gpu.uniform, 0, &bytes);
         }
-        {
+        if iso.is_none() {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("tilemap"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1032,6 +1091,35 @@ impl Renderer {
             }
         }
         self.queue.submit([encoder.finish()]);
+    }
+
+    /// Draws the sprites `range` of `instances` over what is on `target`.
+    fn over(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        (instances, range): (&wgpu::Buffer, std::ops::Range<u32>),
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("over"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.sprite_pipeline);
+        pass.set_bind_group(0, &self.sprite_group, &[]);
+        pass.set_vertex_buffer(0, instances.slice(..));
+        pass.draw(0..4, range);
     }
 
     /// Sends the quads of `overlays`, for a screen of so many pixels, cut in two the
@@ -1360,6 +1448,9 @@ pub struct Layers<'a> {
     pub overlay: &'a Overlay,
     /// How all of that is cut in two, if it is (D-589).
     pub cut: Option<Cut<'a>>,
+    /// The isometric view, for a camera that is turned (D-597): how the tiles are in
+    /// it, its own pictures, and its lights.
+    pub iso: Option<(&'a Isometric, &'a Image, &'a Lit)>,
 }
 
 /// Draws layers of keys, bottom first, each with its sprites where they
@@ -1387,7 +1478,12 @@ pub fn render_offscreen(
         atlas,
         background,
     );
+    if let Some((set, own, lit)) = layers.iso {
+        renderer.isometric(tileset, set, own);
+        renderer.light(lit.clone());
+    }
     renderer.upload(bounds, layers.keys);
+    renderer.turn(layers.iso.map(|_| layers.keys));
     renderer.picture(layers.pictures);
     let target = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("screenshot"),
@@ -1626,7 +1722,14 @@ mod tests {
         };
         for zoom in [1.0, 3.0, 8.0, 12.5, 16.0] {
             for center in [(3.0, 6.5), (0.2, 4.7)] {
-                alike(&mut renderer, Camera { center, zoom });
+                alike(
+                    &mut renderer,
+                    Camera {
+                        center,
+                        zoom,
+                        turned: false,
+                    },
+                );
             }
         }
         // Changed, it is told again how many there are.
@@ -1637,6 +1740,7 @@ mod tests {
         let camera = Camera {
             center: (3.0, 6.5),
             zoom: 8.0,
+            turned: false,
         };
         alike(&mut renderer, camera);
         // Tiles turned by flags are drawn whole, and those that say they are

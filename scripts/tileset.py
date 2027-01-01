@@ -930,7 +930,9 @@ def shared(tiles):
     its own. As (name, tile, cell or None)."""
     first, own, alias = {}, [], []
     for name, tile in tiles:
-        pixels = tuple(p for row in tile for p in row)
+        # Pieces of two workshops may be alike from above and not in the isometric view
+        # (D-597): what stands on one's middle tile is drawn a tile up, on another.
+        pixels = (name.partition(".")[0] if "." in name else "", tuple(p for row in tile for p in row))
         if pixels in first:
             alias.append((name, tile, first[pixels]))
         else:

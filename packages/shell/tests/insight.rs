@@ -462,6 +462,7 @@ fn the_channel_tells_why_and_what_was_before_and_shows_what_it_works_out() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
+        turned: false,
     };
     let stories = &hall.eyes().cast.stories;
     let story = |what: u32, one: usize, when: u64| Event {
@@ -994,6 +995,7 @@ fn a_colony_with_all_there_is_to_make_tells_what_it_lacks_and_what_is_made() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
+        turned: false,
     };
     let mut director = Director::new(&hall.eyes(), camera, 0);
     // The world stands still, so that it is the same again and again: all that
@@ -1028,6 +1030,7 @@ fn a_new_workshop_is_told_of_as_soon_as_a_part_is_over() {
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
+        turned: false,
     };
     hall.at(100);
     let mut director = Director::new(&hall.eyes(), camera, 0);
@@ -1349,6 +1352,7 @@ fn camera() -> antwika_render_wgpu::camera::Camera {
     antwika_render_wgpu::camera::Camera {
         center: (5.0, 5.0),
         zoom: 20.0,
+        turned: false,
     }
 }
 
