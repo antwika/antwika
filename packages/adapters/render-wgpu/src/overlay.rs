@@ -314,6 +314,9 @@ pub struct Quad {
     /// fill (D-427): a thing in a hand or a pack, drawn as it is in the
     /// world.
     pub tile: Option<u16>,
+    /// How dark the dark over a tile is at most, if it is that (D-592); its color is
+    /// then how near a light its corners are, left to right and then down.
+    pub dark: Option<u8>,
     /// Its color, red, green, blue and opacity.
     pub color: [u8; 4],
 }
@@ -332,6 +335,7 @@ impl Overlay {
             size,
             glyph: None,
             tile: None,
+            dark: None,
             color,
         });
     }
@@ -344,7 +348,21 @@ impl Overlay {
             size,
             glyph: None,
             tile: Some(tile),
+            dark: None,
             color: [255; 4],
+        });
+    }
+
+    /// The dark over the tile drawn at `at`, `size` large, `dark` of opaque at most,
+    /// by how near a light each of its corners is (D-592).
+    pub fn dark(&mut self, at: (f32, f32), size: (f32, f32), dark: u8, near: [u8; 4]) {
+        self.quads.push(Quad {
+            at,
+            size,
+            glyph: None,
+            tile: None,
+            dark: Some(dark),
+            color: near,
         });
     }
 
@@ -364,6 +382,7 @@ impl Overlay {
                     size: (width, height),
                     glyph: Some(code),
                     tile: None,
+                    dark: None,
                     color,
                 });
             }
@@ -408,11 +427,13 @@ pub fn font_image() -> crate::Image {
     }
 }
 
-/// The quads as instance bytes: corner and size in pixels, the glyph's
 /// The bit an overlay instance's glyph has set for a tile of the
 /// tileset (D-427). Not tuning: the top bit of a word.
 pub(crate) const TILE_BIT: u32 = 1 << 31;
+/// The bits it has for the dark over a tile (D-592).
+const DARK_BITS: u32 = 3 << 30;
 
+/// The quads as instance bytes: corner and size in pixels, the glyph's
 /// place in the font, or `u32::MAX` for a solid box, and the color.
 #[must_use]
 pub(crate) fn instances(overlay: &Overlay) -> Vec<u8> {
@@ -423,10 +444,11 @@ pub(crate) fn instances(overlay: &Overlay) -> Vec<u8> {
         }
         // A glyph by its number, a tile by its with the top bit set, a
         // fill all bits set.
-        let glyph = match (quad.tile, quad.glyph) {
-            (Some(tile), _) => TILE_BIT | u32::from(tile),
-            (None, Some(code)) => u32::from(code - FIRST),
-            (None, None) => u32::MAX,
+        let glyph = match (quad.tile, quad.glyph, quad.dark) {
+            (Some(tile), ..) => TILE_BIT | u32::from(tile),
+            (None, Some(code), _) => u32::from(code - FIRST),
+            (None, None, Some(dark)) => DARK_BITS | u32::from(dark),
+            (None, None, None) => u32::MAX,
         };
         bytes.extend(glyph.to_le_bytes());
         bytes.extend(quad.color);
@@ -447,10 +469,12 @@ mod tests {
         let mut overlay = Overlay::default();
         overlay.icon((1.0, 2.0), (16.0, 16.0), 7);
         overlay.fill((0.0, 0.0), (1.0, 1.0), [0; 4]);
+        overlay.dark((0.0, 0.0), (1.0, 1.0), 200, [1, 2, 3, 4]);
         let bytes = instances(&overlay);
         let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
         assert_eq!(word(16), TILE_BIT | 7);
         assert_eq!(word(OVERLAY_STRIDE + 16), u32::MAX);
+        assert_eq!(word(OVERLAY_STRIDE * 2 + 16), DARK_BITS | 200);
         assert_eq!(overlay.quads()[0].tile, Some(7));
     }
 

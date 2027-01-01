@@ -324,7 +324,14 @@ impl Canvas {
             let over = own.near + SHADES * by as f32;
             let under = beside(&all, x, y).into_iter().flatten();
             let under = under.filter(|it| it.paint != own.paint && it.near > over);
-            ((x, y), tone - u8::from(under.count() > 0))
+            // And it lies on what is a little below it.
+            let casts = |up: i32| {
+                let over_it = at(&all, x, y - up);
+                over_it.is_some_and(|it| it.paint != own.paint && it.near > over)
+            };
+            let shaded =
+                under.count() > 0 || (paint.shade != Shade::Even && (casts(2 * by) || casts(by)));
+            ((x, y), tone - u8::from(shaded))
         });
         for ((x, y), tone) in toned.collect::<Vec<((i32, i32), u8)>>() {
             all[(y * side + x) as usize].tone = tone;
@@ -475,6 +482,23 @@ mod tests {
             [7, 8].map(|x| at(&ragged, x, 11)),
             [whole(all[1]), whole(all[2])]
         );
+    }
+
+    #[test]
+    fn what_is_nearer_casts_a_shadow_two_pixels_down_but_on_a_face() {
+        let drawn = |shade: Shade| {
+            let mut canvas = Canvas::new(16, 1);
+            let (red, blue) = ([200, 50, 50], [50, 50, 200]);
+            let under = square((3.0, 3.0), (13.0, 13.0), 0.0);
+            canvas.lay(&under, 0.8, paint(red, shade));
+            let over = square((3.0, 3.0), (13.0, 6.0), 5.0);
+            canvas.lay(&over, 0.8, paint(blue, Shade::Lit));
+            let picture = canvas.painted(INK);
+            [6, 7, 8].map(|y| at(&picture, 8, y))
+        };
+        let [_, dark, own, _] = tones([200, 50, 50]).map(whole);
+        assert_eq!(drawn(Shade::Lit), [dark, dark, own]);
+        assert_eq!(drawn(Shade::Even), [dark, own, own]);
     }
 
     #[test]

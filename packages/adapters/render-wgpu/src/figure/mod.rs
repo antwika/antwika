@@ -188,6 +188,9 @@ pub struct Clip {
     /// Whether it lies: tipped so far, and so high above the ground.
     #[serde(default)]
     pub lies: Option<(f32, Place)>,
+    /// From when to when its eyes are shut, by share of the whole: a frame more.
+    #[serde(default)]
+    pub blinks: Option<(f32, f32)>,
     #[serde(default)]
     pub keys: Vec<(f32, Key)>,
 }
@@ -268,7 +271,21 @@ impl Clip {
     pub fn frame(&self, gone: f32) -> u32 {
         let frames = self.frames.max(1);
         let share = (gone / self.lasts.max(1e-3)).rem_euclid(1.0);
-        ((share * frames as f32) as u32).min(frames - 1)
+        match self.blinks {
+            Some((from, to)) if (from..to).contains(&share) => frames,
+            _ => ((share * frames as f32) as u32).min(frames - 1),
+        }
+    }
+
+    /// How far through it `frame` is, and whether it blinks in it.
+    fn share(&self, frame: u32) -> (f32, bool) {
+        let frames = self.frames.max(1);
+        match self.blinks {
+            Some((from, _)) if frame >= frames => {
+                ((from * frames as f32).floor() / frames as f32, true)
+            }
+            _ => (frame as f32 / frames as f32, false),
+        }
     }
 
     /// `value` of the keys, `share` of the way through: eased from the last
@@ -502,7 +519,7 @@ impl Book {
         let Some((figure, clip)) = figure.zip(clip) else {
             return canvas.painted(self.ink);
         };
-        let share = frame as f32 / clip.frames.max(1) as f32;
+        let (share, blinks) = clip.share(frame);
         let places = Self::places(figure, clip, share);
         let rest = Self::places(figure, &Clip::default(), 0.0);
         let (lies, lifted) = clip.lies.unwrap_or_default();
@@ -638,7 +655,9 @@ impl Book {
             let shown = |own: Place| added(shown(added(at, own)), (off.0, off.1, 0.0));
             let lies = clip.lies.is_some();
             let view = View { way, lies, by };
-            face.put(&mut picture, shown, &stance.looks, &colors, view);
+            let mut looks = stance.looks.clone();
+            looks.extend(blinks.then(|| ("eyes".to_string(), "shut".to_string())));
+            face.put(&mut picture, shown, &looks, &colors, view);
         }
         // Toward the viewer from the hand, and a little over it.
         for (tile, at) in lying {
@@ -966,6 +985,23 @@ pub(crate) mod tests {
         for none in [man("none"), Stance::default()] {
             assert_eq!(count(&book.drawn(&none, 0, 0), |_| true), 0);
         }
+    }
+
+    #[test]
+    fn it_blinks_in_a_frame_of_its_own() {
+        let mut file = parse_figures(FILE).unwrap();
+        let clips = &mut file.figures.get_mut("man").unwrap().clips;
+        clips.get_mut("stand").unwrap().blinks = Some((0.9, 1.0));
+        let book = Book::new(file, &tileset(), &atlas(), |tone| tone).unwrap();
+        let stance = man("stand");
+        let clip = book.clip(&stance).unwrap();
+        // Of two seconds, the last fifth of one: after its two other frames.
+        assert_eq!([0.0, 1.0, 1.9].map(|gone| clip.frame(gone)), [0, 1, 2]);
+        let eyes = |frame| count(&book.drawn(&stance, frame, 0), blue);
+        assert!(eyes(1) > 0);
+        assert_eq!(eyes(2), 0);
+        // It stands as it does in the frame it blinks in.
+        assert_eq!(book.drawn(&stance, 2, 4), book.drawn(&stance, 1, 4));
     }
 
     #[test]

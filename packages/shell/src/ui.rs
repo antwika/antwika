@@ -922,9 +922,10 @@ fn graph_scale(screen: (f32, f32)) -> f32 {
 /// A row of the pace's graphs: its label, its figure and its colour.
 type PaceRow = (&'static str, fn(&crate::Pace) -> f32, [u8; 4]);
 
-/// The dark over the tiles on screen, by `camera` (D-427): each tile as
-/// dark as `dark` of opaque, less the nearer it is to a light of `lights`,
-/// each where it is and how far it reaches, none within half its reach.
+/// The dark over the tiles on screen, by `camera` (D-427), `dark` of opaque where
+/// no light of `lights` reaches, each where it is and how far it does: less toward
+/// half its reach and none within, where it is warm of it (D-592). Each tile is told
+/// how near a light its corners are, so that it runs from one into the next.
 pub fn darkness(
     overlay: &mut Overlay,
     lights: &[((f32, f32), u32)],
@@ -935,29 +936,42 @@ pub fn darkness(
     let size = (screen.0 as f32, screen.1 as f32);
     let (left, top) = camera.world_at((0.0, 0.0), size);
     let (right, bottom) = camera.world_at(size, size);
-    let shade = |x: f32, y: f32| {
-        let lit = lights
-            .iter()
-            .map(|&((lx, ly), radius)| {
-                let reach = radius.max(1) as f32;
-                let away = ((x - lx).powi(2) + (y - ly).powi(2)).sqrt();
-                // Full light within half its reach, none past it.
-                (1.0 - (away - reach / 2.0).max(0.0) / (reach / 2.0)).clamp(0.0, 1.0)
-            })
-            .fold(0.0_f32, f32::max);
-        (f32::from(dark) * (1.0 - lit)).round() as u8
-    };
-    for y in top.floor() as i32..=bottom.ceil() as i32 {
-        for x in left.floor() as i32..=right.ceil() as i32 {
-            let alpha = shade(x as f32, y as f32);
-            if alpha == 0 {
-                continue;
+    let (left, top) = (left.floor() as i32, top.floor() as i32);
+    let (right, bottom) = (right.ceil() as i32, bottom.ceil() as i32);
+    // How near a light a corner is: all, in the middle of one's tile, and nothing
+    // past its reach.
+    let wide = (right - left + 2).max(0) as usize;
+    let high = (bottom - top + 2).max(0) as usize;
+    let mut near = vec![0_u8; wide * high];
+    for &((x, y), radius) in lights {
+        let reach = radius.max(1) as f32;
+        let (x, y) = (x + 0.5, y + 0.5);
+        let span = |at: f32, from: i32, most: usize| {
+            let low = (at - reach).ceil() as i32 - from;
+            let high = (at + reach).floor() as i32 - from + 1;
+            let within = |at: i32| (at.max(0) as usize).min(most);
+            within(low)..within(high)
+        };
+        for row in span(y, top, high) {
+            for column in span(x, left, wide) {
+                let corner = ((left + column as i32) as f32, (top + row as i32) as f32);
+                let away = (corner.0 - x).hypot(corner.1 - y);
+                let own = (255.0 * (1.0 - away / reach).max(0.0)) as u8;
+                let at = &mut near[row * wide + column];
+                *at = own.max(*at);
             }
+        }
+    }
+    for (row, y) in (top..=bottom).enumerate() {
+        for (column, x) in (left..=right).enumerate() {
             let at = (
                 (x as f32 - camera.center.0) * camera.zoom + size.0 / 2.0,
                 (y as f32 - camera.center.1) * camera.zoom + size.1 / 2.0,
             );
-            overlay.fill(at, (camera.zoom, camera.zoom), [6, 5, 10, alpha]);
+            let corner = row * wide + column;
+            let corners = [corner, corner + 1, corner + wide, corner + wide + 1];
+            let corners = corners.map(|corner| near[corner]);
+            overlay.dark(at, (camera.zoom, camera.zoom), dark, corners);
         }
     }
 }
@@ -1477,27 +1491,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_dark_is_drawn_over_each_tile_but_where_a_light_reaches() {
-        // D-427: a camera over tiles 0 to 9, a light of reach 4 at (2, 2):
-        // none of the dark within half its reach, some at three tiles, all
-        // past it.
+    fn the_dark_over_a_tile_knows_how_near_a_light_its_corners_are() {
+        // D-427, D-592: a camera over tiles 0 to 9, a light of reach 4 in the
+        // middle of the tile at (2, 2), and a weaker one by it.
         let camera = Camera {
             center: (5.0, 5.0),
             zoom: 10.0,
         };
         let mut overlay = Overlay::default();
-        darkness(&mut overlay, &[((2.0, 2.0), 4)], &camera, (100, 100), 200);
+        let lights = [((2.0, 2.0), 4), ((3.0, 2.0), 1)];
+        darkness(&mut overlay, &lights, &camera, (100, 100), 200);
         let at = |x: f32, y: f32| {
-            overlay
-                .quads()
-                .iter()
-                .find(|quad| quad.at == ((x - 5.0) * 10.0 + 50.0, (y - 5.0) * 10.0 + 50.0))
-                .map_or(0, |quad| quad.color[3])
+            let at = ((x - 5.0) * 10.0 + 50.0, (y - 5.0) * 10.0 + 50.0);
+            let quad = overlay.quads().iter().find(|quad| quad.at == at).unwrap();
+            assert_eq!(quad.dark, Some(200));
+            quad.color
         };
-        assert_eq!(at(2.0, 2.0), 0);
-        assert_eq!(at(3.0, 2.0), 0);
-        assert!((1..200).contains(&at(5.0, 2.0)), "{}", at(5.0, 2.0));
-        assert_eq!(at(9.0, 9.0), 200);
+        let own = at(2.0, 2.0);
+        assert!(own.iter().all(|near| *near > 200), "{own:?}");
+        // Less, farther off; and each tile begins as the last one ends.
+        let next = at(4.0, 2.0);
+        assert!(next[1] < next[0] && next[0] > 100, "{next:?}");
+        assert_eq!([next[1], next[3]], [at(5.0, 2.0)[0], at(5.0, 2.0)[2]]);
+        assert_eq!(at(9.0, 9.0), [0; 4]);
     }
 
     #[test]
