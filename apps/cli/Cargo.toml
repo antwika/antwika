@@ -22,6 +22,7 @@ common-systems.workspace = true
 game-colony.workspace = true
 
 [dev-dependencies]
+antwika-audio.workspace = true
 antwika-fixture.workspace = true
 common-components.workspace = true
 antwika-test-kit.workspace = true

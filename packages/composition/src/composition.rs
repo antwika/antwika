@@ -21,6 +21,9 @@ pub struct Composition {
     /// The appearance file, for drawing; it names the tileset.
     #[serde(default)]
     pub appearance: Option<String>,
+    /// The sounds file, for hearing; it names its slots and cues (D-622).
+    #[serde(default)]
+    pub sounds: Option<String>,
     /// Ticks per second at normal speed.
     pub ticks_per_second: u32,
     /// The random seed.

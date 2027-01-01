@@ -56,12 +56,20 @@
 //! branch N CHANGE [; CHANGE]   the next N ticks as they are and changed, each
 //!                 CHANGE a `set` or a `poke`: where they part, and how each
 //!                 fares, beside what luck alone makes; the colony stays
+//! listen FILE SECONDS X Y Z [X2 Y2]   play SECONDS on and write what is heard
+//!                 over the tile X Y of level Z to FILE, a WAV; with X2 Y2,
+//!                 the listener goes there the while (D-622)
+//! sounds N [X Y Z]   play N ticks and count how often each slot of
+//!                 `data/sounds.ron` sounded, heard from X Y Z or not, and
+//!                 those that never did
 //! follow NAME [N] play N ticks (600), telling of one dwarf each time what
 //!                 it does, holds or is thinking of changes
 //! quit
 
 #[path = "look/branch.rs"]
 mod branch;
+#[path = "look/listen.rs"]
+mod listen;
 #[path = "look/tape.rs"]
 mod tape;
 #[path = "look/tools.rs"]
@@ -2678,6 +2686,18 @@ fn main() {
                     },
                     &mut out,
                 );
+                out
+            }
+            // The colony's sound, played on and written to a WAV file.
+            "listen" => {
+                let out = listen::listen(&games, &mut world, &schedule, per_second, args);
+                tick = world.tick();
+                out
+            }
+            // How often each of the colony's sounds is heard.
+            "sounds" => {
+                let out = listen::sounds(&games, &mut world, &schedule, args);
+                tick = world.tick();
                 out
             }
             "time" => format!(

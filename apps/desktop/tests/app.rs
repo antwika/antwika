@@ -142,4 +142,19 @@ fn opens_a_window_for_a_few_frames() {
         "{}",
         String::from_utf8_lossy(&ok.stderr)
     );
+    // With its sound played through a program that takes it and is
+    // silent (D-622), and through one that is not there.
+    let sound = |player: &str| {
+        Command::new(binary)
+            .args(["--composition", COLONY, "--frames", "30", "--sound", player])
+            .output()
+            .unwrap()
+    };
+    let heard = sound("dd of=/dev/null status=none");
+    assert!(
+        heard.status.success(),
+        "{}",
+        String::from_utf8_lossy(&heard.stderr)
+    );
+    assert!(!sound("no-such-player-here").status.success());
 }

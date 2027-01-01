@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 antwika-abi.workspace = true
+antwika-audio.workspace = true
 antwika-domain.workspace = true
 antwika-gui.workspace = true
 antwika-ports.workspace = true

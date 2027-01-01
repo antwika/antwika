@@ -459,9 +459,17 @@ pub struct Alerts {
     kept: Vec<Alert>,
     /// How far back the last visit went, and how long since.
     visited: Option<usize>,
+    /// The tones of those come since last asked, to be heard (D-622).
+    fresh: Vec<Tone>,
 }
 
 impl Alerts {
+    /// The tones of the alerts come since this was last asked, and forgets
+    /// them: to be heard (D-622).
+    pub fn fresh(&mut self) -> Vec<Tone> {
+        std::mem::take(&mut self.fresh)
+    }
+
     /// Takes note of `events`: an alert for each that has one, or one more
     /// on an alert of the same still shown.
     pub fn hear(&mut self, eyes: &Eyes<'_>, events: &[Event]) {
@@ -484,6 +492,7 @@ impl Alerts {
             let Some(text) = eyes.fill(&story.alert, event) else {
                 continue;
             };
+            self.fresh.push(story.tone);
             self.kept.push(Alert {
                 event: *event,
                 title: story.title.clone(),

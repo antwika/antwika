@@ -465,6 +465,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   `health`, `rest`, `energy`, `perceive`, `hear`.
 - Data: `data/content` (kinds, recipes, workshops, builds, strata),
   `data/minds`, `data/creatures`; settings in `compositions/colony.ron`.
+- Sound (D-622): `data/sounds.ron`, the colony's slots and the cues that
+  sound them; recorded sounds go in `data/sounds/` and are named in a
+  slot's `files`. A new thing that should be heard is a slot and a cue
+  there, no code. `packages/adapters/audio` hears a world,
+  `packages/shell/src/sound.rs` the player. The viewer's `sounds N` counts
+  what each slot is heard, `listen` writes a WAV.
 - Tests: scenes in `scripts/scenes/*.ron`, scene tests in
   `apps/cli/tests/games/scenes/`.
 - The viewer: `apps/cli/examples/look.rs`, driven by the skill's
