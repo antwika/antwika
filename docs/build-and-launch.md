@@ -47,7 +47,7 @@ tests and the desktop app with CodeLLDB.
 | `cargo xtask pages` | Builds the web app for release and the wiki, as the one site GitHub Pages publishes, into `target/pages/` (D-273) |
 | `cargo xtask check-boundaries` | Crates use only what `boundaries.ron` allows |
 | `cargo xtask check-floats` | State crates hold no floats |
-| `cargo xtask art` | Makes the game's art of its 3D models: the creatures' data, the sheets, the atlases, and those of the isometric view (D-593, D-596, D-597) |
+| `cargo xtask art` | Makes the game's art of its 3D models: the creatures' data, the sheets, the atlases (D-593, D-596) |
 | `cargo xtask check-art` | The art lints and its tests pass; all of it is as its models make it, every atlas as `scripts/tileset.py` draws it (D-241, D-596) |
 | `cargo xtask coverage` | Every line is covered, apart from `coverage.ron` |
 | `cargo xtask check` | Everything CI checks |

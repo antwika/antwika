@@ -56,8 +56,6 @@ pub struct Framing {
     pub open: Option<String>,
     /// Where the pointer is, a glance at what is under it shown.
     pub hover: Option<(f32, f32)>,
-    /// Whether it is seen isometric (D-597), if the appearance has that view.
-    pub isometric: bool,
 }
 
 /// What the world is told of with, if `inspect` says how (D-541).

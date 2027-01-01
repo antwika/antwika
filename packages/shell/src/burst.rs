@@ -162,7 +162,11 @@ struct Sight<'a> {
 impl Sight<'_> {
     /// The pixel of `at`, a place in tiles.
     fn pixel(&self, at: (f32, f32)) -> (f32, f32) {
-        self.camera.pixel(at, 0.0, self.size)
+        let camera = self.camera;
+        (
+            (at.0 - camera.center.0) * camera.zoom + self.size.0 / 2.0,
+            (at.1 - camera.center.1) * camera.zoom + self.size.1 / 2.0,
+        )
     }
 
     /// `splash` as it is `age` seconds after it was thrown.
@@ -179,8 +183,8 @@ impl Sight<'_> {
         let overlay = if lies { &mut layers.0 } else { &mut layers.1 };
         for bit in &splash.bits {
             let [r, g, b] = inks[bit.seed as usize % inks.len()];
-            let mut fill = |(x, y, up): (f32, f32, f32), size: (f32, f32), share: f32| {
-                let (x, y) = self.camera.pixel((x, y), up, self.size);
+            let mut fill = |at: (f32, f32), size: (f32, f32), share: f32| {
+                let (x, y) = self.pixel(at);
                 let whole = |size: f32| (size * 32.0).round().max(1.0) * pixel;
                 let (w, h) = (whole(size.0), whole(size.1));
                 let ink = [r, g, b, (share * 255.0) as u8];
@@ -199,7 +203,7 @@ impl Sight<'_> {
                 let at = on(1.0 - (-3.0 * age).exp());
                 let grown = 0.14 + 0.34 * (age / 0.9).min(1.0);
                 let thin = (1.0 - age / 1.1).clamp(0.0, 1.0) * 0.55;
-                fill((at.0, at.1, age * 0.12), (grown, grown), thin);
+                fill((at.0, at.1 - age * 0.12), (grown, grown), thin);
                 continue;
             }
             let up = 0.9 + drawn(bit.seed, 3) * 1.9;
@@ -214,13 +218,13 @@ impl Sight<'_> {
                 (true, true) if blood => {
                     let ran = ((age - FLIES) / 4.0).min(1.0).sqrt();
                     let long = ran * (0.05 + drawn(bit.seed, 6) * 0.22);
-                    fill((at.0, at.1, 0.0), (size * 1.3, size * 1.3), left);
-                    let run = (at.0, at.1, -long / 2.0);
+                    fill(at, (size * 1.3, size * 1.3), left);
+                    let run = (at.0, at.1 + long / 2.0);
                     fill(run, (size * 0.55, long), left * 0.85);
                 }
                 // On the floor it is flatter and wider: a splash.
-                (true, _) if blood => fill((at.0, at.1, 0.0), (size * 1.6, size * 0.9), left),
-                _ => fill((at.0, at.1, lift), (size, size), left),
+                (true, _) if blood => fill(at, (size * 1.6, size * 0.9), left),
+                _ => fill((at.0, at.1 - lift), (size, size), left),
             }
         }
     }
@@ -361,7 +365,6 @@ mod tests {
         let camera = Camera {
             center: (5.0, 5.0),
             zoom: 32.0,
-            turned: false,
         };
         let sight = Sight {
             camera: &camera,
@@ -397,21 +400,6 @@ mod tests {
                 assert!(quads(0.8)[0].color[3] < quads(0.1)[0].color[3]);
             }
         }
-        // Isometric, it flies as high, and lies where the ground is there (D-597).
-        let turned = camera.turned(true);
-        let turned = Sight {
-            camera: &turned,
-            size: (200.0, 200.0),
-        };
-        let splash = thrown(Burst::Blood, &|_, _| BTreeSet::new());
-        let first = |sight: &Sight<'_>, age: f32| {
-            let mut layers = <(Overlay, Overlay)>::default();
-            sight.draw(&mut layers, &splash, age);
-            layers.0.append(layers.1);
-            layers.0.quads()[0].at
-        };
-        assert_ne!(first(&turned, 1.0), first(&sight, 1.0));
-        assert!(first(&turned, 0.2).1 < first(&turned, 1.0).1);
         // In a corridor from west to east: on the wall to the north, whose face
         // is seen, running down; never within rock.
         let rock = |at: (i32, i32), level: i32| -> BTreeSet<(i32, i32)> {

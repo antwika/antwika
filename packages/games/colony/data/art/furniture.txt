@@ -17,13 +17,11 @@ size: 32
 bed 0 0
   tags: furniture
 bed-sleeping 1 0
-  iso: 6 -9 52
   model: bed
   figure: dwarf stand 0 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot eyes=shut at 0 -4 above 17 in skin beard linen red
   tags: furniture
 # A female dwarf asleep in it (D-469).
 bed-sleeping-f 0 1
-  iso: 6 -9 52
   model: bed
   figure: dwarf stand 0 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot eyes=shut at 0 -4 above 17 in skin beard linen red
   tags: furniture
@@ -59,12 +57,10 @@ crop-plot 2 1
   tags: furniture
 # And a dwarf, or a female one, asleep in a hospital bed (D-506).
 hospital-bed-sleeping 3 1
-  iso: 6 -9 52
   model: hospital-bed
   figure: dwarf stand 0 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot eyes=shut at 0 -4 above 17 in skin beard linen red
   tags: furniture
 hospital-bed-sleeping-f 4 1
-  iso: 6 -9 52
   model: hospital-bed
   figure: dwarf stand 0 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot eyes=shut at 0 -4 above 17 in skin beard linen red
   tags: furniture

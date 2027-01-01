@@ -222,7 +222,7 @@ impl Controls {
                     return true;
                 }
                 Input::Key(KeyName::Char(c))
-                    if matches!(c.as_str(), "." | "[" | "]" | "3" | "6" | crate::view::TURN) => {}
+                    if matches!(c.as_str(), "." | "[" | "]" | "3" | "6") => {}
                 Input::Key(KeyName::Char(c)) => {
                     if view.broadcast_key(self.session.world(), c) {
                         return true;
@@ -256,10 +256,8 @@ impl Controls {
             // Following, a drag moves the view off what it follows, and
             // it stays so far off it (D-466); else it pans.
             Input::Drag { by, .. } if view.ui.follow => {
-                let mut looks = view.camera;
-                looks.pan(by);
-                view.ui.aside.0 += looks.center.0 - view.camera.center.0;
-                view.ui.aside.1 += looks.center.1 - view.camera.center.1;
+                view.ui.aside.0 -= by.0 / view.camera.zoom;
+                view.ui.aside.1 -= by.1 / view.camera.zoom;
             }
             Input::Drag { by, .. } => view.camera.pan(by),
             Input::Click(at) => view.pick(self.session.world(), at, screen),
@@ -301,8 +299,6 @@ impl Controls {
                     "<" => view.change_level(-1),
                     // Back to what was looked at, and following it (D-146).
                     "b" => view.ui.back(),
-                    // Isometric, or from above (D-597).
-                    crate::view::TURN if view.turn() => {}
                     "f" => {
                         view.ui.follow = !view.ui.follow && view.picked().is_some();
                         view.ui.aside = (0.0, 0.0);

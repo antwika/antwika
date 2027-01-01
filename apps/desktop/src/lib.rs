@@ -113,7 +113,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
             pick: options.pick,
             open: options.open.clone(),
             hover: options.hover,
-            isometric: options.isometric,
         };
         return written(out, &screenshot(&assets, session.world(), &framing)?);
     }

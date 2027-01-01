@@ -272,7 +272,7 @@ def parse_derive(text):
 
 # The fields a sprite of an index may have.
 # `model` and `figure` are for what paints the sheet (D-596, examples/tiles.rs).
-FIELDS = ("tags", "from", "swap", "sides", "old", "span", "model", "figure", "iso")
+FIELDS = ("tags", "from", "swap", "sides", "old", "span", "model", "figure")
 
 
 class Sprite:
@@ -346,7 +346,7 @@ def parse_index(path, text):
                 current.layers = value.split()
             elif field == "old":
                 current.old = value
-            elif field in ("model", "figure", "iso"):
+            elif field in ("model", "figure"):
                 pass
             elif field == "span":
                 words = value.split()
@@ -370,14 +370,12 @@ def parse_index(path, text):
     return size, sprites
 
 
-def load_sheet(image, index, large=None):
+def load_sheet(image, index):
     """The sprites of the sheet at `image`, a PNG, as its index at `index`
     names them: each with the pixels of its cell, if it has one, and the
-    tiles its `sides:` make. Of an image that has them larger, `large` pixels a side,
-    as the isometric view's (D-597), those."""
+    tiles its `sides:` make."""
     with open(index) as file:
         size, sprites = parse_index(index, file.read())
-    size = large or size
     rows = pngio.read(image)
     height, width = len(rows), len(rows[0])
     if width % size or height % size:
@@ -452,22 +450,15 @@ def sheets(art=ART):
     return found
 
 
-def load(art=ART, pictures=None):
+def load(art=ART):
     """The palette and every sprite of the sheets in the folder `art`, by
     name, with a sprite for each look of the content its `looks.txt`
     names that no sprite draws by name. Sheets in subfolders are not
-    read: a subfolder is art of its own. With `pictures`, a folder and how large its
-    cells are, only the sheets that are there too, as they are there."""
+    read: a subfolder is art of its own."""
     palette = load_palette(palette_path(art))
     sprites = {}
     for image, index in sheets(art):
-        large = None
-        if pictures:
-            folder, large = pictures
-            image = os.path.join(folder, os.path.basename(image))
-            if not os.path.exists(image) or parse_index(index, open(index).read())[0] != SIZES[-1]:
-                continue
-        for sprite in load_sheet(image, index, large):
+        for sprite in load_sheet(image, index):
             if sprite.name in sprites:
                 raise ArtError(f"{sprite.where()}: drawn twice, also at {sprites[sprite.name].where()}")
             sprites[sprite.name] = sprite
