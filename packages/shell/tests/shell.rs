@@ -532,9 +532,45 @@ fn loads_assets_and_draws_screenshots() {
         screenshot(&assets, session.world(), &framing).unwrap(),
         fitted
     );
+    // It has no isometric view: asked for one, it is as it was (D-597).
+    let above = screenshot(&assets, session.world(), &framing).unwrap();
+    framing.isometric = true;
+    let same = screenshot(&assets, session.world(), &framing).unwrap();
+    assert_eq!(same, above);
     let mut broken = assets;
     broken.appearance.position = "Nope".into();
     assert!(screenshot(&broken, session.world(), &framing).is_err());
+}
+
+#[test]
+fn the_colony_is_seen_isometric_too() {
+    // D-597: its first tick, with one picked, whose tile has a slanting frame, and a
+    // map over the ground.
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let mut session = session_at(colony, dir.path(), host);
+    session.run(30).unwrap();
+    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
+    let mut framing = Framing {
+        size: (320, 240),
+        zoom: Some(32.0),
+        open: Some("t".into()),
+        ..Framing::default()
+    };
+    let above = screenshot(&assets, session.world(), &framing).unwrap();
+    framing.isometric = true;
+    let turned = screenshot(&assets, session.world(), &framing).unwrap();
+    assert_ne!(above, turned);
+    // The same grass is most of both.
+    let green = |image: &antwika_shell::Image| {
+        let pixels = image.rgba.as_chunks::<4>().0.iter();
+        pixels.filter(|it| it[1] > it[0] && it[1] > it[2]).count()
+    };
+    assert!(green(&turned) * 2 > green(&above));
 }
 
 #[test]
@@ -1006,6 +1042,10 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
             view.pace(controls.session.pace());
             // Every so often, straight onto a dwarf, where it is drawn: its
             // Position, which a click picks by, a tick behind its walking.
+            // Half of the time isometric (D-597), as `m` has it.
+            if frame % 200 == 99 {
+                inputs.push(Input::Key(KeyName::Char("m".into())));
+            }
             if frame % 100 == 45 {
                 let world = controls.session.world();
                 let dwarf = world
@@ -1025,11 +1065,10 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                 let drawn = view
                     .drawn(world.entities().entity_at(dwarf).unwrap())
                     .unwrap_or((position[0] as i32 as f32, position[1] as i32 as f32));
-                let tile = (drawn.0 + 0.5, drawn.1 + 0.5);
-                let pixel = (
-                    (tile.0 - camera.center.0) * camera.zoom + size.0 / 2.0,
-                    (tile.1 - camera.center.1) * camera.zoom + size.1 / 2.0,
-                );
+                let pixel = camera.pixel((drawn.0 + 0.5, drawn.1 + 0.5), 0.2, size);
+                let turned = frame / 100 == 1 || frame / 100 == 2;
+                assert_eq!(camera.turned, turned, "at {frame}");
+                assert_eq!(view.active().contains(&"m".into()), turned);
                 // Over it first, where it stands with what it holds: a
                 // glance at more than one thing.
                 inputs.extend(pointer.moved(pixel));
@@ -1073,6 +1112,22 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                 assert_eq!(view.picked(), None);
             }
         }
+        // Followed and dragged aside, isometric, the view stays so far off it, and the
+        // whole map is seen so too.
+        let press = |view: &mut View, controls: &mut Controls, key: &str| {
+            assert!(controls.handle(Input::Key(KeyName::Char(key.into())), view, screen));
+        };
+        press(&mut view, &mut controls, "m");
+        view.ui.follow = true;
+        let drag = Input::Drag {
+            by: (40.0, 0.0),
+            at: (50.0, 50.0),
+        };
+        controls.handle(drag, &mut view, screen);
+        assert!(view.ui.aside.0 < 0.0 && view.ui.aside.1 > 0.0);
+        view.ui.follow = false;
+        view.fit(screen);
+        assert!(view.camera.turned);
         // What the level is laid out for, each area its colour, with their
         // key (D-501).
         assert!(view.toggle("z"));

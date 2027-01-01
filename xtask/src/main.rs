@@ -516,7 +516,12 @@ fn make_art(checked: bool) -> Result<(), String> {
     let paint = "run -q -p antwika-render-wgpu --example tiles --";
     let paint: Vec<&str> = paint.split(' ').chain([made]).collect();
     run("cargo", &[&paint[..], how].concat())?;
-    python("scripts/tileset.py", how)
+    python("scripts/tileset.py", how)?;
+    // And as the isometric view has it (D-597).
+    let folder = "target/iso";
+    let iso = format!("--iso={folder}");
+    run("cargo", &[&paint[..], &[iso.as_str()]].concat())?;
+    python("scripts/isometric.py", &[&[folder], how].concat())
 }
 
 /// The art and the atlases drawn from it (D-241): the art's lint, warnings

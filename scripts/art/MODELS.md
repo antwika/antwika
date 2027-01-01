@@ -148,6 +148,13 @@ A new sprite needs a line in the sheet's `.txt`, with a free cell. The dwarf's p
 the beasts and sleepers in beds are painted from the creatures' models, by the line
 `figure:` there. The interface, the fog and the font are drawn, not modelled.
 
+## The isometric view
+
+The same models are painted once more as that view has them (D-597), turned an eighth
+and from higher up, by `cargo xtask art`. What is made to be seen from straight above
+may look flat from there: give it a second model named as it is with ` iso` after, as
+`bed iso`, which is used for that view alone.
+
 ## What is not here
 
 The movements, when a garment makes which look, and the lengths of arms and legs are

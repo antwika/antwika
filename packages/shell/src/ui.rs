@@ -6,8 +6,8 @@
 
 use crate::controls::Input;
 use crate::sheet::{
-    Line, Place, aim, board, brief, frame, frame_in, locate, paint, panel, pick_all, sheet,
-    span_of, status, tabs, whereabouts,
+    Line, Place, aim, board, brief, frame_in, locate, paint, panel, pick_all, sheet, span_of,
+    status, tabs, whereabouts,
 };
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
@@ -15,7 +15,7 @@ use antwika_gui::{
     Event, Laid, Panel, Rect, Response, Scroll, Side, bar, lay_in, link_at, respond, tip,
 };
 use antwika_render_wgpu::appearance::Inspect;
-use antwika_render_wgpu::camera::Camera;
+use antwika_render_wgpu::camera::{ACROSS, Camera, DOWN};
 use antwika_render_wgpu::overlay::Overlay;
 
 /// The controls, as help lists them.
@@ -26,6 +26,7 @@ pub const HELP: &[&str] = &[
     "b: back to what you looked at before",
     "f: follow what you look at",
     "drag or arrows: pan; wheel or +/-: zoom; Home: fit",
+    "m: the world isometric, or from above again",
     "< and >: the level above or below",
     "Space: pause; .: a tick; [ and ]: slower, faster",
     "3 and 6: skip 30 minutes, or an hour; Space: stop there",
@@ -182,12 +183,11 @@ pub(crate) fn heated(
             value.abs().saturating_mul(200) / most
         };
         let alpha = much.saturating_add(least).min(230) as f32 * share;
-        overlay.fill(
-            (
-                (x as f32 - camera.center.0) * camera.zoom + size.0 / 2.0,
-                (y as f32 - camera.center.1) * camera.zoom + size.1 / 2.0,
-            ),
-            (camera.zoom, camera.zoom),
+        tinted(
+            overlay,
+            (x as f32, y as f32),
+            camera,
+            size,
             [r, g, b, alpha as u8],
         );
     }
@@ -468,14 +468,12 @@ impl Ui {
         let size = (screen.0 as f32, screen.1 as f32);
         self.tall = size.1 > size.0;
         let mut overlay = Overlay::default();
-        let corner = |(x, y): (f32, f32)| {
-            (
-                (x - camera.center.0) * camera.zoom + size.0 / 2.0,
-                (y - camera.center.1) * camera.zoom + size.1 / 2.0,
-            )
+        let corner = |at: (f32, f32)| camera.boxed(at, size);
+        let ringed = |overlay: &mut Overlay, at: (f32, f32), across: f32, color: [u8; 4]| {
+            framed(overlay, at, across, (camera, size), color);
         };
         let tile_at = |pixel: (f32, f32)| {
-            let at = camera.world_at(pixel, size);
+            let at = camera.world_over(pixel, 0.2, size);
             (at.0.floor() as i32, at.1.floor() as i32)
         };
         // What is under the pointer, if it is not over a panel.
@@ -505,10 +503,10 @@ impl Ui {
             });
         if let Some((at, _)) = &hovered {
             let (x, y) = tile_at(*at);
-            frame_in(
+            ringed(
                 &mut overlay,
-                corner((x as f32, y as f32)),
-                camera.zoom,
+                (x as f32, y as f32),
+                1.0,
                 [200, 200, 220, 160],
             );
         }
@@ -554,11 +552,8 @@ impl Ui {
                 .zip(self.picked)
                 .map_or(0, |(inspect, picked)| span_of(world, inspect, picked))
                 as f32;
-            frame(
-                &mut overlay,
-                corner((at.0 - span, at.1 - span)),
-                camera.zoom * (span * 2.0 + 1.0),
-            );
+            let from = (at.0 - span, at.1 - span);
+            ringed(&mut overlay, from, span * 2.0 + 1.0, PICKED);
         }
         // The ties (D-467): a deal's buyer and seller joined by dots, and
         // the ware over their heads, sliding from the seller to the buyer
@@ -583,7 +578,7 @@ impl Ui {
             .filter(|&(_, z)| z == level);
         if let Some(((x, y), _)) = headed {
             let to = self.aimed_at.unwrap_or((x as f32, y as f32));
-            frame_in(&mut overlay, corner(to), camera.zoom, AIM);
+            ringed(&mut overlay, to, 1.0, AIM);
             placed.into_iter().for_each(|(from, _)| {
                 trail(&mut overlay, corner(from), corner(to), camera.zoom, AIM);
             });
@@ -601,7 +596,7 @@ impl Ui {
             .and_then(|(named, inspect)| whereabouts(world, inspect, position, named))
             .filter(|&(_, at)| at == level);
         if let Some((at, _)) = shown_at {
-            frame_in(&mut overlay, corner(at), camera.zoom, NAMED);
+            ringed(&mut overlay, at, 1.0, NAMED);
             placed.into_iter().for_each(|(from, _)| {
                 trail(&mut overlay, corner(from), corner(at), camera.zoom, AIM);
             });
@@ -810,8 +805,7 @@ fn labels(
         let wide = |line: &String| line.chars().count() as f32 * cell;
         let w = lines.iter().map(wide).fold(0.0, f32::max) + margin * 2.0;
         let h = lines.len() as f32 * row + margin * 2.0;
-        let middle = (x + 0.5 - camera.center.0) * camera.zoom + screen.0 / 2.0;
-        let foot = (y - SAID_OVER - camera.center.1) * camera.zoom + screen.1 / 2.0;
+        let (middle, foot) = camera.on((*x, *y), -SAID_OVER, screen);
         let mut rect = Rect {
             x: middle - w / 2.0,
             y: foot - h,
@@ -846,6 +840,63 @@ fn labels(
         }
     }
 }
+
+/// The tile whose corner is at `at` in `color`, as `camera` shows it on a screen of
+/// `screen` pixels: if that is turned, in rows, each as wide as it is there (D-597).
+fn tinted(
+    overlay: &mut Overlay,
+    at: (f32, f32),
+    camera: &Camera,
+    screen: (f32, f32),
+    color: [u8; 4],
+) {
+    let zoom = camera.zoom;
+    if !camera.turned {
+        return overlay.fill(camera.pixel(at, 0.0, screen), (zoom, zoom), color);
+    }
+    let (x, y) = camera.pixel((at.0 + 0.5, at.1 + 0.5), 0.0, screen);
+    let (half, tall) = (zoom * ACROSS, zoom * DOWN);
+    let rows = (tall / 2.0).clamp(2.0, 12.0).round();
+    let high = tall * 2.0 / rows;
+    for row in 0..rows as u32 {
+        let from = -tall + row as f32 * high;
+        let wide = half * (1.0 - ((from + high / 2.0) / tall).abs());
+        overlay.fill((x - wide, y + from), (wide * 2.0, high), color);
+    }
+}
+
+/// A frame in `color` round the tiles from that whose corner is at `at`, `across` of
+/// them each way, as `camera` shows them: if that is turned, in short steps along its
+/// slanting sides (D-597).
+fn framed(
+    overlay: &mut Overlay,
+    at: (f32, f32),
+    across: f32,
+    (camera, screen): (&Camera, (f32, f32)),
+    color: [u8; 4],
+) {
+    if !camera.turned {
+        let corner = camera.pixel(at, 0.0, screen);
+        return frame_in(overlay, corner, camera.zoom * across, color);
+    }
+    let thick = (camera.zoom / 16.0).max(1.0);
+    let corners = [(0.0, 0.0), (across, 0.0), (across, across), (0.0, across)];
+    let corners = corners.map(|(x, y)| camera.pixel((at.0 + x, at.1 + y), 0.0, screen));
+    for (from, to) in corners.iter().zip(corners.iter().cycle().skip(1)) {
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let steps = (dy.abs() / thick).ceil().max(1.0);
+        let long = (dx.abs() / steps).max(thick);
+        for step in 0..steps as u32 {
+            let along = (step as f32 + 0.5) / steps;
+            let middle = (from.0 + dx * along, from.1 + dy * along);
+            let corner = (middle.0 - long / 2.0, middle.1 - thick / 2.0);
+            overlay.fill(corner, (long, thick), color);
+        }
+    }
+}
+
+/// The colour of the frame round what is picked.
+const PICKED: [u8; 4] = [240, 200, 90, 255];
 
 /// How large the thing of a tie is drawn, of a tile (D-467).
 const TIE_ICON: f32 = 0.6;
@@ -1497,6 +1548,7 @@ mod tests {
         let camera = Camera {
             center: (5.0, 5.0),
             zoom: 10.0,
+            turned: false,
         };
         let mut overlay = Overlay::default();
         let lights = [((2.0, 2.0), 4), ((3.0, 2.0), 1)];
@@ -1630,6 +1682,7 @@ mod tests {
             let camera = Camera {
                 center: (4.5, 5.5),
                 zoom,
+                turned: false,
             };
             let mut overlay = Overlay::default();
             super::labels(&mut overlay, &said, &camera, screen);

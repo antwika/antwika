@@ -4,7 +4,7 @@
 //! made (`examples/tiles.rs`), and not as the game runs.
 
 use super::paint::{Canvas, Paint, Shade};
-use super::sheet::{Form, Place, added, bright, seen};
+use super::sheet::{Form, ISOMETRIC, Place, added, bright, seen};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -159,6 +159,87 @@ pub fn painted(
     Ok(rows
         .flat_map(|row| row[..wide as usize].iter().copied())
         .collect())
+}
+
+/// `sprite` as the isometric view has it (D-597): for each of its cells, by rows, a
+/// picture `side` pixels a side of what stands or lies there, its place on the ground
+/// in the middle and [`foot`] down; its ground, which is `plain`, left out, and no
+/// shadows, which the renderer casts.
+///
+/// # Errors
+///
+/// A colour the palette has not.
+pub fn turned(
+    sprite: &Sprite,
+    size: u8,
+    side: u8,
+    ramps: &dyn Fn(&str) -> Option<(u8, u8)>,
+) -> Result<Vec<Vec<Step>>, String> {
+    let (across, down) = (i32::from(sprite.cells.0), i32::from(sprite.cells.1));
+    let none = vec![(0, 0, 0); usize::from(side) * usize::from(side)];
+    let mut all = vec![none; (across * down) as usize];
+    let mut parts: Vec<(f32, usize, Place, &Part)> = Vec::new();
+    for part in sprite.parts.iter().filter(|part| !part.plain) {
+        // Which cell it stands in, and where in that.
+        let cells = |at: f32, all: i32| at / f32::from(size) + all as f32 / 2.0;
+        let (x, y) = (cells(-part.at.0, across), cells(part.at.1, down));
+        let (column, row) = (
+            (x.floor() as i32).clamp(0, across - 1),
+            (y.floor() as i32).clamp(0, down - 1),
+        );
+        let middle = |cell: i32, all: i32| (cell as f32 + 0.5 - all as f32 / 2.0) * f32::from(size);
+        let own = (
+            part.at.0 + middle(column, across),
+            part.at.1 - middle(row, down),
+            part.at.2,
+        );
+        // One alone is where its own ground is, which was not in the middle.
+        let own = if sprite.cells == (1, 1) {
+            (0.0, 0.0, part.at.2)
+        } else {
+            own
+        };
+        let near = seen((part.at.0, part.at.1, 0.0), ISOMETRIC).1;
+        parts.push((near, (row * across + column) as usize, own, part));
+    }
+    parts.sort_by(|a, b| b.3.above.cmp(&a.3.above).then(a.0.total_cmp(&b.0)));
+    let feet = (f32::from(side) / 2.0, f32::from(foot(side)));
+    for (_, cell, at, part) in parts {
+        let mut canvas = Canvas::new(i32::from(side), 1);
+        for coat in &part.coats {
+            let paint = coat.paint(ramps)?;
+            coat.form.faces(&mut |corners, _| {
+                // What lies is in the light it has as it lies.
+                let looks = |&(right, ahead, up): &Place| {
+                    if part.above {
+                        (right, up, -ahead)
+                    } else {
+                        (right, ahead, up)
+                    }
+                };
+                let light: Vec<Place> = corners.iter().map(looks).collect();
+                let light = bright(&light, if part.above { 0 } else { ISOMETRIC });
+                let place = |&corner: &Place| {
+                    added(seen(added(corner, at), ISOMETRIC), (feet.0, feet.1, 0.0))
+                };
+                let corners: Vec<Place> = corners.iter().map(place).collect();
+                canvas.lay(&corners, light, paint);
+            });
+        }
+        let picture = canvas.painted([INK, 0, 255]);
+        let filled = all[cell].iter_mut().zip(&picture.pixels);
+        for (own, pixel) in filled.filter(|it| it.1[3] > 0) {
+            *own = (pixel[0], pixel[1], pixel[2]);
+        }
+    }
+    Ok(all)
+}
+
+/// How far down a picture `side` pixels a side, in the isometric view, what stands
+/// in it stands: two thirds.
+#[must_use]
+pub const fn foot(side: u8) -> u8 {
+    side - side / 3
 }
 
 /// Where the shadow of a place of a thing that stands at `from` falls.
@@ -319,6 +400,38 @@ mod tests {
         // A shadow on what is seen through is a shadow.
         let thin = text.replace("shade: Even)])]", "shade: Even, clear: 90)])]");
         assert!(picture(&thin).contains(&(INK, 0, SHADOW)));
+    }
+
+    #[test]
+    fn in_the_isometric_view_each_cell_has_what_stands_in_it() {
+        // D-597: the one in the left cell, the other in the right; and no ground.
+        let floor = r#"(above: true, plain: true, coats: [(form: Flat([
+            (-16, -8, 0), (16, -8, 0), (16, 8, 0), (-16, 8, 0)]), ramp: "stone")])"#;
+        let text = format!(
+            "(cells: (2, 1), parts: [{floor}, (at: (8, 0, 0), {BLOCK}), (at: (-8, 2, 0), {BLOCK}), (at: (-9, 0, 0), above: true, {BLOCK})])"
+        );
+        let all = turned(&sprite(&text), 16, 33, &ramps).unwrap();
+        assert_eq!(all.len(), 2);
+        let filled = |cell: &[Step]| cell.iter().filter(|it| it.2 > 0).count();
+        assert!(filled(&all[0]) > 60 && filled(&all[1]) > filled(&all[0]));
+        // Its front is seen from one side, its top from above it: a diamond.
+        let at = |x: usize, y: usize| all[0][y * 33 + x];
+        assert_eq!(foot(33), 22);
+        assert_eq!(at(16, 16), (2, 2, 255));
+        assert_eq!(at(14, 21).0, 1);
+        assert!(all.iter().flatten().all(|it| it.2 != SHADOW));
+        // One alone stands in the middle, wherever it was put.
+        let alone = |at: &str| {
+            turned(
+                &sprite(&format!("(parts: [(at: {at}, {BLOCK})])")),
+                16,
+                33,
+                &ramps,
+            )
+        };
+        assert_eq!(alone("(0, 0, 0)"), alone("(3, 4, 0)"));
+        let wrong = sprite(r#"(parts: [(coats: [(form: Flat([]), ramp: "gilt")])])"#);
+        assert!(turned(&wrong, 16, 33, &ramps).is_err());
     }
 
     #[test]

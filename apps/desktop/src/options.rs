@@ -32,6 +32,8 @@ pub struct Options {
     pub open: Option<String>,
     /// Where the screenshot's pointer is, a glance at what is under it.
     pub hover: Option<(f32, f32)>,
+    /// Whether the screenshot is of the isometric view (D-597).
+    pub isometric: bool,
     /// The screen's pixels a point, as a phone's (D-432, D-440).
     pub density: f32,
     /// The folder whose save to go on from, if not from the start.
@@ -63,6 +65,7 @@ impl Options {
             pick: None,
             open: None,
             hover: None,
+            isometric: false,
             density: 1.0,
             load: None,
             show: None,
@@ -92,6 +95,9 @@ impl Options {
                 }
                 "--open" => options.open = Some(value.clone()),
                 "--hover" => options.hover = Some(pair(',')?),
+                "--view" if value == "isometric" => options.isometric = true,
+                "--view" if value == "above" => options.isometric = false,
+                "--view" => return Err(bad()),
                 "--load" => options.load = Some(value.clone()),
                 "--show" => options.show = Some(pair(',')?),
                 "--density" => options.density = value.parse().map_err(|_| bad())?,
@@ -192,6 +198,10 @@ mod tests {
         assert!(parse(&["--center", "1,a"]).is_err());
         assert!(parse(&["--frames", "a"]).is_err());
         assert!(parse(&["--zoom", "a"]).is_err());
+        // Seen isometric, or from above (D-597).
+        assert!(parse(&["--view", "isometric"]).unwrap().isometric);
+        assert!(!parse(&["--view", "above"]).unwrap().isometric);
+        assert!(parse(&["--view", "below"]).is_err());
         assert_eq!(parse(&["--fly", "1"]), Err("unknown option `--fly`".into()));
     }
 }

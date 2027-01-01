@@ -176,7 +176,8 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   them as `scripts/art/MODELS.md` says and run `cargo xtask art`. So are things,
   furniture, workshops and the ground (D-596), painted into the sheets of `data/art/`.
   `packages/adapters/render-wgpu/src/figure/` paints them small, their eyes moved by
-  shape keys (D-595), and its `cast.rs` reads what each wears, holds
+  shape keys (D-595). `m` shows it all isometric (D-597): `iso.rs` beside it, its
+  atlas made by `cargo xtask art` too. And its `cast.rs` reads what each wears, holds
   and is at. A new tool or garment needs a line in
   the file's `holds` or `wears`, a new task one in the dwarf's `acts`.
   Nothing is shown that is not worn (D-572); `aims` says what a task faces and

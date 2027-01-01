@@ -10,6 +10,8 @@
     tileset: "tilesets/colony.ron",
     // The creatures, of pieces that move (D-559): the rules with `figures`.
     figures: "figures.ron",
+    // The same seen isometric (D-597): `m` changes to it and back.
+    isometric: "tilesets/colony-iso.ron",
     dynamic: true,
     bounds: Some((0, 0, 40, 31)),
     // As wide and high as the world itself says (D-455): the colony's
