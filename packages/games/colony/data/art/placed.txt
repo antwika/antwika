@@ -4,7 +4,9 @@
 # here of the same name, `placed-{shape}`, in the ramps of its two colours.
 # What hangs keeps to the lower half, where a wall shows its face. A kind
 # whose shape is not here is drawn placed as it is lying.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/placed.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of placed.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has

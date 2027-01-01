@@ -2,7 +2,9 @@
 # `green`, tufts lit at the tip, a flower now and then. Sixteen patterns
 # cut from one block of four tiles a side, laid out whole in the sheet,
 # shadowed by rock to the north and west with the floor's shades.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/grass.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of grass.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has

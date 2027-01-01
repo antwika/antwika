@@ -4,7 +4,9 @@
 # filling the tile. The crown is clumps of leaves in `malachite`, bluer
 # than the grass so that it stands out on it, each clump lit at its top
 # left; the trunk is below, and a short shadow falls to the bottom right.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/trees.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of trees.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has

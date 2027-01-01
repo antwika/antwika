@@ -10,14 +10,11 @@
 # cut (`gem-cut`, `-step`, `-cabochon`), rough ones by their habit
 # (`gem-rough`, `-nodule`, `-cube`), stone by its lump (`lump`,
 # `lump-angular`), and metals by the sheen their accent lays on them.
-# Laid out by a throwaway script from the 16-pixel shapes the old code
-# drew (scripts/items16.py, removed), with a front, an outline and a
-# shadow added, and the ores and gems layered from ores.png's parts;
-# the sheet is the source. The vessels (each showing its mouth from
-# above, dark inside or filled with its accent), the tools that stood
-# upright (now lying on the ground), the bed (seen from its foot), the
-# ring (lying flat) and the cube of rock salt were laid out again, in the
-# same way, with their tops shown (D-243).
+# What stands, as the vessels, shows its mouth from above, dark inside or filled
+# with its accent; tools, clothes and jewels lie, seen from straight above.
+#
+# Painted from the models of `models/things.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of things.png, cells of 16 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has

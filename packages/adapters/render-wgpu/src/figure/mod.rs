@@ -1,19 +1,19 @@
 //! Creatures drawn of separate pieces (D-559): a head, a beard, a hat, hands
 //! and what is in them, each of flat folded sheets (`sheet`, D-590), put where a
-//! movement has them, and painted small, all at once (`paint`), with a face put
-//! on them last (`face`). What a figure is made of and how it moves is data; what
+//! movement has them, and painted small, all at once (`paint`), with what is
+//! drawn on them last, a face (`drawn`). What a figure is made of and how it moves is data; what
 //! one looks like, wears and holds is asked of the world by the scene.
 
 pub mod cast;
 pub mod cells;
-pub mod face;
+mod drawn;
 pub mod large;
 pub mod paint;
 pub mod sheet;
+pub mod tiles;
 
 use crate::Image;
 use crate::tileset::Tileset;
-use face::{Colors, Face, View};
 use paint::{Canvas, Paint, Picture, Shade, blend, tones};
 use serde::Deserialize;
 use sheet::{Cut, Form, Place, added, bright, mixed, seen, times, tipped};
@@ -39,6 +39,10 @@ pub struct Figures {
     pub ramps: BTreeMap<String, String>,
     /// What the line about a creature is drawn with, and its eyes.
     pub ink: String,
+    /// The file of the models artists make (D-593), relative to this one: pieces of
+    /// its figures, and shapes, besides its own. None, if empty.
+    #[serde(default)]
+    pub models: String,
     /// The shapes of things held or worn, each about where it is held.
     #[serde(default)]
     pub shapes: BTreeMap<String, Vec<Sheet>>,
@@ -53,6 +57,45 @@ pub struct Figures {
     /// a part of it, its field, how bad it must be, and the look it makes, `on`.
     #[serde(default)]
     pub wounds: Option<(String, String, u32, String)>,
+}
+
+/// What artists have modelled (D-593), made of their files by
+/// `scripts/art/models.py`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Models {
+    /// Colours of their own, besides the figures'.
+    pub ramps: BTreeMap<String, String>,
+    /// The pieces of each figure.
+    pub figures: BTreeMap<String, Vec<Piece>>,
+    /// The shapes of things held.
+    pub shapes: BTreeMap<String, Vec<Sheet>>,
+}
+
+impl Figures {
+    /// These with the pieces, shapes and colours of `models`.
+    ///
+    /// # Errors
+    ///
+    /// Pieces of a figure there is none of, or a colour or shape there is already.
+    pub fn with(mut self, models: Models) -> Result<Self, String> {
+        for (name, pieces) in models.figures {
+            let figure = self.figures.get_mut(&name);
+            let figure = figure.ok_or_else(|| format!("a model of no figure: {name}"))?;
+            figure.pieces.extend(pieces);
+        }
+        for (name, color) in models.ramps {
+            if self.ramps.insert(name.clone(), color).is_some() {
+                return Err(format!("a colour twice: {name}"));
+            }
+        }
+        for (name, sheets) in models.shapes {
+            if self.shapes.insert(name.clone(), sheets).is_some() {
+                return Err(format!("a shape twice: {name}"));
+            }
+        }
+        Ok(self)
+    }
 }
 
 /// How it is read what one in a fight is at (D-584): a component on it, and its
@@ -90,8 +133,9 @@ pub struct Figure {
     /// The places that go with another, each by whose name.
     pub rides: BTreeMap<String, String>,
     pub pieces: Vec<Piece>,
-    /// Its eyes, and what goes with them.
-    pub face: Option<Face>,
+    /// The shape keys its looks put on (D-595), such as an eye shut: of each list
+    /// the first whose look, by its name, is what it is to be; none, if empty.
+    pub poses: Vec<Vec<(String, String, String)>>,
     pub clips: BTreeMap<String, Clip>,
     /// How wide and deep its shadow is.
     pub shadow: (f32, f32),
@@ -141,6 +185,9 @@ pub struct Piece {
     /// a name, what it may not.
     pub when: Vec<(String, Vec<String>)>,
     pub sheets: Vec<Sheet>,
+    /// Whether it is drawn on what is behind it, as an eye is (D-595): fitted to
+    /// whole pixels, in its plain colours, and seen from its front alone.
+    pub drawn: bool,
     /// How much larger it is, a step of fullness.
     pub grows: f32,
     /// A shape held or worn, by the look that names it.
@@ -201,6 +248,8 @@ pub struct Clip {
 pub struct Key {
     pub places: BTreeMap<String, Place>,
     pub tips: BTreeMap<String, f32>,
+    /// How much its shape keys are on (D-595), besides what its looks put on.
+    pub shapes: BTreeMap<String, f32>,
 }
 
 /// How what one has on it is read (D-559).
@@ -333,6 +382,15 @@ pub fn parse_figures(text: &str) -> Result<Figures, String> {
     ron::from_str(text).map_err(|error| error.to_string())
 }
 
+/// Parses a file of models (D-593).
+///
+/// # Errors
+///
+/// Text that is not one.
+pub fn parse_models(text: &str) -> Result<Models, String> {
+    ron::from_str(text).map_err(|error| error.to_string())
+}
+
 fn color(text: &str) -> Option<[u8; 3]> {
     let part = |at: usize| u8::from_str_radix(text.get(at..at + 2)?, 16).ok();
     (text.len() == 6).then_some([part(0)?, part(2)?, part(4)?])
@@ -413,12 +471,6 @@ impl Book {
                 piece.sheets.iter().try_for_each(sheet)?;
                 place(&piece.on)?;
                 piece.limb.iter().try_for_each(|limb| place(&limb.to))?;
-            }
-            if let Some(face) = &figure.face {
-                place(&face.on)?;
-                [&face.iris, &face.skin, &face.brow]
-                    .into_iter()
-                    .try_for_each(|name| ramp(name))?;
             }
             for (from, to) in &figure.rides {
                 place(from)?;
@@ -540,14 +592,31 @@ impl Book {
             };
             (of(&places), (whole(at.0, from.0), whole(at.1, from.1)))
         };
-        let looks = |name: &str| stance.looks.get(name).cloned();
+        let mut own_looks = stance.looks.clone();
+        own_looks.extend(blinks.then(|| ("eyes".to_string(), "shut".to_string())));
+        let looks = |name: &str| own_looks.get(name).cloned();
+        // How much a shape key is on: by how it looks, or as the movement has it.
+        let poses = figure.poses.iter().filter_map(|all| {
+            let mut all = all.iter();
+            all.find(|(look, is, _)| own_looks.get(look).map_or("", String::as_str) == is)
+        });
+        let poses: Vec<&str> = poses.map(|(_, _, key)| key.as_str()).collect();
+        let much = |name: &str| {
+            let moved = clip.at(
+                share,
+                |key| key.shapes.get(name).copied(),
+                |a, b, t| a + (b - a) * t,
+            );
+            let posed = if poses.contains(&name) { 1.0 } else { 0.0 };
+            moved.unwrap_or(0.0).max(posed)
+        };
         let there = |piece: &&Piece| {
             piece.when.iter().all(|(name, may)| {
                 let (name, not) = match name.strip_prefix('!') {
                     Some(name) => (name, true),
                     None => (name.as_str(), false),
                 };
-                let own = stance.looks.get(name).map_or("", String::as_str);
+                let own = own_looks.get(name).map_or("", String::as_str);
                 may.iter().any(|may| may == own) != not
             })
         };
@@ -555,10 +624,14 @@ impl Book {
                        looks: &dyn Fn(&str) -> Option<String>,
                        put: &dyn Fn(Place) -> Place,
                        off: (f32, f32)| {
-            let paint = |name: &str| Paint {
-                tones: tones(self.color(name, looks)),
-                shade: sheet.shade,
-                glows: sheet.glows,
+            let paint = |name: &str| {
+                let tones = tones(self.color(name, looks));
+                Paint {
+                    tones,
+                    line: blend(tones[0], self.ink, 0.5),
+                    shade: sheet.shade,
+                    glows: sheet.glows,
+                }
             };
             let first = paint(&sheet.ramp);
             let then = if sheet.then.is_empty() {
@@ -566,7 +639,9 @@ impl Book {
             } else {
                 paint(&sheet.then)
             };
-            sheet.form.faces(&mut |corners, nth| {
+            let posed = sheet.form.posed(&much);
+            let form = posed.as_ref().unwrap_or(&sheet.form);
+            form.faces(&mut |corners, nth| {
                 let corners: Vec<Place> = corners.into_iter().map(put).collect();
                 let light = bright(
                     &corners
@@ -582,7 +657,31 @@ impl Book {
                 canvas.lay(&corners, light, if nth % 2 == 0 { first } else { then });
             });
         };
+        // What is drawn on it: where each piece is seen, and its colour. One that
+        // stands has all of a piece as high as the middle of its face is seen, or one
+        // eye would be lower than the other.
+        let drawn = |sheets: &[Sheet], put: &dyn Fn(Place) -> Place, off: (f32, f32)| {
+            let mut parts: Vec<drawn::Part> = Vec::new();
+            for sheet in sheets {
+                let color = self.color(&sheet.ramp, &looks);
+                let posed = sheet.form.posed(&much);
+                let form = posed.as_ref().unwrap_or(&sheet.form);
+                form.faces(&mut |corners, _| {
+                    parts.push((corners.into_iter().map(put).collect(), color));
+                });
+            }
+            let all = parts.iter().flat_map(|part| &part.0);
+            let ahead = all.clone().map(|at| at.1).sum::<f32>() / all.count().max(1) as f32;
+            for at in parts.iter_mut().flat_map(|part| &mut part.0) {
+                let level = shown((0.0, ahead, at.2)).1;
+                let (x, y, near) = shown(*at);
+                let y = if clip.lies.is_some() { y } else { level };
+                *at = (x + off.0, y + off.1, near);
+            }
+            parts
+        };
         let mut lying = Vec::new();
+        let mut face = Vec::new();
         for piece in figure.pieces.iter().filter(there) {
             let (on, off) = moved(&piece.on);
             let tip = clip.at(
@@ -622,8 +721,12 @@ impl Book {
                     lay(sheet, &looks, &|own| own, (0.0, 0.0));
                 }
             }
-            for sheet in &piece.sheets {
-                lay(sheet, &looks, &put, off);
+            if piece.drawn {
+                face.push(drawn(&piece.sheets, &put, off));
+            } else {
+                for sheet in &piece.sheets {
+                    lay(sheet, &looks, &put, off);
+                }
             }
             match stance.holds.get(&piece.shape) {
                 Some(Thing::Shape(shape, ramps)) => {
@@ -643,21 +746,8 @@ impl Book {
             }
         }
         let mut picture = canvas.painted(self.ink);
-        if let Some(face) = &figure.face {
-            let (on, off) = moved(&face.on);
-            let colors = Colors {
-                iris: self.color(&face.iris, &looks),
-                skin: self.color(&face.skin, &looks),
-                brow: blend(self.color(&face.brow, &looks), self.ink, 0.45),
-                ink: self.ink,
-            };
-            let at = added(on, face.at);
-            let shown = |own: Place| added(shown(added(at, own)), (off.0, off.1, 0.0));
-            let lies = clip.lies.is_some();
-            let view = View { way, lies, by };
-            let mut looks = stance.looks.clone();
-            looks.extend(blinks.then(|| ("eyes".to_string(), "shut".to_string())));
-            face.put(&mut picture, shown, &looks, &colors, view);
+        for parts in face {
+            drawn::lay(&mut picture, parts, by);
         }
         // Toward the viewer from the hand, and a little over it.
         for (tile, at) in lying {
@@ -783,7 +873,7 @@ pub(crate) mod tests {
             "man": (
                 rest: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 16.0), "hand": (9.0, 2.0, 6.0), "off": (-9.0, 2.0, 6.0), "load": (0.0, 9.0, 8.0)},
                 rides: {"head": "body", "hand": "body"},
-                face: Some((on: "head", at: (0.0, 5.0, 0.0), iris: "blue", skin: "grey", brow: "red")),
+                poses: [[("eyes", "shut", "shut"), ("mood", "glad", "")]],
                 pieces: [
                     (on: "body", at: (0.0, 0.0, 7.0), sheets: [
                         (form: Ring(count: 7, from: (5.0, 3.0), to: (-4.0, 6.0), wide: 4.0), ramp: "$coat", then: "$coat-"),
@@ -793,6 +883,11 @@ pub(crate) mod tests {
                         (form: Oval(at: (0.0, 5.0, 0.0), size: (6.0, 6.0), out: (0.0, 1.0, 0.0)), ramp: "grey", shade: Even),
                         (form: Ring(count: 8, from: (5.0, 1.0), to: (-5.0, 5.0), wide: 4.0, arc: Some((1.1, 5.2))), ramp: "red"),
                     ]),
+                    (on: "head", drawn: true, sheets: [(form: Mesh(
+                        points: [(4, 5, 2), (4, 5, 0), (2, 5, 0), (2, 5, 2), (-2, 5, 2), (-2, 5, 0), (-4, 5, 0), (-4, 5, 2)],
+                        faces: [[0, 1, 2, 3], [4, 5, 6, 7]],
+                        keys: {"shut": [(0, (0, 0, -2)), (3, (0, 0, -2)), (4, (0, 0, -2)), (7, (0, 0, -2))]},
+                    ), ramp: "blue")]),
                     (on: "head", at: (0.0, 0.0, 5.0), when: [("!hat", ["", "none"])], sheets: [(form: Ring(count: 6, from: (4.0, 0.5), to: (0.0, 6.0), wide: 4.0), ramp: "$hat+")]),
                     (on: "body", at: (0.0, -6.0, 8.0), when: [("pack", ["on"])], grows: 0.2, sheets: [(form: Flat([(-4.0, -1.0, -4.0), (4.0, -1.0, -4.0), (4.0, -1.0, 4.0), (-4.0, -1.0, 4.0)]), ramp: "blue")]),
                     (on: "body", at: (6.0, 0.0, 10.0), limb: Some((to: "hand", thick: (2.0, 1.5), ramp: "$coat", end: Some((2.0, "grey"))))),
@@ -993,6 +1088,41 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn models_add_pieces_shapes_and_colours_and_none_twice() {
+        // D-593.
+        let models = |text: &str| parse_models(text).unwrap();
+        let hat = r#"(
+            ramps: {"lime": "40ff40"},
+            figures: {"man": [(on: "head", sheets: [(form: Mesh(
+                points: [(-4, 7, 9), (4, 7, 9), (4, 7, 4), (-4, 7, 4)],
+                faces: [[0, 1, 2, 3]],
+            ), ramp: "lime")])]},
+            shapes: {"ball": []},
+        )"#;
+        let file = parse_figures(FILE).unwrap().with(models(hat)).unwrap();
+        let made = Book::new(file, &tileset(), &atlas(), |tone| tone).unwrap();
+        let lime = |book: &Book| {
+            let drawn = book.drawn(&man("stand"), 0, 0);
+            count(&drawn, |it| it[1] > it[0].max(it[2]).saturating_add(60))
+        };
+        assert!(lime(&made) > 20 && lime(&book()) == 0);
+        let wrong = |text: &str| {
+            let file = parse_figures(FILE).unwrap();
+            file.with(models(text)).unwrap_err()
+        };
+        assert_eq!(
+            wrong(r#"(figures: {"cat": []})"#),
+            "a model of no figure: cat"
+        );
+        assert_eq!(
+            wrong(r#"(ramps: {"red": "ffffff"})"#),
+            "a colour twice: red"
+        );
+        assert_eq!(wrong(r#"(shapes: {"stick": []})"#), "a shape twice: stick");
+        assert!(parse_models("(").is_err());
+    }
+
+    #[test]
     fn it_blinks_in_a_frame_of_its_own() {
         let mut file = parse_figures(FILE).unwrap();
         let clips = &mut file.figures.get_mut("man").unwrap().clips;
@@ -1005,6 +1135,17 @@ pub(crate) mod tests {
         let eyes = |frame| count(&book.drawn(&stance, frame, 0), blue);
         assert!(eyes(1) > 0);
         assert_eq!(eyes(2), 0);
+        // Or as the keys of a movement have it: half shut, half as high.
+        let mut file = parse_figures(FILE).unwrap();
+        let clips = &mut file.figures.get_mut("man").unwrap().clips;
+        let half = Key {
+            shapes: [("shut".to_string(), 0.5)].into(),
+            ..Key::default()
+        };
+        clips.get_mut("stand").unwrap().keys = vec![(0.0, half)];
+        let drowsy = Book::new(file, &tileset(), &atlas(), |tone| tone).unwrap();
+        let drowsy = count(&drowsy.drawn(&stance, 0, 0), blue);
+        assert!(drowsy > 0 && drowsy < eyes(0));
         // It stands as it does in the frame it blinks in.
         assert_eq!(book.drawn(&stance, 2, 4), book.drawn(&stance, 1, 4));
     }
@@ -1059,10 +1200,9 @@ pub(crate) mod tests {
         assert_eq!(wrong("a01010", "a010zz"), "no colour: a010zz");
         assert_eq!(wrong("$metal|grey", "$metal|none"), "no ramp none");
         assert_eq!(wrong("then: \"$coat-\"", "then: \"cot-\""), "no ramp cot");
-        assert_eq!(wrong("iris: \"blue\"", "iris: \"blau\""), "no ramp blau");
         assert_eq!(
-            wrong("face: Some((on: \"head\"", "face: Some((on: \"hood\""),
-            "guest: no place hood"
+            wrong("), ramp: \"blue\"", "), ramp: \"blau\""),
+            "no ramp blau"
         );
         assert_eq!(
             wrong("\"head\": \"body\"", "\"head\": \"tail\""),

@@ -5,7 +5,9 @@
 # as in the stone, not on it, at the game's zoom (D-242). The clusters
 # lie inside their tile, so a lode of one tile shows its ore whole. On
 # the face, where open floor lies south, a few nuggets catch the light.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/veins.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of veins.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has

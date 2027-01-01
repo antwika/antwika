@@ -7,7 +7,9 @@
 # stall shows its striped awning's top and scalloped front, its posts and
 # its counter with wares. All are lit from the top left and stand on a
 # short shadow to the bottom right.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/folk.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of folk.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has
@@ -15,12 +17,18 @@
 size: 32
 
 trader 0 0
+  figure: trader stand 0 0 hair=linen cut=long beard=long tunic=green sex=m hat=wide in skin linen green straw rust boot wood
 market 1 0
   tags: furniture
 goat 2 0
+  figure: goat stand 0 6 in fleece linen coal wood
 goat-e 3 0
+  figure: goat stand 0 2 in fleece linen coal wood
 # What lives in the caverns (D-538): a gloom stalker, lean and pale of eye; a
 # moss tortoise, a garden on its back; and a cave troll.
 stalker 4 0
+  figure: stalker stand 0 7 in hide linen gold skin
 tortoise 5 0
+  figure: tortoise stand 0 7 in green wood red straw linen
 troll 6 0
+  figure: troll stand 0 0 in stone green wood fire linen coal

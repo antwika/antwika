@@ -271,7 +271,8 @@ def parse_derive(text):
 # ---- Sheets -------------------------------------------------------------------
 
 # The fields a sprite of an index may have.
-FIELDS = ("tags", "from", "swap", "sides", "old", "span")
+# `model` and `figure` are for what paints the sheet (D-596, examples/tiles.rs).
+FIELDS = ("tags", "from", "swap", "sides", "old", "span", "model", "figure")
 
 
 class Sprite:
@@ -345,6 +346,8 @@ def parse_index(path, text):
                 current.layers = value.split()
             elif field == "old":
                 current.old = value
+            elif field in ("model", "figure"):
+                pass
             elif field == "span":
                 words = value.split()
                 if len(words) != 2 or not all(w.isdigit() and int(w) > 0 for w in words):

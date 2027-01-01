@@ -12634,6 +12634,45 @@ for the rest of the artwork to follow.
   nothing in it that is known again: its sixteen tiles come back every four, and the
   atlas is too near the 2,048 pixels a browser is sure to have for more of them.
 
+The owner asked that a 3D artist be able to work on the art one day.
+
+- **D-593: a creature's pieces are models in glTF.** They were written as leaves and
+  rings in `figures.ron`, which nobody can open and see. Now each creature is a
+  `.glb` file under `data/art/models/`, the source, which Blender and other programs
+  open and write; `scripts/art/models.py` compiles them into `data/models.ron`, which
+  the game reads beside `figures.ron`, and the check fails if that is behind, as with
+  the sheets and the atlas. A piece is a mesh under the empty of its joint; what is
+  the game's own, when it is there, how it swings, how it is shaded, is in glTF's
+  custom properties, and a material's name is the colour it takes, so that one helmet
+  is in any metal. Flat triangles side by side are made one face again, as a face is
+  shaded whole. `scripts/art/blender.py` shows a model dressed in one set of looks at
+  a time and saves it. Movements, limbs and garments' looks stay in `figures.ron`.
+  Not glTF read by the game itself: it would parse far more than it draws, on a phone,
+  and an artist's mistake is better said as it is saved.
+- **D-594: dwarves are stout.** With the big head of D-591 on a small body they were
+  children with beards. The body is now half as wide again, and deeper, with a belly
+  over the belt, thick arms held out from it, short legs well apart and a broad
+  shadow; men have a round nose and mostly long beards. Head and face are the same
+  size, so that looks still read at 32 by 32. A child is a little broader, not stout.
+- **D-595: eyes are of the model, moved by shape keys.** The game put a face on each
+  creature pixel by pixel, which no artist could change. Eyes, brows, cheeks and mouth
+  are now pieces of the head in the `.glb`, and what moves them is shape keys: `shut`,
+  `glad`, `tired`, `angry`, `worried`, `smile`, and the four ways to look. `poses` in
+  `figures.ron` says which a look puts on, and a movement's keys may ease any in and
+  out (`shapes`), as an idle dwarf's glance. A piece that is `drawn` is fitted to whole
+  pixels where it is seen, so that an eye two pixels wide is never one or three, and
+  painted over hair. The face is folded at the nose, so that the eyes lie on it from
+  every side. Any piece may have shape keys.
+- **D-596: everything in the world is modelled.** Things, furniture, workshops, trees,
+  pipes, walls, ores and the ground itself were pictures, drawn by scripts since gone;
+  only creatures were 3D. Each sheet but the interface, the fog and the font now has
+  its models, `data/art/models/SHEET.glb`, a sprite each, in the palette's ramps by
+  their names; `cargo xtask art` paints the sheets with the creatures' own painter, and
+  the check fails if one is not what its models make. What stands is seen as creatures
+  are; what lies, and the ground, from straight above. The painting is done as the art
+  is made, not as the game runs: the game loads the same atlas as before, no slower.
+  The interface stays drawn, being no thing in the world.
+
 ## Open questions
 
 - **The license** (D-33).

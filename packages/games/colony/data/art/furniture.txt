@@ -5,7 +5,9 @@
 # 32 tile: the bed is seen from its foot with a low headboard. The forge,
 # the anvil, the mason's bench and the hearth are workshops, drawn at 3 by
 # 3 cells in workshops.png.
-# Written by a throwaway layout script, then the sheet is the source.
+#
+# Painted from the models of `models/furniture.glb` by `cargo xtask art` (D-596): change
+# those, not the sheet (scripts/art/MODELS.md).
 #
 # The index of furniture.png, cells of 32 pixels (scripts/art/README.md):
 # a sprite is its name and its cell's column and row, if it has
@@ -15,9 +17,13 @@ size: 32
 bed 0 0
   tags: furniture
 bed-sleeping 1 0
+  model: bed
+  figure: dwarf stand 0 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot eyes=shut at 0 -4 above 17 in skin beard linen red
   tags: furniture
 # A female dwarf asleep in it (D-469).
 bed-sleeping-f 0 1
+  model: bed
+  figure: dwarf stand 0 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot eyes=shut at 0 -4 above 17 in skin beard linen red
   tags: furniture
 table 2 0
   tags: furniture
@@ -39,8 +45,7 @@ hospital-bed 6 0
 
 # A well the colony built (D-461): a ring of stone round its water, seen
 # from above and before, two posts and a beam over it with a bucket on
-# its rope, so that it reads as built and not as a pond. Laid out by a
-# throwaway script, then the sheet is the source.
+# its rope, so that it reads as built and not as a pond.
 well 7 0
   tags: furniture
 # A pump over a spring of the level below, worked by its lever (D-503).
@@ -52,6 +57,10 @@ crop-plot 2 1
   tags: furniture
 # And a dwarf, or a female one, asleep in a hospital bed (D-506).
 hospital-bed-sleeping 3 1
+  model: hospital-bed
+  figure: dwarf stand 0 0 hair=ginger tunic=blue iris=blue sex=m cut=spiky beard=short hat=none boots=boot eyes=shut at 0 -4 above 17 in skin beard linen red
   tags: furniture
 hospital-bed-sleeping-f 4 1
+  model: hospital-bed
+  figure: dwarf stand 0 0 hair=ginger tunic=blue iris=blue sex=f cut=braids hat=none boots=boot eyes=shut at 0 -4 above 17 in skin beard linen red
   tags: furniture

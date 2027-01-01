@@ -37,6 +37,8 @@ pub enum Shade {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Paint {
     pub tones: Tones,
+    /// The line about it, but below it.
+    pub line: [u8; 3],
     pub shade: Shade,
     /// Whether it shines: as light as can be, and its pixels never another's.
     pub glows: bool,
@@ -49,6 +51,15 @@ pub(super) fn blend(from: [u8; 3], to: [u8; 3], by: f32) -> [u8; 3] {
         *own = (a + (b - a) * by).round().clamp(0.0, 255.0) as u8;
     }
     mixed
+}
+
+/// Which of its tones what is so bright is in.
+fn by_light(light: f32) -> u8 {
+    match light {
+        light if light > LIGHT => 3,
+        light if light > DIM => 2,
+        _ => 1,
+    }
 }
 
 /// The four tones of a colour: its shadows cool, its lights warm.
@@ -154,6 +165,37 @@ impl Canvas {
             from: (side, side),
             to: (0, 0),
         }
+    }
+
+    /// One for a picture that is looked at a place a pixel, its middle: for what is
+    /// made to the pixel, as ground is (D-596).
+    pub(super) fn exact(side: i32) -> Self {
+        let mut own = Self::new(side, 1);
+        own.dots.truncate(own.side * own.side);
+        own.fine = 1;
+        own
+    }
+
+    /// The picture of all laid on it as it is: each pixel the nearest there, in the
+    /// tone the light gives it, and no line.
+    pub(super) fn plain(&self) -> Picture {
+        let all = self.gathered();
+        let mut picture = Picture {
+            side: self.side as i32,
+            pixels: vec![[0; 4]; all.len()],
+            near: all.iter().map(|it| it.near).collect(),
+        };
+        let filled = all.iter().enumerate().filter(|it| it.1.paint != NONE);
+        for (at, pixel) in filled {
+            let paint = &self.paints[usize::from(pixel.paint)];
+            let tone = match paint.shade {
+                Shade::Lit => by_light(pixel.light),
+                _ => 2,
+            };
+            let [a, b, c] = paint.tones[usize::from(tone)];
+            picture.pixels[at] = [a, b, c, 255];
+        }
+        picture
     }
 
     /// The number of `paint`, one more if there was none like it.
@@ -306,11 +348,7 @@ impl Canvas {
         let toned = each(&all).into_iter().map(|((x, y), own)| {
             let paint = &self.paints[usize::from(own.paint)];
             let lit = own.light + if paint.glows { 0.4 } else { 0.0 };
-            let by_light = match lit {
-                l if l > LIGHT => 3,
-                l if l > DIM => 2,
-                _ => 1,
-            };
+            let by_light = by_light(lit);
             let same =
                 |down: i32| at(&all, x, y + down * by).is_some_and(|it| it.paint == own.paint);
             let column = x / by;
@@ -367,8 +405,7 @@ impl Canvas {
             // The line: ink below it, and else of what it is about.
             let [up, left, right, down] = beside(&all, x, y);
             if let Some(of) = down.or(left).or(right) {
-                let deep = self.paints[usize::from(of.paint)].tones[0];
-                picture.put((x, y), blend(deep, ink, 0.5));
+                picture.put((x, y), self.paints[usize::from(of.paint)].line);
                 picture.near[index as usize] = of.near - 0.4;
             } else if let Some(of) = up {
                 picture.put((x, y), ink);
@@ -388,6 +425,7 @@ mod tests {
     fn paint(color: [u8; 3], shade: Shade) -> Paint {
         Paint {
             tones: tones(color),
+            line: blend(tones(color)[0], INK, 0.5),
             shade,
             glows: false,
         }

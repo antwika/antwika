@@ -13,7 +13,7 @@ use antwika_gui::Laid;
 use antwika_ports::data_source::DataSource;
 use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance};
 use antwika_render_wgpu::camera::Camera;
-use antwika_render_wgpu::figure::{Book, parse_figures};
+use antwika_render_wgpu::figure::{Book, Figures, parse_figures, parse_models};
 use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::Scene;
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
@@ -80,7 +80,9 @@ pub fn load_assets(appearance: Option<&str>, data: &dyn DataSource) -> Result<As
     if !appearance.figures.is_empty() {
         let path = resolve(appearance_path, &appearance.figures);
         let tones = tones(appearance.brighten);
-        let book = parse_figures(&text(data, &path)?)
+        let file = parse_figures(&text(data, &path)?);
+        let file = file.and_then(|file| modelled(file, data, &path));
+        let book = file
             .and_then(|file| Book::new(file, &tileset, &atlas, |tone| tones[usize::from(tone)]));
         figures = Some(Rc::new(book.map_err(|e| format!("{path}: {e}"))?));
     }
@@ -90,6 +92,17 @@ pub fn load_assets(appearance: Option<&str>, data: &dyn DataSource) -> Result<As
         tileset,
         atlas,
     })
+}
+
+/// The figures of `path` with the models it names, if any (D-593).
+fn modelled(mut file: Figures, data: &dyn DataSource, path: &str) -> Result<Figures, String> {
+    let models = std::mem::take(&mut file.models);
+    if models.is_empty() {
+        return Ok(file);
+    }
+    let models = resolve(path, &models);
+    let made = parse_models(&text(data, &models)?).map_err(|e| format!("{models}: {e}"))?;
+    file.with(made)
 }
 
 /// Each tone brighter by `by` hundredths, the middle ones the most (D-544).
@@ -1676,6 +1689,29 @@ mod tests {
         assert!(one != kind && kind != shop);
         let none = super::looked(&scene, world, None, crate::Look::Kind(1));
         assert_eq!(none, None);
+    }
+
+    #[test]
+    fn figures_have_the_models_they_name_and_none_if_they_name_none() {
+        // D-593.
+        let data = &antwika_storage_fs::FsData;
+        let path = "../../packages/games/colony/data/figures.ron";
+        let own = super::parse_figures(&super::text(data, path).unwrap()).unwrap();
+        let count = |file: &super::Figures| file.figures["dwarf"].pieces.len();
+        let whole = super::modelled(own.clone(), data, path).unwrap();
+        assert!(count(&whole) > count(&own) + 20);
+        let none = super::Figures {
+            models: String::new(),
+            ..own.clone()
+        };
+        assert_eq!(super::modelled(none.clone(), data, path), Ok(none));
+        // One that is no file of models says which it is.
+        let wrong = super::Figures {
+            models: "figures.ron".into(),
+            ..own
+        };
+        let error = super::modelled(wrong, data, path).unwrap_err();
+        assert!(error.contains("figures.ron: "), "{error}");
     }
 
     #[test]
