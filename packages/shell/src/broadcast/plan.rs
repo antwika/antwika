@@ -314,9 +314,7 @@ impl Director {
         // A fight goes on elsewhere: to that (D-615).
         if let Some((who, foe)) = self.missed(eyes).filter(|_| !stakes) {
             self.begin(eyes, who, foe);
-            if !self.goes_on(eyes, true) {
-                self.enters(eyes);
-            }
+            self.goes_on(eyes, true);
             return;
         }
         if self.goes_on(eyes, stakes) {

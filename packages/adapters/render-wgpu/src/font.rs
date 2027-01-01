@@ -2,7 +2,7 @@
 //! and, for what it has not, the next. Each character is painted the first time it is
 //! asked for, into a square of its own of one texture.
 
-use ab_glyph::{Font as _, FontRef, Glyph, PxScale, ScaleFont as _, point};
+use ab_glyph::{Font as _, FontRef, Glyph, OutlinedGlyph, PxScale, ScaleFont as _, point};
 use std::collections::BTreeMap;
 
 /// The files, the first that has a character the one it is written in. For a language
@@ -107,9 +107,27 @@ impl Font {
     fn painted(&self, character: char) -> Vec<u8> {
         let side = SIDE as usize;
         let mut texels = vec![0_u8; side * side];
-        let Some(file) = self.of(character) else {
+        // None, of a space.
+        let outline = self
+            .of(character)
+            .and_then(|file| Self::outline(file, character));
+        let Some(outline) = outline else {
             return texels;
         };
+        let corner = outline.px_bounds().min;
+        outline.draw(|x, y, much| {
+            let (x, y) = (corner.x + x as f32, corner.y + y as f32);
+            let within = |at: f32| (0.0..SIDE as f32).contains(&at);
+            if within(x) && within(y) {
+                let texel = &mut texels[y as usize * side + x as usize];
+                *texel = (*texel).max((much.clamp(0.0, 1.0) * 255.0) as u8);
+            }
+        });
+        texels
+    }
+
+    /// The outline of `character` as `file` has it, where it stands in its square.
+    fn outline(file: &FontRef<'static>, character: char) -> Option<OutlinedGlyph> {
         let upem = file.units_per_em().unwrap_or(1000.0);
         let cells = if doubled(character) { 2.0 } else { 1.0 };
         let room = 6.0 * cells * FINE;
@@ -128,19 +146,7 @@ impl Font {
             scale: scaled(em),
             position: at,
         };
-        let Some(outline) = file.outline_glyph(glyph) else {
-            return texels;
-        };
-        let corner = outline.px_bounds().min;
-        outline.draw(|x, y, much| {
-            let (x, y) = (corner.x + x as f32, corner.y + y as f32);
-            let within = |at: f32| (0.0..SIDE as f32).contains(&at);
-            if within(x) && within(y) {
-                let texel = &mut texels[y as usize * side + x as usize];
-                *texel = (*texel).max((much.clamp(0.0, 1.0) * 255.0) as u8);
-            }
-        });
-        texels
+        file.outline_glyph(glyph)
     }
 }
 

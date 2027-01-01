@@ -14,9 +14,6 @@ impl CpuKernel for Soiling {
         let every = tuned::<u64>(kernel, "every")?.max(1);
         let wears = tuned::<u64>(kernel, "wears")?.max(1);
         let tick = kernel.tick();
-        if !tick.is_multiple_of(every) {
-            return Ok(());
-        }
         let reading = GrimeReads::of(kernel);
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -62,15 +59,16 @@ impl CpuKernel for Soiling {
         };
         let wears = (tick.checked_div(every).unwrap_or(0)).is_multiple_of(wears);
         let mut commands = Vec::new();
-        for (slot, words) in entries(reading.dwarf) {
+        let all = entries(reading.dwarf).filter_map(|(slot, words)| {
+            let walker = reading.walker.get(slot).map(Walker::read)?;
+            Some((slot, words, walker))
+        });
+        for (slot, words, walker) in all {
             // What is of the wild has its own hide; the dead are as they died.
             if reading.species.get(slot).is_some() || reading.dead.get(slot).is_some() {
                 continue;
             }
             let mind = Mind::read(words);
-            let Some(walker) = reading.walker.get(slot).map(Walker::read) else {
-                continue;
-            };
             let at = (walker.x, walker.y, walker.z);
             // It has stepped there lately: its step is not over.
             let steps = walker.wait > 0;
@@ -95,12 +93,9 @@ impl CpuKernel for Soiling {
                 .as_ref()
                 .map_or(Grime::default(), |words| Grime::read(words));
             let mut is = soiled(is, into, rate);
-            if wears {
-                is = Grime {
-                    blood: is.blood.saturating_sub(1),
-                    dirt: is.dirt.saturating_sub(1),
-                    dust: is.dust.saturating_sub(1),
-                };
+            let off = u32::from(wears);
+            for much in [&mut is.blood, &mut is.dirt, &mut is.dust] {
+                *much = much.saturating_sub(off);
             }
             match had {
                 Some(words) => is.write(words),

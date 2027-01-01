@@ -178,18 +178,16 @@ impl Eyes<'_> {
         let key = self.deeper().and_then(|deeper| deeper.districts.as_ref());
         let heats = self.inspect.heats.iter();
         let heat = key.and_then(|(key, _)| heats.clone().find(|heat| heat.key == *key));
-        let Some(heat) = heat else {
-            return Vec::new();
-        };
         let mut by: BTreeMap<i64, Tiles> = BTreeMap::new();
-        for (at, kind) in heat_tiles(self.world, self.inspect, heat, level) {
+        let tiles = heat.map(|heat| heat_tiles(self.world, self.inspect, heat, level));
+        for (at, kind) in tiles.unwrap_or_default() {
             if open(&at) {
                 by.entry(kind).or_default().insert(at);
             }
         }
         let named = by.into_iter().filter_map(|(kind, tiles)| {
             let at = usize::try_from(kind - 1).ok()?;
-            let (r, g, b) = heat.kinds.get(at)?.1;
+            let (r, g, b) = heat?.kinds.get(at)?.1;
             Some((areas.get(at)?.clone(), [r, g, b], tiles))
         });
         named.collect()
