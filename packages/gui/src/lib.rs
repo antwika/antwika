@@ -230,7 +230,7 @@ pub fn density() -> f32 {
 }
 
 /// How large the font is drawn, of the size of what it is in (D-473).
-pub const FONT: f32 = 0.75;
+pub const FONT: f32 = 0.85;
 
 /// How large text is drawn on a screen of `screen` pixels, in pixels to
 /// one of the font: `FONT` of [`unit`], and no smaller than one, where its
@@ -265,7 +265,23 @@ pub fn unit(screen: (f32, f32)) -> f32 {
     steps * density
 }
 
-/// `text` broken into lines of at most `columns` characters, at spaces
+/// How many cells `character` is wide: one, or two if it is Chinese, Japanese or
+/// Korean, or made to go with them (D-605).
+#[must_use]
+pub fn across(character: char) -> usize {
+    let doubled = matches!(u32::from(character),
+        0x1100..=0x115f | 0x2e80..=0xa4cf | 0xac00..=0xd7a3 | 0xf900..=0xfaff
+        | 0xfe30..=0xfe6f | 0xff00..=0xff60 | 0xffe0..=0xffe6 | 0x20000..=0x3fffd);
+    1 + usize::from(doubled)
+}
+
+/// How many cells `text` is wide.
+#[must_use]
+pub fn cells(text: &str) -> usize {
+    text.chars().map(across).sum()
+}
+
+/// `text` broken into lines of at most `columns` cells, at spaces
 /// where it can be, and within words where it must; text set in by
 /// spaces stays set in on every line, while there is room.
 #[must_use]
@@ -284,8 +300,9 @@ pub fn wrap(text: &str, columns: usize) -> Vec<String> {
     let mut line = String::new();
     for word in text.split(' ') {
         let mut word: Vec<char> = word.chars().collect();
-        let length = line.chars().count();
-        let fits = length + usize::from(length > 0) + word.len() <= columns;
+        let length = cells(&line);
+        let own: usize = word.iter().copied().map(across).sum();
+        let fits = length + usize::from(length > 0) + own <= columns;
         if !fits && length > 0 {
             lines.push(std::mem::take(&mut line));
         }
@@ -293,9 +310,20 @@ pub fn wrap(text: &str, columns: usize) -> Vec<String> {
             line.push(' ');
         }
         // A word longer than a line goes on as many as it needs.
-        while line.chars().count() + word.len() > columns {
-            let room = columns - line.chars().count();
-            line.extend(word.drain(..room));
+        let mut left = own;
+        while cells(&line) + left > columns {
+            let (mut room, mut many) = (columns - cells(&line), 0);
+            while let Some(wide) = word
+                .get(many)
+                .map(|it| across(*it))
+                .filter(|it| *it <= room)
+            {
+                (room, many) = (room - wide, many + 1);
+            }
+            // One wider than a line is on one of its own.
+            let many = many.max(usize::from(line.is_empty()));
+            left -= word[..many].iter().copied().map(across).sum::<usize>();
+            line.extend(word.drain(..many));
             lines.push(std::mem::take(&mut line));
         }
         line.extend(word);
@@ -325,8 +353,8 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
     let (mut text, mut spans) = (String::new(), Vec::new());
     for (index, tab) in tabs.iter().enumerate() {
         let word: String = tab.chars().take(columns.saturating_sub(2)).collect();
-        let width = word.chars().count() + 2;
-        let at = text.chars().count();
+        let width = cells(&word) + 2;
+        let at = cells(&text);
         if at > 0 && at + 1 + width > columns {
             rows.push((
                 std::mem::take(&mut text),
@@ -336,7 +364,7 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
         if !text.is_empty() {
             text.push(' ');
         }
-        let first = text.chars().count();
+        let first = cells(&text);
         text.push_str(&format!(" {word} "));
         spans.push((first, first + width, index));
     }
@@ -347,7 +375,7 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
         rows = rows
             .into_iter()
             .flat_map(|(text, style)| {
-                let blank = " ".repeat(text.chars().count());
+                let blank = " ".repeat(cells(&text));
                 [
                     (blank.clone(), style.clone()),
                     (text, style.clone()),
@@ -364,17 +392,17 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
 /// note after it, over the columns beside it as far as it needs; one with
 /// no room for its note has it on the rows under it.
 fn gauge_rows(gauges: &[(&String, u16, &String)], columns: usize) -> Vec<(String, Style)> {
-    let widest = gauges.iter().map(|(label, ..)| label.chars().count()).max();
+    let widest = gauges.iter().map(|(label, ..)| cells(label)).max();
     let lead = (widest.unwrap_or(0).min(LABEL) + 1).min(columns);
     let slot = (lead + LONGEST).min(columns);
     let mut rows = Vec::new();
     let (mut text, mut bars) = (String::new(), Vec::new());
     for (label, fill, note) in gauges {
-        let note_width = note.chars().count();
+        let note_width = cells(note);
         let whole = slot + note_width + usize::from(note_width > 0);
         let fits = whole <= columns;
         // The next column free.
-        let used = text.chars().count();
+        let used = cells(&text);
         let mut at = (used + APART).div_ceil(slot + APART) * (slot + APART);
         if used == 0 || !fits || at + whole > columns {
             if used > 0 {
@@ -467,7 +495,7 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
     let left = panel.side == Side::Left;
     let origin = (area.x, area.y);
     let screen = (area.w, area.h);
-    let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
+    let (cell, row) = (CELL.0 * scale, (CELL.1 + 3.0) * scale);
     let margin = 4.0 * scale;
     let wide = screen.0 >= screen.1;
     // A wide screen keeps it at the right; a tall one along the bottom.
@@ -700,7 +728,7 @@ fn flowed(items: &[String], columns: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for item in items {
         match lines.last_mut() {
-            Some(line) if line.chars().count() + 3 + item.chars().count() <= columns => {
+            Some(line) if cells(line) + 3 + cells(item) <= columns => {
                 line.push_str("   ");
                 line.push_str(item);
             }
@@ -717,7 +745,7 @@ fn flowed(items: &[String], columns: usize) -> Vec<String> {
 #[must_use]
 pub fn bar(items: &[String], screen: (f32, f32)) -> (Vec<Paint>, f32) {
     let scale = scale(screen);
-    let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
+    let (cell, row) = (CELL.0 * scale, (CELL.1 + 3.0) * scale);
     let margin = 4.0 * scale;
     let columns = ((screen.0 - margin * 2.0) / cell).floor().max(0.0) as usize;
     let lines = if screen.1 > screen.0 || touch() {
@@ -754,13 +782,9 @@ pub fn bar(items: &[String], screen: (f32, f32)) -> (Vec<Paint>, f32) {
 #[must_use]
 pub fn tip(lines: &[String], at: (f32, f32), screen: (f32, f32)) -> Vec<Paint> {
     let scale = scale(screen);
-    let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
+    let (cell, row) = (CELL.0 * scale, (CELL.1 + 3.0) * scale);
     let margin = 3.0 * scale;
-    let longest = lines
-        .iter()
-        .map(|line| line.chars().count())
-        .max()
-        .unwrap_or(0);
+    let longest = lines.iter().map(|line| cells(line)).max().unwrap_or(0);
     let columns = (((screen.0 - margin * 2.0) / cell).floor().max(0.0) as usize).min(longest);
     if columns == 0 {
         return Vec::new();
@@ -806,7 +830,7 @@ pub fn tip(lines: &[String], at: (f32, f32), screen: (f32, f32)) -> Vec<Paint> {
 /// `text` cut to `columns` characters, with an ellipsis where it was
 /// cut.
 fn shortened(text: &str, columns: usize) -> String {
-    if text.chars().count() <= columns {
+    if cells(text) <= columns {
         return text.into();
     }
     if columns < 4 {
@@ -940,7 +964,7 @@ mod tests {
                 Paint::Text {
                     at, scale, text, ..
                 } => {
-                    let width = CELL.0 * scale * text.chars().count() as f32;
+                    let width = CELL.0 * scale * cells(text) as f32;
                     let rect = Rect {
                         x: at.0,
                         y: at.1,
@@ -963,8 +987,8 @@ mod tests {
         // A phone 393 points across: a point a pixel of the font, as any
         // text on it (D-440).
         assert_eq!(unit((1179.0, 2556.0)), 3.0);
-        // Its text three quarters of it (D-473).
-        assert_eq!(scale((1179.0, 2556.0)), 2.25);
+        // Its text a little smaller (D-473, D-605).
+        assert!((scale((1179.0, 2556.0)) - 2.55).abs() < 1e-4);
         // A tablet 1,100 points across: three.
         assert_eq!(unit((3300.0, 4400.0)), 9.0);
         // Pressed with a finger, larger, in whole pixels (D-471).
@@ -1011,7 +1035,7 @@ mod tests {
         // On a desk's screen, wider than high, larger (D-544).
         assert_eq!(unit((1250.0, 900.0)), 2.5 * WIDE);
         set_density(f32::NAN);
-        assert_eq!(scale((1000.0, 2000.0)), 1.5);
+        assert_eq!(scale((1000.0, 2000.0)), 1.7);
         set_density(0.5);
         assert_eq!(scale((360.0, 360.0)), 1.0);
     }
@@ -1027,9 +1051,13 @@ mod tests {
                 (9000.0, 9000.0)
             ]
             .map(scale),
-            [1.0, 1.5, 3.0, 3.0]
+            [1.0, 1.7, 3.4, 3.4]
         );
         assert_eq!(wrap("a bb ccc", 4), vec!["a bb", "ccc"]);
+        // One of Chinese or Japanese is as wide as two (D-605).
+        assert_eq!(wrap("山山山 a", 4), vec!["山山", "山 a"]);
+        assert_eq!(wrap("山", 1), vec!["山", ""]);
+        assert_eq!(cells("a山"), 3);
         assert_eq!(wrap("abcdefghij", 4), vec!["abcd", "efgh", "ij"]);
         assert_eq!(wrap("ab cdefgh", 4), vec!["ab", "cdef", "gh"]);
         assert_eq!(wrap("", 4), vec![""]);
@@ -1069,15 +1097,16 @@ mod tests {
         }
         let wide = lay(&panel(3), (1280.0, 720.0), &mut Scroll::default());
         let margin = 4.0 * scale((1280.0, 720.0));
-        assert_eq!(
-            (wide.frame.x + wide.frame.w, wide.frame.y),
-            (1280.0 - margin, margin),
-            "at the right"
-        );
+        let right = wide.frame.x + wide.frame.w;
+        assert!((right - (1280.0 - margin)).abs() < 1e-3, "at the right");
+        assert_eq!(wide.frame.y, margin);
         let tall = lay(&panel(3), (390.0, 844.0), &mut Scroll::default());
         assert_eq!(
             (tall.frame.x, tall.frame.y + tall.frame.h),
-            (4.0, 844.0 - 4.0),
+            (
+                4.0 * scale((390.0, 844.0)),
+                844.0 - 4.0 * scale((390.0, 844.0))
+            ),
             "at the foot"
         );
         assert!(tall.frame.w > 380.0, "the width of the screen");
@@ -1143,7 +1172,7 @@ mod tests {
             at: inside,
         };
         respond(&laid, &mut scroll, drag);
-        assert_eq!((scroll.row, scroll.carry), (1, 0.5 * laid.row));
+        assert!(scroll.row == 1 && (scroll.carry - 0.5 * laid.row).abs() < 1e-3);
         respond(&laid, &mut scroll, drag);
         assert_eq!(scroll.row, 3);
         // Outside the panel, nothing; on it, used; on its close box, closed.
@@ -1347,7 +1376,7 @@ mod tests {
             (160.0, 600.0),
         );
         assert_eq!(paints.len(), 3, "{paints:?}");
-        assert_eq!(tall, 24.0);
+        assert_eq!(tall, 26.0);
         let (_, none) = bar(&[], (800.0, 0.0));
         assert_eq!(none, 0.0);
         for at in [(10.0, 10.0), (790.0, 590.0)] {

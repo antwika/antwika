@@ -82,19 +82,6 @@ const SPARKLE: &[&str] = &[
     "....w....",
     "....w....",
 ];
-const FLAME: &[&str] = &[
-    "....k....",
-    "...krk...",
-    "..krrk.k.",
-    ".krrrkkrk",
-    ".krorrrrk",
-    "krroorrrk",
-    "kroyyorrk",
-    "kroywyork",
-    "krowwyork",
-    ".krowwok.",
-    "..kkkkk..",
-];
 const CLOUD: &[&str] = &[
     "....kkkk.......",
     "..kkggggkkk....",
@@ -104,19 +91,6 @@ const CLOUD: &[&str] = &[
     "kggggggkggggggk",
     ".kggggkkkggggk.",
     "..kkkkkkkkkkk..",
-];
-const GHOST: &[&str] = &[
-    "...kkkkk...",
-    "..kwwwwwk..",
-    ".kwwwwwwwk.",
-    ".kwkwwwkwk.",
-    ".kwkwwwkwk.",
-    ".kpwwkwwpk.",
-    ".kwwwkwwwk.",
-    ".kwwwwwwwk.",
-    ".kwwwwwwwk.",
-    ".kwwkwwkwk.",
-    "..kk.kk.k..",
 ];
 const FLOWER: &[&str] = &[
     "..kk.kk..",
@@ -176,9 +150,7 @@ fn drawing(name: &str) -> &'static [&'static str] {
         "vein" => VEIN,
         "star" => STAR,
         "sparkle" => SPARKLE,
-        "flame" => FLAME,
         "cloud" => CLOUD,
-        "ghost" => GHOST,
         "flower" => FLOWER,
         "note" => NOTE,
         "coin" => COIN,
@@ -257,10 +229,10 @@ pub(crate) fn feels(
                     );
                 }
             }
-            // It throbs at the temple.
+            // It throbs on the brow (D-610).
             "vein" => {
-                let beat = 1.0 + 0.22 * (age * 13.0).sin().max(0.0);
-                put(name, 0.45, -0.2, pop * beat, share);
+                let beat = 1.0 + 0.18 * (age * 13.0).sin().max(0.0);
+                put(name, 0.19, -0.15, 0.62 * pop * beat, share);
             }
             // Up, swaying, and larger as they go.
             "heart" | "note" | "flower" => {
@@ -296,14 +268,6 @@ pub(crate) fn feels(
                     );
                 }
             }
-            // It burns at its back.
-            "flame" => {
-                for (nth, dx) in [-0.55_f32, 0.55, 0.0].into_iter().enumerate() {
-                    let lick = 1.0 + 0.2 * (age * 17.0 + nth as f32 * 2.0).sin();
-                    let up = if dx == 0.0 { -0.45 } else { 0.1 };
-                    put(name, dx, up, pop * lick, share * 0.95);
-                }
-            }
             // Over its head, and it rains.
             "cloud" => {
                 let sway = (age * 1.8).sin() * 0.06;
@@ -314,12 +278,7 @@ pub(crate) fn feels(
                     put("sweat", dx, -0.42 + go * 0.6, 0.35, share * (1.0 - go));
                 }
             }
-            // Out of the body, and up.
-            _ => {
-                let up = (age / FEELS).min(1.0);
-                let sway = (age * 2.4).sin() * 0.14;
-                put(name, sway, -0.3 - up * 1.1, pop, share * (1.0 - up * 0.7));
-            }
+            _ => {}
         }
     }
 }
@@ -494,41 +453,76 @@ pub(crate) fn mole(overlay: &mut Overlay, at: (f32, f32), size: f32, tone: Tone,
     );
 }
 
-/// A frame of lace about what is calm and sweet (D-603): half rounds along all four
-/// sides, in the soft colours of its tone, which sway a little.
-pub(crate) fn lace(overlay: &mut Overlay, tone: Tone, (age, k): (f32, f32), size: (f32, f32)) {
-    let share = (age / 0.6).clamp(0.0, 1.0) * 0.85;
-    let (one, two) = match tone {
-        Tone::Warm => ([255, 196, 214], [255, 236, 242]),
-        Tone::Funny => ([255, 226, 150], [255, 246, 214]),
-        Tone::Grand => ([255, 214, 120], [255, 244, 200]),
-        _ => ([178, 224, 236], [226, 246, 250]),
+/// A breath of the soft colour of its tone along the edges of what is calm and sweet
+/// (D-610), still, and hardly there.
+pub(crate) fn glow(overlay: &mut Overlay, tone: Tone, (age, k): (f32, f32), size: (f32, f32)) {
+    let share = (age / 1.2).clamp(0.0, 1.0);
+    let [r, g, b] = match tone {
+        Tone::Warm => [255, 178, 204],
+        Tone::Funny => [255, 222, 140],
+        Tone::Grand => [255, 208, 110],
+        _ => [170, 216, 232],
     };
-    let wide = 22.0 * k;
-    let (across, down) = ((size.0 / wide).ceil(), (size.1 / wide).ceil());
-    // Within the bars above and below.
+    const STEPS: u8 = 8;
+    let step = 2.5 * k;
+    // Within the bars above and below; thinner, the farther in.
     let bar = 18.0 * k;
-    let mut round = |at: (f32, f32), nth: u32| {
-        let ink = if nth.is_multiple_of(2) { one } else { two };
-        let grown = 1.0 + 0.08 * (age * 2.0 + nth as f32 * 0.9).sin();
-        // A round of bars, to the pixel.
-        for row in -3..=3_i8 {
-            let row = f32::from(row);
-            let half = (12.5 - row * row).max(0.0).sqrt() * 3.0 * k * grown;
-            let y = at.1 + (row - 0.5) * 3.0 * k;
-            let color = [ink[0], ink[1], ink[2], (share * 255.0) as u8];
-            overlay.fill((at.0 - half, y), (half * 2.0, 3.0 * k), color);
-        }
-    };
-    for nth in 0..=across as u32 {
-        let x = nth as f32 * size.0 / across;
-        round((x, bar), nth);
-        round((x, size.1 - bar), nth + 1);
+    let (wide, high) = (size.0, size.1 - bar * 2.0);
+    for nth in 0..STEPS {
+        let left = 1.0 - f32::from(nth) / f32::from(STEPS);
+        let ink = [r, g, b, (share * left * left * 30.0) as u8];
+        let far = f32::from(nth) * step;
+        overlay.fill((far, bar + far), (wide - far * 2.0, step), ink);
+        overlay.fill(
+            (far, bar + high - far - step),
+            (wide - far * 2.0, step),
+            ink,
+        );
+        let down = high - (far + step) * 2.0;
+        overlay.fill((far, bar + far + step), (step, down), ink);
+        overlay.fill((wide - far - step, bar + far + step), (step, down), ink);
     }
-    for nth in 1..down as u32 {
-        let y = nth as f32 * size.1 / down;
-        round((0.0, y), nth);
-        round((size.0, y), nth + 1);
+}
+
+/// A star of seven points that turns, `half` from its middle at `at` to each, behind
+/// what is held up (D-610): an edge, and within it two colours.
+pub(crate) fn star(overlay: &mut Overlay, at: (f32, f32), half: f32, turn: f32, share: f32) {
+    if half < 2.0 {
+        return;
+    }
+    let corner = |nth: u8, half: f32| {
+        let way = f32::from(nth) / 14.0 * std::f32::consts::TAU + turn;
+        let out = if nth.is_multiple_of(2) {
+            half
+        } else {
+            half * 0.66
+        };
+        (way.sin() * out, -way.cos() * out)
+    };
+    let step = (half / 24.0).max(1.0);
+    for (half, [r, g, b]) in [
+        (half, [72, 40, 62]),
+        (half * 0.92, [255, 196, 72]),
+        (half * 0.66, [255, 236, 168]),
+    ] {
+        let ink = [r, g, b, (share.clamp(0.0, 1.0) * 255.0) as u8];
+        let mut y = -half;
+        while y < half {
+            // Where this row crosses its edges: in and out again, by turns.
+            let middle = y + step / 2.0;
+            let mut across: Vec<f32> = (0..14_u8)
+                .filter_map(|nth| {
+                    let (a, b) = (corner(nth, half), corner((nth + 1) % 14, half));
+                    let over = (a.1 > middle) != (b.1 > middle);
+                    over.then(|| a.0 + (b.0 - a.0) * (middle - a.1) / (b.1 - a.1))
+                })
+                .collect();
+            across.sort_by(f32::total_cmp);
+            for pair in across.as_chunks::<2>().0 {
+                overlay.fill((at.0 + pair[0], at.1 + y), (pair[1] - pair[0], step), ink);
+            }
+            y += step;
+        }
     }
 }
 
@@ -605,9 +599,8 @@ pub(crate) fn splatter(overlay: &mut Overlay, gore: f32, (age, k): (f32, f32), s
 mod tests {
     use super::*;
 
-    const ALL: [&str; 11] = [
-        "heart", "sweat", "vein", "star", "sparkle", "flame", "cloud", "ghost", "flower", "note",
-        "coin",
+    const ALL: [&str; 9] = [
+        "heart", "sweat", "vein", "star", "sparkle", "cloud", "flower", "note", "coin",
     ];
     const TONES: [Tone; 6] = [
         Tone::Plain,
@@ -619,17 +612,16 @@ mod tests {
     ];
 
     #[test]
-    fn lace_is_about_what_is_sweet_and_blood_on_the_glass_runs_and_goes() {
+    fn a_glow_is_about_what_is_sweet_and_blood_on_the_glass_runs_and_goes() {
         let size = (320.0, 240.0);
         for tone in TONES {
             let mut overlay = Overlay::default();
-            lace(&mut overlay, tone, (1.0, 1.0), size);
-            let about = |at: (f32, f32)| {
-                at.0 < 30.0 || at.1 < 30.0 || at.0 > size.0 - 30.0 || at.1 > size.1 - 40.0
-            };
-            assert!(!overlay.quads().is_empty());
+            glow(&mut overlay, tone, (3.0, 1.0), size);
+            let last = *overlay.quads().last().unwrap();
+            assert!(overlay.quads()[0].color[3] > last.color[3] && last.size.0 < 4.0);
+            // Hardly there.
             assert!(
-                overlay.quads().iter().all(|quad| about(quad.at)),
+                overlay.quads().iter().all(|quad| quad.color[3] < 35),
                 "{tone:?}"
             );
         }
@@ -647,6 +639,23 @@ mod tests {
             quads.map(|quad| quad.size.1).fold(0.0, f32::max)
         };
         assert!(low(2.0) > low(0.5));
+    }
+
+    #[test]
+    fn a_star_turns_behind_what_is_held_up() {
+        let drawn = |half: f32, turn: f32| {
+            let mut overlay = Overlay::default();
+            star(&mut overlay, (100.0, 100.0), half, turn, 1.0);
+            overlay.quads().to_vec()
+        };
+        assert!(drawn(1.0, 0.0).is_empty());
+        let all = drawn(40.0, 0.3);
+        assert!(all.len() > 60 && all != drawn(40.0, 0.5));
+        let out = |at: f32| (at - 100.0).abs() < 42.0;
+        assert!(
+            all.iter()
+                .all(|quad| out(quad.at.0) && out(quad.at.1) && quad.size.0 >= 0.0)
+        );
     }
 
     #[test]

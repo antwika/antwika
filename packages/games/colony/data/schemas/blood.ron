@@ -1,7 +1,8 @@
 // Blood lying on the floor from a bleeding wound (D-427), for the ticks
 // `left` before it is gone: how `much` of it, in drops, and so of what `size`
 // it is, 0 a drop, 1 spots, 2 a splash, 3 a pool (D-602); and how it came to
-// look, `look`, four ways for each size but a pool's.
+// look, `look`, eight ways for each size but a pool's: four as it drips, and four
+// as it is flung, by the way of whoever bleeds (D-613).
 (name: "Blood", version: 2, fields: [
     (name: "left", kind: U32), (name: "much", kind: U32),
     (name: "size", kind: U32), (name: "look", kind: U32),

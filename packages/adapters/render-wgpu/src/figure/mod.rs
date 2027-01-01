@@ -10,6 +10,7 @@ mod drawn;
 pub mod large;
 pub mod paint;
 pub mod sheet;
+mod stains;
 pub mod tiles;
 
 use crate::Image;
@@ -140,6 +141,9 @@ pub struct Figure {
     /// The shape keys its looks put on (D-595), such as an eye shut: of each list
     /// the first whose look, by its name, is what it is to be; none, if empty.
     pub poses: Vec<Vec<(String, String, String)>>,
+    /// The places nothing is drawn at while a look is so (D-620), each the look, what it
+    /// is and the place; but for what is held there, and what is there for that look.
+    pub gone: Vec<(String, String, String)>,
     pub clips: BTreeMap<String, Clip>,
     /// How wide and deep its shadow is.
     pub shadow: (f32, f32),
@@ -195,6 +199,8 @@ pub struct Piece {
     /// Whether it is drawn on what is behind it, as an eye is (D-595): fitted to
     /// whole pixels, in its plain colours, and seen from its front alone.
     pub drawn: bool,
+    /// Whether it is drawn on what else is drawn so: a patch on an eye (D-620).
+    pub over: bool,
     /// How much larger it is, a step of fullness.
     pub grows: f32,
     /// A shape held or worn, by the look that names it.
@@ -319,6 +325,9 @@ pub struct Stance {
     /// How full its pack is, in steps.
     pub full: u8,
     pub clip: String,
+    /// What it was at just before, as it goes over to this (D-614): that clip, the
+    /// frame it was in, and how far over it is, in quarters.
+    pub after: Option<(String, u32, u8)>,
 }
 
 impl Clip {
@@ -543,6 +552,54 @@ impl Book {
         (0..32 * 32).map(pixel).collect()
     }
 
+    /// The one pose `over` of the way from one of `figure`'s movements to another,
+    /// each so far through (D-614).
+    fn between(
+        figure: &Figure,
+        (from, was): (&Clip, f32),
+        (to, is): (&Clip, f32),
+        over: f32,
+    ) -> Clip {
+        let even = |a: f32, b: f32, t: f32| a + (b - a) * t;
+        let places = figure.rest.iter().map(|(name, rest)| {
+            let of = |clip: &Clip, share| {
+                let at = clip.at(share, |key| key.places.get(name).copied(), mixed);
+                at.unwrap_or(*rest)
+            };
+            (name.clone(), mixed(of(from, was), of(to, is), over))
+        });
+        let much = |of: fn(&Key) -> &BTreeMap<String, f32>| {
+            let keys = from.keys.iter().chain(&to.keys);
+            let names = keys.flat_map(|(_, key)| of(key).keys().cloned());
+            let value = |name: String| {
+                let at = |clip: &Clip, share| {
+                    let at = clip.at(share, |key| of(key).get(&name).copied(), even);
+                    at.unwrap_or(0.0)
+                };
+                let value = even(at(from, was), at(to, is), over);
+                (name, value)
+            };
+            names.map(value).collect::<BTreeMap<String, f32>>()
+        };
+        let key = Key {
+            places: places.collect(),
+            tips: much(|key| &key.tips),
+            shapes: much(|key| &key.shapes),
+        };
+        // It sinks down and gets up, too.
+        let lies = (from.lies.is_some() || to.lies.is_some()).then(|| {
+            let (a, b) = (from.lies.unwrap_or_default(), to.lies.unwrap_or_default());
+            (even(a.0, b.0, over), mixed(a.1, b.1, over))
+        });
+        Clip {
+            lasts: 1.0,
+            frames: 1,
+            lies,
+            keys: vec![(0.0, key)],
+            ..Clip::default()
+        }
+    }
+
     /// Where each place of `figure` is, `share` of the way through `clip`.
     fn places(figure: &Figure, clip: &Clip, share: f32) -> BTreeMap<String, Place> {
         let own = |name: &String, rest: &Place| {
@@ -579,6 +636,16 @@ impl Book {
             return canvas.painted(self.ink);
         };
         let (share, blinks) = clip.share(frame);
+        let after = stance.after.as_ref();
+        let after = after.and_then(|after| Some((figure.clips.get(&after.0)?, after)));
+        let over = after.map(|(from, &(_, was, over))| {
+            let was = (from, from.share(was).0);
+            Self::between(figure, was, (clip, share), f32::from(over) / 4.0)
+        });
+        let (clip, share, blinks) = match &over {
+            Some(over) => (over, 0.0, false),
+            None => (clip, share, blinks),
+        };
         let places = Self::places(figure, clip, share);
         let rest = Self::places(figure, &Clip::default(), 0.0);
         let (lies, lifted) = clip.lies.unwrap_or_default();
@@ -617,15 +684,23 @@ impl Book {
             let posed = if poses.contains(&name) { 1.0 } else { 0.0 };
             moved.unwrap_or(0.0).max(posed)
         };
-        let there = |piece: &&Piece| {
-            piece.when.iter().all(|(name, may)| {
-                let (name, not) = match name.strip_prefix('!') {
-                    Some(name) => (name, true),
-                    None => (name.as_str(), false),
-                };
-                let own = own_looks.get(name).map_or("", String::as_str);
-                may.iter().any(|may| may == own) != not
+        let lost = |piece: &Piece| {
+            let at = piece.limb.as_ref().map_or(&piece.on, |limb| &limb.to);
+            figure.gone.iter().any(|(look, is, place)| {
+                let so = own_looks.get(look) == Some(is) && place == at;
+                so && piece.shape.is_empty() && !piece.when.iter().any(|it| it.0 == *look)
             })
+        };
+        let there = |piece: &&Piece| {
+            !lost(piece)
+                && piece.when.iter().all(|(name, may)| {
+                    let (name, not) = match name.strip_prefix('!') {
+                        Some(name) => (name, true),
+                        None => (name.as_str(), false),
+                    };
+                    let own = own_looks.get(name).map_or("", String::as_str);
+                    may.iter().any(|may| may == own) != not
+                })
         };
         let mut lay = |sheet: &Sheet,
                        looks: &dyn Fn(&str) -> Option<String>,
@@ -729,7 +804,7 @@ impl Book {
                 }
             }
             if piece.drawn {
-                face.push(drawn(&piece.sheets, &put, off));
+                face.push((piece.over, drawn(&piece.sheets, &put, off)));
             } else {
                 for sheet in &piece.sheets {
                     lay(sheet, &looks, &put, off);
@@ -753,9 +828,11 @@ impl Book {
             }
         }
         let mut picture = canvas.painted(self.ink);
-        for parts in face {
+        face.sort_by_key(|(over, _)| *over);
+        for (_, parts) in face {
             drawn::lay(&mut picture, parts, by);
         }
+        stains::lay(&mut picture, &stance.looks, self.ink, by);
         // Toward the viewer from the hand, and a little over it.
         for (tile, at) in lying {
             let (left, top) = (at.0.round() as i32 - 16 * by, at.1.round() as i32 - 19 * by);
@@ -909,6 +986,8 @@ pub(crate) mod tests {
                     "dig": (lasts: 1.0, frames: 4),
                     "craft": (lasts: 1.0, frames: 1),
                     "punch": (lasts: 1.0, frames: 4),
+                    "eat": (lasts: 1.0, frames: 1, keys: [(0.0, (places: {"hand": (9.0, 9.0, 16.0)}, tips: {"right": 1.0}))]),
+                    "eat~1": (lasts: 1.0, frames: 1),
                     "sleep": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 8.0, 5.0)))),
                     "dead": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 8.0, 5.0)))),
                 },
@@ -918,6 +997,7 @@ pub(crate) mod tests {
                 looks: [("coat", "Name", "index", ["red", "blue"]), ("hat", "", "", ["none"])],
                 acts: Some(("Mind", "task", ["dig", "stand", "sleep", "craft"])),
                 turned: {"craft": 4},
+                gone: [("lost", "on", "hand")],
                 there: "working",
                 sleeps: Some(("Rest", "asleep")),
                 falls: "Dead",
@@ -991,6 +1071,30 @@ pub(crate) mod tests {
 
     fn blue(it: &[u8]) -> bool {
         it[2] > it[0].max(it[1]).saturating_add(40)
+    }
+
+    #[test]
+    fn it_goes_over_from_one_movement_to_another_and_lacks_what_it_lost() {
+        // D-614: a quarter of the way is not yet the half, nor either end.
+        let book = book();
+        let over = |from: &str, to: &str, quarters: u8| {
+            let after = (quarters > 0).then(|| (from.to_string(), 0, quarters));
+            let stance = Stance { after, ..man(to) };
+            book.drawn(&stance, 0, 1)
+        };
+        let all: Vec<_> = (0..4).map(|nth| over("stand", "eat", nth)).collect();
+        let differ = |a: usize, b: usize| all[a] != all[b];
+        assert!(differ(0, 1) && differ(1, 2) && differ(2, 3) && differ(3, 0));
+        // It sinks down: neither upright nor lying.
+        let falls = over("stand", "dead", 2);
+        assert!(falls != over("", "stand", 0) && falls != over("", "dead", 0));
+        // One of no such movement is as it is.
+        assert_eq!(over("none", "eat", 2), over("", "eat", 0));
+        // D-620: with its hand lost there is no arm.
+        let mut lost = man("stand");
+        lost.looks.insert("lost".into(), "on".into());
+        let red = |stance: &Stance| count(&book.drawn(stance, 0, 1), red);
+        assert!(red(&lost) < red(&man("stand")));
     }
 
     #[test]

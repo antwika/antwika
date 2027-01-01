@@ -157,12 +157,12 @@
         // `odds` come to blows, a quarrel only with one it `hates` so much; a
         // friend within `joins_near` tiles of one that brawls takes its side
         // `joins` times in a hundred a second. Some eight to twelve seconds of
-        // it, a blow each second or so, a third of them on nothing, one in
+        // it, a blow each second or so, a quarter of them on nothing, one in
         // `tells` where it cannot be lived without; and no other for ten
         // minutes. Against the wild a dwarf strikes every three seconds, a
         // pick's blow a sixth of its speed harder than its fists, and one in three
         // of them tells, of a creature's one in fourteen.
-        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 120, "spent": 35, "rests": 9000, "brawl_every": 7, "strike_every": 45, "fists": 6, "pick_share": 6, "heft": 400, "misses": 32, "tells": 9, "wild_tells": 3, "beast_tells": 14, "staggers": 35, "watch_near": 8, "leaves": 35, "lingers": 45}),
+        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 120, "spent": 35, "rests": 9000, "brawl_every": 7, "strike_every": 45, "fists": 8, "pick_share": 6, "heft": 400, "misses": 28, "tells": 7, "wild_tells": 3, "beast_tells": 14, "staggers": 35, "watch_near": 8, "leaves": 35, "lingers": 45}),
         // Who knows of the dead, who misses them, and how grief wears off
         // (D-531 to D-533): one nothing to a dwarf weighs `stranger` on it,
         // kin `kin_grief` more. One that never came back is missed after
@@ -215,6 +215,9 @@
         (name: "injury", config: {"bruise_at": 2, "cut_at": 8, "deep_at": 15, "broken_at": 25,
             "bruise_heal": 1800, "cut_heal": 3600, "deep_heal": 9000, "broken_heal": 18000,
             "clots": 900,
+            // Of a hundred deep cuts and broken bones, so many are for good (D-620):
+            // an eye, a hand, a foot, or a scar.
+            "maims_deep": 45, "maims_broken": 80,
             // A deep cut bleeds its body dry unless it is sewn (D-571): of the
             // heart or the head, dead in some two minutes, of a limb in some four;
             // and what bleeds does not mend meanwhile. A lesser cut bleeds slower,
@@ -233,6 +236,8 @@
         (name: "slip", config: {"wet_odds": 40, "feet_odds": 20, "load_odds": 50, "pile_odds": 1500, "harm": 3, "harm_load": 200,
             // And over nothing at all, for each year past its prime (D-536).
             "age_odds": 8}),
+        // What sticks to them of what they do and get into (D-609).
+        (name: "grime", config: {"every": 6, "wears": 1}),
         // Work wears dwarves down, and they unwind (D-143).
         // The pastime a dwarf loves best gives it twice the joy (D-162).
         (name: "unwind", config: {"toil": 1, "toil_every": 3, "talk_joy": 2, "beauty_joy": 2, "favourite": 200}),

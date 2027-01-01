@@ -279,7 +279,9 @@ impl CpuKernel for Dig {
                 .age
                 .get(slot)
                 .map_or(0, |words| Age::read(words).years);
-            let speed = nature::paced(speed, frailty.vigour(years));
+            let lost = reading.maimed.get(slot).map(Maimed::read);
+            let able = colony_core::injury::handed(lost, frailty.vigour(years));
+            let speed = nature::paced(speed, able);
             // And by its practice at mining (D-428).
             let jobs = colony_core::practice::jobs(reading.skill.get(slot), roles::MINER);
             let speed = colony_core::practice::skilled(speed, jobs, practice);

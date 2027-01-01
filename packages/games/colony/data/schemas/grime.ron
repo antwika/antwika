@@ -1,0 +1,6 @@
+// What a body has on it from what it does and gets into (D-609), each from none to a
+// thousand: `blood`, its own, another's or off the floor; `dirt` of the ground, from
+// soil and falls; and `dust` of rock. It wears off, and water washes it off.
+(name: "Grime", version: 1, fields: [
+    (name: "blood", kind: U32), (name: "dirt", kind: U32), (name: "dust", kind: U32),
+])

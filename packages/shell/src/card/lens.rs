@@ -2,12 +2,10 @@
 //! large, what one owns, a fight counted, a choice weighed, the game's figures,
 //! and a word for the game itself.
 
+use super::toy::{self, BOX, GOLD, TRACE};
 use super::{BAD, FAINT, Faces, GOOD, INK, Look, eased_in, face, popped, rimmed, wide};
 use antwika_gui::{CELL, Rect, wrap};
 use antwika_render_wgpu::overlay::Overlay;
-
-const GOLD: [u8; 4] = [230, 205, 130, 255];
-const BOX: [u8; 4] = [52, 46, 62, 255];
 
 /// `text` no longer than fits in `room` at `scale`.
 fn cut(text: &str, room: f32, scale: f32) -> String {
@@ -65,10 +63,10 @@ pub(super) fn focus(
         };
         overlay.text((from, y), k, FAINT, label);
         for line in wrap(told, (room / (CELL.0 * k)).floor().max(4.0) as usize) {
-            y += 9.0 * k;
+            y += 10.5 * k;
             overlay.text((from + (1.0 - come) * 12.0 * k, y), k, INK, &line);
         }
-        y += 11.0 * k;
+        y += 13.0 * k;
     }
 }
 
@@ -91,14 +89,14 @@ pub(super) fn estate(
 ) {
     let size = 34.0 * k;
     let at = (area.x + size * 0.55, area.y + size * 0.55);
-    face(overlay, faces, who, "", at, size, k, popped(age, 0.2));
+    face(overlay, faces, who, "", at, size, k, (age, 0.2));
     let left = area.x + size + 10.0 * k;
     let counted = (total as f32 * eased_in(age, 0.5, 1.4)).round() as i64;
     overlay.text((left, area.y), k * 1.7, GOLD, &format!("{counted} coins"));
     overlay.text((left, area.y + 16.0 * k), k, INK, standing);
     // From the poorest to the richest, and where it stands.
     let (bar, y) = (area.x + area.w - left, area.y + 28.0 * k);
-    overlay.fill((left, y), (bar, 4.0 * k), [255, 255, 255, 36]);
+    overlay.fill((left, y), (bar, 4.0 * k), TRACE);
     let share = 1.0 - rank as f32 / all.saturating_sub(1).max(1) as f32;
     let along = share * eased_in(age, 0.8, 0.9);
     overlay.fill((left, y), (bar * along, 4.0 * k), GOLD);
@@ -119,7 +117,13 @@ pub(super) fn estate(
         let y = top + nth as f32 * step;
         let long = area.w * 0.96 * (*worth as f32 / most) * come;
         let high = step - 3.0 * k;
-        overlay.fill((area.x, y), (long, high), [230, 205, 130, 46]);
+        toy::rounded(
+            overlay,
+            (area.x, y),
+            (long, high),
+            2.0 * k,
+            [232, 184, 88, 24],
+        );
         let tile = look.and_then(faces);
         tile.into_iter()
             .for_each(|tile| overlay.icon((area.x, y), (high, high), tile));
@@ -164,8 +168,16 @@ pub(super) fn fight(
         let left = area.x + half * nth as f32;
         let side = if nth == 0 { 1.0 } else { -1.0 };
         let at = (left + half / 2.0 + shiver * side, area.y + size * 0.55);
-        let pop = popped(age, 0.25 + nth as f32 * 0.25);
-        face(overlay, faces, *who, name, at, size, k, pop);
+        face(
+            overlay,
+            faces,
+            *who,
+            name,
+            at,
+            size,
+            k,
+            (age, 0.25 + nth as f32 * 0.25),
+        );
         let mut y = area.y + size + 18.0 * k;
         let room = half - 12.0 * k;
         for (label, value, ink) in [("blows", struck[nth], INK), ("harm done", harm[nth], BAD)] {
@@ -174,19 +186,28 @@ pub(super) fn fight(
             let told = shown.to_string();
             overlay.text((left + room - wide(&told, k), y), k, ink, &told);
             y += 9.0 * k;
-            overlay.fill((left + 4.0 * k, y), (room, 5.0 * k), [255, 255, 255, 26]);
+            overlay.fill((left + 4.0 * k, y), (room, 5.0 * k), TRACE);
             let long = room * value as f32 / most * count;
-            overlay.fill((left + 4.0 * k, y), (long, 5.0 * k), ink);
-            y += 10.0 * k;
+            toy::bar(overlay, (left + 4.0 * k, y), (long, 5.0 * k), ink, (k, age));
+            y += 11.0 * k;
         }
         let dressed = (age - 2.6) / 0.3;
         for (row, wound) in wounds[nth].iter().enumerate() {
             if dressed > row as f32 && y + 8.0 * k < area.y + area.h {
                 overlay.text((left + 4.0 * k, y), k, BAD, &cut(wound, room, k));
-                y += 10.0 * k;
+                y += 11.0 * k;
             }
         }
     }
+    // Who had the worst of it is patched up.
+    if harm[0] != harm[1] && age > 2.5 {
+        let worst = if harm[0] > harm[1] { 1.5 } else { 0.5 };
+        let at = (area.x + half * worst + size * 0.38, area.y + size * 0.22);
+        toy::plaster(overlay, at, k, popped(age, 2.5).max(0.05));
+    }
+    let burst = size * 0.5 * popped(age, 0.55) * (1.0 + 0.06 * (age * 7.0).sin());
+    let middle = (area.x + half, area.y + size * 0.55);
+    crate::variety::star(overlay, middle, burst.max(0.1), age * 0.7, 1.0);
     let large = 3.0 * k * popped(age, 0.6).max(0.02);
     let middle = (area.x + half, area.y + size * 0.55 - CELL.1 * large / 2.0);
     rimmed(overlay, middle, large, [250, 90, 70, 255], "VS");
@@ -203,7 +224,7 @@ pub(super) fn choice(
 ) {
     let size = 40.0 * k;
     let at = (area.x + size * 0.55, area.y + size * 0.55);
-    face(overlay, faces, who, "", at, size, k, popped(age, 0.2));
+    face(overlay, faces, who, "", at, size, k, (age, 0.2));
     // It thinks: three dots, one after another, till it has weighed them.
     let dots = ((age * 4.0) as usize % 4).min(3);
     let thinks = if age < 1.4 {
@@ -226,9 +247,9 @@ pub(super) fn choice(
         let right = area.x + area.w - wide(&told, k * 1.2);
         overlay.text((right, y), k * 1.2, ink, &told);
         let y = y + 11.0 * k;
-        overlay.fill((area.x, y), (area.w, 6.0 * k), [255, 255, 255, 26]);
+        overlay.fill((area.x, y), (area.w, 8.0 * k), TRACE);
         let long = area.w * (*score).max(0) as f32 / most * grown;
-        overlay.fill((area.x, y), (long, 6.0 * k), ink);
+        toy::bar(overlay, (area.x, y), (long, 8.0 * k), ink, (k, age));
     }
 }
 
@@ -247,7 +268,7 @@ pub(super) fn figures(
         1
     };
     let down = rows.len().div_ceil(across).max(1);
-    let (w, h) = (area.w / across as f32, area.h / down as f32);
+    let (w, h) = (area.w / across as f32, (area.h / down as f32).min(40.0 * k));
     for (nth, (name, value)) in rows.iter().enumerate() {
         let come = eased_in(age, 0.3 + nth as f32 * 0.25, 0.3);
         if come <= 0.0 {
@@ -258,9 +279,11 @@ pub(super) fn figures(
         let rolled = eased_in(age, 0.3 + nth as f32 * 0.25, 1.3);
         let told = (*value as f64 * f64::from(rolled)).round() as i64;
         let large = (h / 20.0).min(2.6 * k).max(k);
-        overlay.fill((x, y), (2.0 * k, h - 5.0 * k), [r, g, b, 255]);
+        let size = (w - 4.0 * k, h - 4.0 * k);
+        toy::rounded(overlay, (x, y), size, 2.0 * k, [r, g, b, 18]);
+        overlay.fill((x, y + 2.0 * k), (2.5 * k, h - 8.0 * k), [r, g, b, 255]);
         overlay.text((x + 6.0 * k, y), large, INK, &told.to_string());
-        let under = y + (CELL.1 + 1.0) * large;
+        let under = y + (CELL.1 + 2.0) * large;
         overlay.text((x + 6.0 * k, under), k, FAINT, &cut(name, w - 8.0 * k, k));
     }
 }

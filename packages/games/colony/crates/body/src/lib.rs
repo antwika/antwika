@@ -9,6 +9,7 @@ mod aging;
 mod arrive;
 mod burn;
 mod fray;
+mod grime;
 mod injury;
 mod melee;
 mod slip;
@@ -43,6 +44,17 @@ pub const INJURY_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<Injure>,
+};
+
+/// The `grime` system.
+pub const GRIME_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("grime"),
+    reads: FfiSlice::new(&colony_core::grime::GrimeReads::NAMES),
+    writes: FfiSlice::new(&colony_core::grime::GrimeWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::grime::GrimeWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<grime::Soiling>,
 };
 
 /// The `slip` system.

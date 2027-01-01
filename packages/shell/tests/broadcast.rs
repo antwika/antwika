@@ -148,7 +148,10 @@ fn the_channel_stays_on_while_something_is_shown_again() {
     let mut assets = assets(&session);
     // Whatever happens, as soon as it can be.
     let inspect = assets.appearance.inspect.as_mut().unwrap();
-    inspect.broadcast.as_mut().unwrap().replays = Some((1, 1));
+    inspect.broadcast.as_mut().unwrap().replays = Some(antwika_render_wgpu::appearance::Replays {
+        of: (0..60).map(|what| (what, 2)).collect(),
+        apart: 1,
+    });
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let world = session.world();
@@ -624,7 +627,11 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
     }
     let details = links.into_iter().flatten().chain(&cast.details);
     for line in stories.chain(scenes).chain(details) {
-        assert!(line.is_ascii(), "the font has no more: {line}");
+        let font = antwika_render_wgpu::font::Font::default();
+        assert!(
+            line.chars().all(|it| font.has(it)),
+            "not in the font: {line}"
+        );
         for part in line.split('{').skip(1) {
             let word = part.split('}').next().unwrap();
             assert!(known.contains(&word), "{word} in {line}");
@@ -1111,7 +1118,8 @@ fn what_is_told_away_from_the_colony_has_it_wait() {
     assert_eq!(titles[0], "WHO RULES, AND HOW", "{titles:?}");
     assert!(titles.len() > 1, "{titles:?}");
     assert!(still > 600, "{still} frames of rest");
-    assert!(pages.iter().any(|(_, page)| *page > 0), "{pages:?}");
+    // One picture of each at a time (D-608).
+    assert!(pages.iter().all(|(_, page)| *page == 0), "{pages:?}");
     assert!(director.tempo() > 0.0 || director.shot().unwrap().studio);
     // And on a tall screen, where the view is over its picture and not beside.
     let mut director = Director::new(&eyes, camera, 0);
@@ -1219,8 +1227,8 @@ fn two_that_come_to_blows_are_shown_in_blood_and_dust_and_what_came_of_it_counte
     let said = said.unwrap().join("\n");
     assert!(said.contains("[FISTS]"), "{said}");
     assert!(said.contains("[AFTER THE FIGHT]"), "{said}");
-    // And, that being grave, once more, slowly (D-581).
-    assert!(said.contains("[REPLAY]"), "{said}");
+    // Not once more: the first blow is the least of it (D-606).
+    assert!(!said.contains("[REPLAY]"), "{said}");
     assert!(bloody > 200, "{bloody} pixels of it");
 }
 

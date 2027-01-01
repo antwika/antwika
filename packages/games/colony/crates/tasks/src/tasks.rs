@@ -8218,9 +8218,12 @@ fn mind<'a>(
             // Nor one on the ground (D-604).
             let stride = reading.stride.get(slot).map(Stride::read);
             let sits = stride.is_some_and(|it| it.how == colony_core::feel::SITS);
+            // Nor one that nurses what hurts, but to run or fight for its life (D-612).
+            let nurses = stride.is_some_and(|it| it.how == colony_core::feel::NURSES);
+            let nurses = nurses && !matches!(chosen.task, FLEE | FIGHT);
             let gapes = (bystanders.contains_key(&slot) || sits)
-                && !pressed
                 && !words::tasks::URGENT.contains(&chosen.task);
+            let gapes = (gapes || nurses) && !pressed;
             let brawls = brawling.contains_key(&slot) || gapes;
             if brawls {
                 target.hold = target.hold.max(now.saturating_add(2));

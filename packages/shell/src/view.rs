@@ -136,7 +136,7 @@ fn flying(
     stains: &mut Stains,
     eyes: Option<crate::Eyes<'_>>,
     (camera, size, level): (&Camera, (u32, u32), i32),
-    blend: f32,
+    (blend, passed): (f32, f32),
     drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
 ) -> (Overlay, Overlay) {
     let mut layers = <(Overlay, Overlay)>::default();
@@ -146,6 +146,15 @@ fn flying(
         crate::burst::bursts(&mut layers, stains, eyes, sight, blend, drawn);
     });
     let (decals, mut flies) = layers;
+    let brawls = eyes
+        .as_ref()
+        .is_some_and(|eyes| crate::burst::brawls(eyes, (camera, size, level)));
+    // Closing in, and opening again after (D-611).
+    let to = f32::from(u8::from(brawls));
+    stains.tunnel += (to - stains.tunnel) * (1.0 - (-2.5 * passed).exp());
+    if stains.tunnel > 0.01 {
+        flies.tunnel(size, stains.tunnel * 0.8);
+    }
     flies.append(overlay);
     (flies, decals)
 }
@@ -439,7 +448,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         &mut Stains::default(),
         crate::eyes(world, inspect, position),
         (&camera, options.size, options.level),
-        0.0,
+        (0.0, 9.0),
         &|entity| scene.drawn_at(entity, 0.0),
     );
     let background = assets.appearance.background;
@@ -553,7 +562,7 @@ pub fn televised(
             &mut stains,
             crate::eyes(world, inspect, position),
             (&camera, size, level),
-            1.0,
+            (1.0, every),
             &|entity| scene.drawn_at(entity, 1.0),
         );
         let image = render_offscreen(
@@ -1375,7 +1384,7 @@ impl View {
             &mut self.stains,
             crate::eyes(world, self.inspect.as_ref(), &self.position),
             (&self.shown, screen, level),
-            blend,
+            (blend, passed),
             &|entity| scene.drawn_at(entity, blend),
         );
         let mut overlay = overlay;
@@ -1545,6 +1554,7 @@ fn aired(
     let shot = director.shot();
     let seen = shot.zip(director.camera()).into_iter();
     seen.for_each(|(shot, (camera, level))| {
+        director.zoned(overlay, (&camera, size, level));
         // A map over the level, coming up as it is told of (D-563).
         let since = shot.age - shot.lands - 0.8;
         let share = (since / 1.2).clamp(0.0, 1.0) * 0.8;

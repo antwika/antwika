@@ -76,6 +76,8 @@ colony-land = { path = "packages/games/colony/crates/land" }
 colony-body = { path = "packages/games/colony/crates/body" }
 colony-mood = { path = "packages/games/colony/crates/mood" }
 colony-craft = { path = "packages/games/colony/crates/craft" }
+# Reads font files and paints their characters (D-605); winit has it already.
+ab_glyph = "0.2"
 blake3 = { version = "1", default-features = false }
 libloading = "0.9"
 png = "0.18"

@@ -151,20 +151,28 @@ pub fn messes(bloods: antwika_abi::kernel::ColumnRef<'_>) -> impl Iterator<Item 
 
 /// The blood that lies where `had` did once `drips` more have fallen there, of `most`
 /// at the most: a drop `drop_lasts`, each more `each` longer, up to `pool_lasts`;
-/// it looks as it did, or, larger, as `roll` draws it.
+/// it looks as it did, or, larger, as `roll` draws it if it stood still; on its `way`,
+/// as what is flung that way does (D-613): along a row, a column, or either diagonal.
 #[must_use]
 pub fn shed(
     had: Option<Blood>,
     (drips, most): (u32, u32),
     (drop_lasts, each, pool_lasts): (u32, u32, u32),
-    roll: u32,
+    (roll, way): (u32, (i32, i32)),
 ) -> Blood {
     let old = had.unwrap_or_default();
     let much = old.much.max(old.much.saturating_add(drips).min(most));
     let lasts = drop_lasts.saturating_add(much.saturating_sub(1).saturating_mul(each));
     let size = size(much);
     let grew = had.is_none() || size != old.size;
-    let look = size.saturating_mul(4).saturating_add(roll % 4);
+    let look = match (way.0.signum(), way.1.signum()) {
+        (0, 0) => roll % 4,
+        (_, 0) => 4,
+        (0, _) => 5,
+        (x, y) if x == y => 6,
+        _ => 7,
+    };
+    let look = size.saturating_mul(8).saturating_add(look);
     Blood {
         left: lasts.min(pool_lasts).max(old.left),
         much,
@@ -189,6 +197,30 @@ pub fn drains(
         _ => cut,
     };
     bleeding.then_some(every.max(1))
+}
+
+/// In hundredths, what one with a hand lost does of what it could (D-620).
+pub const ONE_HANDED: u32 = 75;
+
+/// What one can do with the hands it has, of `plain`.
+#[must_use]
+pub fn handed(maimed: Option<Maimed>, plain: u32) -> u32 {
+    match maimed {
+        Some(lost) if lost.hand => plain.saturating_mul(ONE_HANDED) / 100,
+        _ => plain,
+    }
+}
+
+/// What a wound of `kind` may take for good of one of so many `odds`, in hundredths,
+/// if `roll` has it (D-620).
+#[must_use]
+pub fn maims(kind: u32, (deep, broken): (u32, u32), roll: u32) -> bool {
+    let odds = match kind {
+        DEEP_CUT => deep,
+        BROKEN => broken,
+        _ => 0,
+    };
+    roll % 100 < odds
 }
 
 antwika_abi::reads! {
@@ -223,6 +255,7 @@ antwika_abi::writes! {
         blood: crate::Blood,
         lame: crate::Lame,
         harm: crate::Harm,
+        maimed: crate::Maimed,
     }
     spawns {
         tile: crate::Tile,
@@ -236,14 +269,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_worse_a_wound_the_sooner_it_is_for_good() {
+        // D-620.
+        let of = |kind: u32| (0..100).filter(|&roll| maims(kind, (30, 70), roll)).count();
+        assert_eq!([CUT, DEEP_CUT, BROKEN].map(of), [0, 30, 70]);
+        let lost = |hand: bool| {
+            let maimed = Maimed {
+                hand,
+                ..Maimed::default()
+            };
+            handed(Some(maimed), 100)
+        };
+        assert_eq!((lost(true), lost(false), handed(None, 100)), (75, 100, 100));
+    }
+
+    #[test]
     fn blood_is_a_drop_then_spots_and_of_a_deep_cut_a_splash_then_a_pool() {
         let lasts = (900, 500, 27000);
-        let drop = shed(None, drips(CUT), lasts, 6);
+        let drop = shed(None, drips(CUT), lasts, (6, (0, 0)));
         assert_eq!((drop.left, drop.much, drop.size, drop.look), (900, 1, 0, 2));
         let sizes = |kind: u32| -> Vec<u32> {
             let mut blood = None;
             let grown = (0..30).map(|roll| {
-                let more = shed(blood, drips(kind), lasts, roll);
+                let more = shed(blood, drips(kind), lasts, (roll, (0, 0)));
                 blood = Some(more);
                 more.size
             });
@@ -260,7 +308,10 @@ mod tests {
             size: 3,
             look: 13,
         };
-        let more = shed(Some(pool), drips(CUT), lasts, 2);
+        for (way, look) in [((1, 0), 4), ((0, -1), 5), ((-1, -1), 6), ((1, -1), 7)] {
+            assert_eq!(shed(None, drips(CUT), lasts, (1, way)).look, look);
+        }
+        let more = shed(Some(pool), drips(CUT), lasts, (2, (0, 0)));
         assert_eq!((more.look, more.much), (13, 40));
     }
 }

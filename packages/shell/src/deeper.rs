@@ -930,9 +930,14 @@ pub(crate) fn made(
 
 /// A walk through the place: where the most of each thing there is a stop for
 /// is, from the top down; none, if there is hardly anything to see.
-pub(crate) fn tour(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
+pub(crate) fn tour(eyes: &Eyes<'_>, view: (f32, f32), lot: usize) -> Option<Vec<Stopover>> {
     let lived = eyes.lived();
-    let mut stops = stops(eyes, &eyes.deeper()?.tour, &|at| lived.contains(&at.2), lot)?;
+    let mut stops = stops(
+        eyes,
+        &eyes.deeper()?.tour,
+        &|at| lived.contains(&at.2),
+        (view, lot),
+    )?;
     // As many as one walks, not always the same.
     while stops.len() > STOPS.1 {
         stops.remove(lot % stops.len());
@@ -942,7 +947,7 @@ pub(crate) fn tour(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
 
 /// A walk from district to district, as the architect has laid them out: each
 /// where the most of it is, on whichever level (D-564).
-pub(crate) fn districts(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
+pub(crate) fn districts(eyes: &Eyes<'_>, view: (f32, f32), lot: usize) -> Option<Vec<Stopover>> {
     let (key, says) = eyes.deeper()?.districts.as_ref()?;
     let at = eyes.inspect.heats.iter().position(|it| it.key == *key)?;
     let heat = &eyes.inspect.heats[at];
@@ -971,10 +976,13 @@ pub(crate) fn districts(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
         let middle = (sum.0 / many, sum.1 / many);
         let middle = eyes.seen(middle, level, Some(&tiles)).unwrap_or(middle);
         let with = [
-            ("count", tiles.len().to_string()),
+            (
+                "count",
+                seen_from(middle, view, tiles.iter().copied()).to_string(),
+            ),
             ("level", level.to_string()),
         ];
-        walk.extend(said(say, lot, &with).map(|line| Stopover {
+        walk.extend(said(say, lot, &with).map(single).map(|line| Stopover {
             title: title.clone(),
             line,
             at: middle,
@@ -988,7 +996,12 @@ pub(crate) fn districts(eyes: &Eyes<'_>, lot: usize) -> Option<Vec<Stopover>> {
 
 /// A walk through `place`, just found (D-564): what it is, what is in it, from
 /// the top down, and how deep it goes.
-pub(crate) fn found(eyes: &Eyes<'_>, place: Entity, lot: usize) -> Option<Vec<Stopover>> {
+pub(crate) fn found(
+    eyes: &Eyes<'_>,
+    place: Entity,
+    view: (f32, f32),
+    lot: usize,
+) -> Option<Vec<Stopover>> {
     let deeper = eyes.deeper()?;
     let says = Says {
         report: eyes.report()?,
@@ -1023,9 +1036,33 @@ pub(crate) fn found(eyes: &Eyes<'_>, place: Entity, lot: usize) -> Option<Vec<St
         })
     };
     let mut walk: Vec<Stopover> = stop("found_in", top).into_iter().collect();
-    walk.extend(stops(eyes, &deeper.found, &within, lot)?);
+    walk.extend(stops(eyes, &deeper.found, &within, (view, lot))?);
     walk.extend(stop("found_down", top + high - 1).filter(|_| high > 1));
     Some(walk)
+}
+
+/// How many of the tiles `all` there are in a view that reaches so far from its
+/// `middle`, across and down: what is counted is what is seen, one a tile (D-616).
+fn seen_from(middle: (f32, f32), view: (f32, f32), all: impl Iterator<Item = (i32, i32)>) -> usize {
+    let off = |at: i32, middle: f32| (at as f32 - middle).abs();
+    let all = all.filter(|at| off(at.0, middle.0) <= view.0 && off(at.1, middle.1) <= view.1);
+    all.collect::<BTreeSet<_>>().len()
+}
+
+/// `line`, with one of a thing not said as of many: `1 beds`.
+fn single(line: String) -> String {
+    let mut words: Vec<String> = line.split(' ').map(String::from).collect();
+    let one = words.iter().position(|word| word == "1");
+    let named = one.and_then(|at| {
+        let next = words.iter_mut().skip(at + 1).take(2);
+        next.into_iter()
+            .find(|word| word.trim_end_matches(['!', '.', ',']).ends_with('s'))
+    });
+    named.into_iter().for_each(|word| {
+        let at = word.trim_end_matches(['!', '.', ',']).len() - 1;
+        word.remove(at);
+    });
+    words.join(" ")
 }
 
 /// Where the most of what each of `stops` is of are near each other, of those
@@ -1034,7 +1071,7 @@ fn stops(
     eyes: &Eyes<'_>,
     stops: &[Stop],
     within: &dyn Fn(&(f32, f32, i32)) -> bool,
-    lot: usize,
+    (view, lot): ((f32, f32), usize),
 ) -> Option<Vec<Stopover>> {
     let (place, x, y, z) = &eyes.report()?.place;
     let mut walk: Vec<Stopover> = Vec::new();
@@ -1047,16 +1084,20 @@ fn stops(
                 .as_ref()
                 .is_none_or(|(field, is)| word(eyes.world, &stop.of, slot, field) == Some(*is))
         });
-        // What moves has no tile of its own, but it is somewhere.
+        // What moves has no tile of its own, but it is somewhere; what is carried
+        // or put away is none of the place (D-616).
         let at = |slot: u32| {
             let get = |field: &str| Some(word(eyes.world, place, slot, field)?.cast_signed());
             let tile = || Some((get(x)? as f32, get(y)? as f32, get(z)?));
             tile().or_else(|| {
-                let (_, (at, level)) = eyes.find(eyes.entity(slot))?;
-                Some((at.0, at.1, level))
+                let (holder, (at, level)) = eyes.find(eyes.entity(slot))?;
+                (holder.slot == slot).then_some((at.0, at.1, level))
             })
         };
-        let there: Vec<(f32, f32, i32)> = fits.filter_map(at).filter(within).collect();
+        let there = fits.filter_map(at).filter(within);
+        // Of what lies under the fog nobody knows (D-607).
+        let there = there.filter(|it| eyes.lit(((it.0, it.1), it.2)));
+        let there: Vec<(f32, f32, i32)> = there.collect();
         // Those near each, and the one with the most.
         let near = |of: &(f32, f32, i32)| -> Vec<(f32, f32)> {
             let close = there
@@ -1070,17 +1111,25 @@ fn stops(
         let close = near(most);
         let many = close.len() as f32;
         let sum = close.iter().fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+        let middle = (sum.0 / many, sum.1 / many);
+        // So many as are seen from there, not all there are on any level (D-616).
+        let level = there.iter().filter(|it| it.2 == most.2);
+        let tiles = level.map(|it| (it.0.round() as i32, it.1.round() as i32));
         let with = [
-            ("count", there.len().to_string()),
+            ("count", seen_from(middle, view, tiles).to_string()),
             ("level", most.2.to_string()),
         ];
-        walk.extend(said(&stop.say, lot, &with).map(|line| Stopover {
-            title: stop.title.clone(),
-            line,
-            at: (sum.0 / many, sum.1 / many),
-            level: most.2,
-            heat: None,
-        }));
+        walk.extend(
+            said(&stop.say, lot, &with)
+                .map(single)
+                .map(|line| Stopover {
+                    title: stop.title.clone(),
+                    line,
+                    at: middle,
+                    level: most.2,
+                    heat: None,
+                }),
+        );
     }
     walk.sort_by_key(|stop| stop.level);
     Some(walk)

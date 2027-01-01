@@ -707,7 +707,7 @@ pub fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> 
                 x,
                 y,
                 z,
-                period: 4,
+                period: 5,
                 ..Walker::default()
             }
             .to_words(),

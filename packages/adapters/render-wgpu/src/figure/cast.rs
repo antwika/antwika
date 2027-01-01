@@ -29,6 +29,10 @@ const IDLE: u32 = 20;
 /// few milliseconds on a phone, whose frames a brawl of five a frame held up
 /// (D-584).
 const NEW: usize = 1;
+/// The ticks it takes to go over from one movement to another (D-614).
+const OVER: f32 = 4.0;
+/// The ticks it does what it is at one way, before it may another (D-614).
+const WAYS: u64 = 66;
 /// How high a thing thrown flies, in tiles.
 const ARC: f32 = 0.7;
 /// The steps a pack swells in.
@@ -178,8 +182,11 @@ struct Actor {
     /// The pixels it had walked at the tick before, and walks in this.
     walked: (f32, f32),
     still: u32,
-    /// What it was last drawn as.
+    /// What it was last drawn as, and in which frame of its movement.
     shown: Option<Of>,
+    frame: u32,
+    /// The movement it was at before this, and the frame it was in then.
+    after: Option<(String, u32)>,
 }
 
 /// What one in a fight is at (D-584): the one it is at, the number of its move,
@@ -539,8 +546,8 @@ impl Cast {
             clip.as_str()
         } else if gait != Gait::Stands {
             goes.unwrap_or("walk")
-        } else if let Some("sit") = goes {
-            "sit"
+        } else if let Some(down @ ("sit" | "nurse")) = goes {
+            down
         } else if let Some(clip) = self.stands_by(world, slot) {
             clip
         } else if let Some((by, clips)) = reads.acts.as_ref().filter(|_| set(reads.there)) {
@@ -564,13 +571,34 @@ impl Cast {
             (true, ..) => "load",
             (_, true, true) => "both",
             (_, true, _) => "held",
-            _ => return stance,
+            _ => {
+                stance
+                    .clip
+                    .extend(blow.is_none().then(|| self.another(&stance, slot)));
+                return stance;
+            }
         };
         let own = std::mem::replace(&mut stance.clip, format!("{clip}-{bears}"));
         if self.book.clip(&stance).is_none() {
             stance.clip = own;
         }
         stance
+    }
+
+    /// The other way the one in `slot` does what it is at for now, by what its
+    /// movement's name ends in, if there are any: one after another, its own of all
+    /// the most often (D-614).
+    fn another(&self, stance: &Stance, slot: u32) -> String {
+        let figure = self.book.file.figures.get(&stance.figure);
+        let named = |nth: &u32| format!("{}~{nth}", stance.clip);
+        let has = |nth: &u32| figure.is_some_and(|it| it.clips.contains_key(&named(nth)));
+        let many = (1..).take_while(has).count() as u32;
+        let turn = (self.tick + u64::from(slot) * 23) / WAYS;
+        let draw = (turn as u32 ^ slot.rotate_left(7)).wrapping_mul(0x9e37_79b9) >> 16;
+        match draw % (many + 2) {
+            nth if nth > 0 && nth <= many => format!("~{nth}"),
+            _ => String::new(),
+        }
     }
 
     /// What one by a fight does about it, by the name of its clip.
@@ -585,6 +613,7 @@ impl Cast {
     /// tile it works; none, if at nothing.
     fn looks_at(&self, world: &World, stage: &Stage, clip: &str) -> Option<u8> {
         let reads = self.reads.get(&stage.figure)?;
+        let clip = clip.split('~').next().unwrap_or(clip);
         if let Some(&way) = reads.turned.get(clip) {
             return Some(way);
         }
@@ -676,6 +705,12 @@ impl Cast {
                     .tick
                     .saturating_sub(u64::from(stage.entity.slot * 7 % 60)),
             };
+            // Over from what it was at to what it is at; but a blow is sudden.
+            let (frame, after) = match &was {
+                Some(was) if was.stance.clip == stance.clip => (was.frame, was.after.clone()),
+                Some(was) if !strikes => (0, Some((was.stance.clip.clone(), was.frame))),
+                _ => (0, None),
+            };
             let stance = match &was {
                 Some(was) if *was.stance == stance => Rc::clone(&was.stance),
                 _ => Rc::new(stance),
@@ -689,6 +724,8 @@ impl Cast {
                 walked: (walked % 4096.0, step),
                 still,
                 shown: was.and_then(|was| was.shown),
+                frame,
+                after,
                 stance,
             };
             self.actors.insert(entity, actor);
@@ -749,7 +786,21 @@ impl Cast {
             let frame = clip.map_or(0, |clip| {
                 clip.frame(fights.map_or(gone, |(share, _)| share * clip.lasts))
             });
-            let of = Of::Pose(Rc::clone(&actor.stance), frame, actor.way);
+            actor.frame = frame;
+            let long = self.tick.saturating_sub(actor.since) as f32 + blend;
+            let after = actor.after.take_if(|_| long < OVER);
+            let stance = after.as_ref().map_or_else(
+                || Rc::clone(&actor.stance),
+                |(from, was)| {
+                    let over = 1 + (long / OVER * 3.0) as u8;
+                    Rc::new(Stance {
+                        after: Some((from.clone(), *was, over.min(3))),
+                        ..(*actor.stance).clone()
+                    })
+                },
+            );
+            actor.after = after;
+            let of = Of::Pose(stance, frame, actor.way);
             // Too many new ones this frame: as it was, a frame longer.
             let late = cells.found(&of).is_none() && cells.drawn() >= NEW;
             let last = actor.shown.take().filter(|_| late);
@@ -1359,6 +1410,26 @@ mod tests {
     }
 
     #[test]
+    fn one_does_a_thing_now_this_way_and_now_that() {
+        // D-614: its own way the most often, and none at once with another.
+        let world = world();
+        let mut cast = cast(&world);
+        let of = |cast: &Cast, clip: &str, slot: u32| {
+            let stance = crate::figure::tests::man(clip);
+            cast.another(&stance, slot)
+        };
+        let mut ways = Vec::new();
+        for turn in 0..200 {
+            cast.tick = turn * WAYS;
+            ways.push((of(&cast, "eat", 1), of(&cast, "eat", 2)));
+            assert_eq!(of(&cast, "dig", 1), "");
+        }
+        let other = ways.iter().filter(|it| it.0 == "~1").count();
+        assert!((30..100).contains(&other), "{other}");
+        assert!(ways.iter().any(|it| it.0 != it.1));
+    }
+
+    #[test]
     fn one_goes_about_as_it_will_and_bears_what_it_has_before_it() {
         // D-604: the game's own dwarf, by what its figure names.
         let text = include_str!("../../../../games/colony/data/figures.ron");
@@ -1366,7 +1437,7 @@ mod tests {
         for of in ["dwarf", "child"] {
             let figure = &file.figures[of];
             let (_, _, ways) = figure.gaits.as_ref().unwrap();
-            assert_eq!(ways.last().map(String::as_str), Some("sit"));
+            assert_eq!(ways[3..], ["sit", "nurse"]);
             for clip in ways[..3].iter().map(String::as_str).chain(["stand"]) {
                 let clips: Vec<String> = ["", "-held", "-both", "-load"]
                     .map(|bears| format!("{clip}{bears}"))

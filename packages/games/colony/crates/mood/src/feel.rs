@@ -382,6 +382,22 @@ impl CpuKernel for Feel {
             .filter(|(_, _, dwarf)| dwarf.working && dwarf.task != UNWIND)
             .map(|it| it.0)
             .collect();
+        // What each was hurt by just now, and the wounds it has, a deep one three.
+        let hurts: BTreeMap<u32, u32> = entries(notes)
+            .map(|(_, words)| Note::read(words))
+            .filter(|note| when.wrapping_sub(note.when) == 1 && note.what == chronicle::HURT)
+            .map(|note| (note.who.slot, u32::try_from(note.amount).unwrap_or(0)))
+            .collect();
+        let mut wounds: BTreeMap<u32, u32> = BTreeMap::new();
+        for (part, words) in entries(reading.wound) {
+            let much = match Wound::read(words).kind {
+                colony_core::injury::CUT => 1,
+                colony_core::injury::DEEP_CUT | colony_core::injury::BROKEN => 3,
+                _ => 0,
+            };
+            let all = wounds.entry(links.body(part).unwrap_or(part)).or_default();
+            *all = all.saturating_add(much);
+        }
         let felled: BTreeSet<u32> = entries(notes)
             .map(|(_, words)| Note::read(words))
             .filter(|note| when.wrapping_sub(note.when) == 1)
@@ -1128,7 +1144,7 @@ impl CpuKernel for Feel {
             // On the ground, for a while (D-604).
             let was = value_mut(strides, slot).map(|words| Stride::read(words));
             let was = was.filter(|it| {
-                it.how == colony_core::feel::SITS && it.until.wrapping_sub(when) < SPELL_MOST
+                it.how >= colony_core::feel::SITS && it.until.wrapping_sub(when) < SPELL_MOST
             });
             let fell = felled.contains(&slot);
             let weary = reading.rest.get(slot).map(Rest::read);
@@ -1141,6 +1157,33 @@ impl CpuKernel for Feel {
             let free = new && !at_it.contains(&slot) && !hurries;
             let sits =
                 colony_core::feel::sits(fell, free, weary, random_u32(kernel_seed, tick, slot, 68));
+            // Hurt, or out of a fight, it is not fit for anything for a while (D-612).
+            let fight = reading.fighter.get(slot).map(Fighter::read);
+            let fights = fight.is_some_and(|it| it.ended == 0);
+            let fought = fight.is_some_and(|it| it.ended > 0 && when.wrapping_sub(it.ended) == 1);
+            let harm = hurts.get(&slot).copied().unwrap_or(0);
+            let long = colony_core::feel::nurses(
+                harm,
+                fought,
+                wounds.get(&slot).copied().unwrap_or(0),
+                random_u32(kernel_seed, tick, slot, 69),
+            );
+            let long = long.filter(|_| !fights && living(slot));
+            let was = if let Some(long) = long {
+                // Not sooner well for another knock.
+                let until = was.filter(|it| it.how == colony_core::feel::NURSES);
+                let until = until
+                    .map_or(0, |it| it.until)
+                    .max(when.saturating_add(long));
+                Some(Stride {
+                    how: colony_core::feel::NURSES,
+                    share: 0,
+                    until,
+                })
+            } else {
+                was
+            };
+            let sits = sits.filter(|_| was.is_none_or(|it| it.how == colony_core::feel::SITS));
             let goes = match (was.filter(|_| !hurries), sits) {
                 (_, Some(long)) => Stride {
                     how: colony_core::feel::SITS,

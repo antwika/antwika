@@ -142,6 +142,8 @@ impl Eyes<'_> {
                 })?;
                 let other = named(self.world, &notes.component, slot, &notes.other);
                 let (_, (at, level)) = self.find(who)?;
+                // What nobody has seen is not told of (D-607).
+                (self.ours(who) || self.lit((at, level))).then_some(())?;
                 Some(Event {
                     of: Of::Story(story),
                     who,
@@ -155,6 +157,30 @@ impl Eyes<'_> {
             .collect();
         events.sort_by_key(|event| event.when);
         events
+    }
+
+    /// Whether `at` on its level lies under no fog: what nobody has found is neither
+    /// shown nor spoken of (D-607).
+    pub(crate) fn lit(&self, (at, level): ((f32, f32), i32)) -> bool {
+        self.known((at.0.round() as i32, at.1.round() as i32), level)
+    }
+
+    /// Whether `who` is one of the people there, whom everybody knows of.
+    fn ours(&self, who: Entity) -> bool {
+        let people = self.cast.people.as_ref();
+        people.is_none_or(|people| {
+            let not = people
+                .without
+                .iter()
+                .any(|of| of != "Dead" && self.has(of, who.slot));
+            self.has(&people.with, who.slot) && !not
+        })
+    }
+
+    /// Whether `who` is dead: it does, thinks and wants nothing any more, whatever it
+    /// was about when it died (D-621).
+    pub(crate) fn dead(&self, who: Entity) -> bool {
+        self.has("Dead", who.slot)
     }
 
     /// What goes on in the world now that there are words for.
@@ -180,7 +206,9 @@ impl Eyes<'_> {
             let rows = read.get(&(scene.when.0.as_str(), scene.when.1.as_str()));
             let slots = rows.into_iter().flatten().map(|&(slot, _)| slot);
             for slot in slots.filter(|&slot| holds(&scene.when, slot)) {
-                if !scene.also.iter().all(|also| holds(also, slot))
+                let over = scene.when.0 != "Dead" && self.has("Dead", slot);
+                if over
+                    || !scene.also.iter().all(|also| holds(also, slot))
                     || scene
                         .without
                         .iter()
@@ -190,6 +218,7 @@ impl Eyes<'_> {
                 }
                 let who = self.world.entities().entity_at(slot);
                 let found = who.and_then(|who| Some((who, self.find(who)?.1)));
+                let found = found.filter(|(who, place)| self.ours(*who) || self.lit(*place));
                 let other = scene.other.as_ref();
                 let other = other.and_then(|(of, field)| named(self.world, of, slot, field));
                 events.extend(found.map(|(who, (place, level))| Event {
@@ -208,7 +237,7 @@ impl Eyes<'_> {
 
     /// What `who` thought last, since tick `from`, in its own words.
     fn quote(&self, who: Entity, from: u64) -> Option<String> {
-        let quotes = self.cast.quotes.as_ref()?;
+        let quotes = self.cast.quotes.as_ref().filter(|_| !self.dead(who))?;
         let whose: BTreeMap<u32, u32> = column(self.world, &quotes.component, &quotes.who)
             .into_iter()
             .collect();
@@ -377,8 +406,24 @@ fn as_it_is(text: &str) -> Option<String> {
     Some(text.to_string())
 }
 
+/// One of the pictures of `it`, the `turn`th, with no more than two of its lines: the
+/// first, and another of them in its turn.
+fn one_piece(mut it: Insight, turn: usize) -> Insight {
+    let mut pages = vec![(0, it.card)];
+    pages.append(&mut it.more);
+    let (from, card) = pages.swap_remove(turn % pages.len());
+    let next = pages.iter().map(|page| page.0).filter(|at| *at > from);
+    let to = next.min().unwrap_or(it.lines.len());
+    let mut lines: Vec<String> = it.lines.drain(from..to).collect();
+    if lines.len() > 2 {
+        let other = 1 + turn / 2 % (lines.len() - 1);
+        lines = vec![lines.swap_remove(0), lines.swap_remove(other - 1)];
+    }
+    Insight { card, lines, ..it }
+}
+
 /// The most lines a report has.
-const SAYS: usize = 4;
+const SAYS: usize = 3;
 
 /// How long it takes to read `text`, in seconds.
 pub(crate) fn reading(text: &str) -> f32 {
@@ -663,7 +708,7 @@ const DIVES: f32 = 1.6;
 const CLOSER: f32 = -0.45;
 const LANDED: f32 = 1.0;
 /// How long the colony takes to make way for what is told away from it.
-const ASIDE: f32 = 0.55;
+const ASIDE: f32 = 0.35;
 /// How fast the world goes meanwhile, and while the view goes far across a
 /// level, as many tiles as this; and at a blow.
 const SLOW: f32 = 0.3;
@@ -727,12 +772,11 @@ pub(crate) struct Again {
 }
 
 /// How long before and after it what is shown again begins and ends, in seconds
-/// of play, once and slowly, what is sad; and three times in a row, anything else;
-/// and, for each time, how fast it goes and how many tiles high it is seen.
-const ONCE: (f32, f32) = (1.4, 2.0);
-const THRICE: (f32, f32) = (0.7, 0.8);
-const TIMES: [(f32, f32); 3] = [(0.7, 6.4), (0.6, 4.6), (0.45, 3.3)];
-const SLOWLY: (f32, f32) = (0.5, 6.0);
+/// of play; how fast it goes and how many tiles high it is seen, once, or, the
+/// second time there is, nearer and slower (D-606).
+const AROUND: (f32, f32) = (1.2, 1.3);
+const SLOWLY: (f32, f32) = (0.5, 5.0);
+const NEARER: (f32, f32) = (0.4, 3.4);
 
 impl Again {
     /// One that is on for `age` seconds, for the `time`th time of `times`.
@@ -751,11 +795,7 @@ impl Again {
 
     /// How fast it goes, and how many tiles high it is seen.
     fn looks(&self) -> (f32, f32) {
-        if self.times > 1 {
-            TIMES[self.time.min(TIMES.len() - 1)]
-        } else {
-            SLOWLY
-        }
+        if self.time == 0 { SLOWLY } else { NEARER }
     }
 }
 
@@ -845,6 +885,10 @@ pub struct Director {
     pub age: f32,
     /// Closer or farther than it would look, as the wheel says.
     pub close: f32,
+    /// What a part of the place is for, written over it now and then (D-617).
+    hints: crate::zones::Hints,
+    /// How large what it is seen on is, in pixels.
+    screen: (f32, f32),
 }
 
 impl Director {
@@ -855,6 +899,8 @@ impl Director {
         let mut director = Self {
             camera: Some((camera, level)),
             close: 1.0,
+            hints: crate::zones::Hints::default(),
+            screen: (1280.0, 720.0),
             tempo: 1.0,
             seed: crate::vary::mixed(eyes.world.tick() as u32),
             ..Self::default()
@@ -1394,6 +1440,10 @@ impl Director {
     /// (D-554): what a story has asked for first, then what is new, then what
     /// was not told of for the longest.
     fn feature(&mut self, eyes: &Eyes<'_>) -> bool {
+        // Not away from a fight (D-615).
+        if self.fights(eyes) {
+            return false;
+        }
         let lot = self.lot() as usize;
         let now = eyes.world.tick();
         let past = |one: Entity, other: Entity| self.past(eyes, (one, other), now);
@@ -1463,13 +1513,21 @@ impl Director {
         let mut it = it;
         let since = self.compared(eyes, &mut it);
         // Short: who wants it all has the boards (D-603).
+        // And away from the colony but one piece of it, another each time (D-608).
+        if it.studio {
+            // The first of them, the first time: that is the news.
+            let first = !self.used.contains_key(&format!("{:?}", it.about));
+            let turn = self.used.values().max().copied().unwrap_or(0);
+            it = one_piece(it, if first { 0 } else { turn });
+        }
         it.lines.truncate(SAYS);
         it.more.retain(|more| more.0 < SAYS);
         // Another draw the next time.
         let next = self.used.values().max().copied().unwrap_or(0) + 1;
         self.used.insert(format!("{:?}", it.about), next);
         let read = it.lines.iter().map(|line| reading(line)).sum::<f32>();
-        let lasts = read.max(5.0) + if it.studio { ASIDE * 2.0 } else { 0.0 };
+        let lasts =
+            read.max(if it.studio { 3.2 } else { 5.0 }) + if it.studio { ASIDE * 2.0 } else { 0.0 };
         // Told away from the colony, the view stays where it is.
         let (at, level) = match self.camera.filter(|_| it.studio) {
             Some((camera, on)) => (camera.center, on),
@@ -1615,21 +1673,23 @@ impl Director {
         self.replay.on.as_ref().zip(self.replay.of.map(|of| of.1))
     }
 
-    /// Has `event`, being told of now, shown again after, if it is grave or good
-    /// enough for that, and nothing was for a while.
+    /// Has `event`, being told of now, shown again after, if it is of those in which
+    /// something is plain to see, and nothing was for a while (D-606).
     fn picks(&mut self, eyes: &Eyes<'_>, event: Event) {
         // With nothing said of it, nothing is.
-        let (least, apart) = eyes.cast.replays.unwrap_or((i32::MAX, 0));
+        let replays = eyes.cast.replays.as_ref();
         let last = self.replay.last;
+        let apart = replays.map_or(0, |it| it.apart);
         let rested = last.is_none_or(|last| self.age >= last + apart as f32);
-        let story = eyes.story(&event).filter(|story| story.weight >= least);
+        let shows = |what: u32| replays.is_some_and(|it| it.of.iter().any(|of| of.0 == what));
+        let story = eyes.story(&event).filter(|story| shows(story.what));
         self.replay.of = story.filter(|_| rested).map(|story| (event, story.tone));
     }
 
     /// The tick to go back to, if what was picked has been told, and is to be shown
     /// again now: as its first words have been read.
     pub(crate) fn recalls(&self, clock: u32) -> Option<u64> {
-        let (of, tone) = self.replay.of.filter(|_| self.replay.on.is_none())?;
+        let (of, _) = self.replay.of.filter(|_| self.replay.on.is_none())?;
         let shot = self.shot.as_ref().filter(|shot| {
             shot.event == of || {
                 let event = shot.event;
@@ -1640,8 +1700,7 @@ impl Director {
         // Nor before all that bursts out at it has.
         let read = read.max(shot.lands + 2.6);
         let due = shot.age >= read.min(shot.lasts - 0.1);
-        let before = if tone == Tone::Sad { ONCE.0 } else { THRICE.0 };
-        let from = of.when.saturating_sub((before * clock as f32) as u64);
+        let from = of.when.saturating_sub((AROUND.0 * clock as f32) as u64);
         let free = self.splice.is_none() && self.cue.is_none() && self.bout().is_none();
         (due && free).then_some(from)
     }
@@ -1651,16 +1710,17 @@ impl Director {
     pub(crate) fn replays(&mut self, could: bool, (from, then): (u64, u64), eyes: &Eyes<'_>) {
         let again = self.turn(&eyes.cast.variety.again, as_it_is);
         let of = self.replay.of.filter(|_| could);
-        self.replay.on = of.map(|(of, tone)| {
-            let sad = tone == Tone::Sad;
-            let after = if sad { ONCE.1 } else { THRICE.1 };
-            let until = of.when + (after * eyes.cast.clock.max(1) as f32) as u64;
+        self.replay.on = of.map(|(of, _)| {
+            let what = eyes.story(&of).map(|story| story.what);
+            let replays = eyes.cast.replays.iter().flat_map(|it| &it.of);
+            let times = replays.filter(|it| Some(it.0) == what).map(|it| it.1).max();
+            let until = of.when + (AROUND.1 * eyes.cast.clock.max(1) as f32) as u64;
             Again {
                 age: 0.0,
                 from,
                 until: until.min(then),
                 time: 0,
-                times: if sad { 1 } else { TIMES.len() },
+                times: times.unwrap_or(1).max(1) as usize,
                 told: again.unwrap_or_default(),
                 then,
             }
@@ -1795,6 +1855,7 @@ impl Director {
     ) -> Option<(Camera, i32)> {
         let passed = passed.min(LONGEST_FRAME);
         self.age += passed;
+        self.screen = screen;
         if let Some(seen) = self.replayed(eyes, passed, screen, drawn) {
             return Some(seen);
         }
@@ -1929,7 +1990,23 @@ impl Director {
             None => (toward(now, target, passed), on),
         };
         self.camera = Some((camera, shown));
+        // Nothing else going on over it, it is said what the place is for.
+        let shot = self.shot.as_ref();
+        let plain = shot.is_some_and(|it| !it.studio && it.heat.is_none() && it.age > it.lands);
+        let calm = plain && self.glide.is_none() && !self.fights(eyes);
+        let view = (screen.0 / camera.zoom / 2.0, screen.1 / camera.zoom / 2.0);
+        self.hints.step(eyes, passed, (&camera, shown, view), calm);
         self.camera()
+    }
+
+    /// Draws what the part of the place in view is for, if that is said now (D-617), as
+    /// `camera` sees `level` on a screen of `size`.
+    pub fn zoned(
+        &self,
+        overlay: &mut antwika_render_wgpu::overlay::Overlay,
+        (camera, size, level): (&Camera, (f32, f32), i32),
+    ) {
+        self.hints.draw(overlay, (camera, size, level));
     }
 
     /// Where it looks, and on which level: shaken by a blow, as all it shows
@@ -2030,7 +2107,8 @@ fn gore(eyes: &Eyes<'_>, event: &Event) -> f32 {
     let what = eyes.story(event).map(|story| story.what);
     let all = eyes.cast.bursts.iter();
     let all = all.filter(|it| Some(it.0) == what && it.1 == Burst::Blood);
-    all.map(|it| it.2 as f32).sum()
+    all.map(|it| crate::burst::bled(eyes, event, it.2) as f32)
+        .sum()
 }
 
 /// `camera` shaken by `hard`, `age` seconds after the blow.
@@ -2115,10 +2193,9 @@ mod tests {
     }
 
     #[test]
-    fn what_is_shown_again_once_is_slow_and_more_times_each_in_its_own_way() {
+    fn what_is_shown_again_is_slow_and_the_second_time_nearer() {
         assert_eq!(Again::of(0.0, 0, 1).looks(), SLOWLY);
-        assert_eq!(Again::of(0.0, 1, 3).looks(), TIMES[1]);
-        assert_eq!(Again::of(0.0, 99, 100).looks(), TIMES[TIMES.len() - 1]);
+        assert_eq!(Again::of(0.0, 1, 2).looks(), NEARER);
     }
 
     #[test]

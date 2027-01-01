@@ -922,6 +922,104 @@ fn a_broken_foot_is_lame_till_it_heals() {
 }
 
 #[test]
+fn what_is_badly_hurt_may_be_lost_for_good_and_is_told_of() {
+    // D-620: broken bones are for good more often than not: of an eye, a hand or a
+    // foot, and of anything else it is a scar.
+    let hurt = |parts: &[&str]| {
+        let scene = Scene::new("carry-pair");
+        let text = parts.iter().fold(scene.0.clone(), |text, part| {
+            let line = scene.line(part).to_string();
+            let broken = line.replacen(r#""Harm": {}"#, r#""Harm": {"amount": Int(30)}"#, 1);
+            text.replacen(&line, &broken, 1)
+        });
+        let scene = Scene(text);
+        let world = scene.play_with(2, &["injury"]);
+        let notes = values(&world, "Note").into_iter();
+        let told: Vec<u32> = notes.map(|(_, note)| note[2]).collect();
+        let of = |who: &str| value(&world, "Maimed", scene.slot(who));
+        (of("dwarf-0"), of("dwarf-1"), told)
+    };
+    // One thing at a time, of each of them.
+    let parts = [
+        ("eye", 0, 39),
+        ("eye-1", 0, 39),
+        ("hand-0", 1, 40),
+        ("hand-1", 1, 40),
+        ("foot-0", 2, 41),
+        ("foot-1", 2, 41),
+    ];
+    let mut lost = [0; 3];
+    for (part, field, what) in parts {
+        let of = ["dwarf-0", "dwarf-1"].map(|who| format!("{who}-{part}"));
+        let (one, other, told) = hurt(&[&of[0], &of[1]]);
+        for maimed in [one, other].into_iter().flatten() {
+            assert_eq!((maimed[field], maimed[3]), (1, 0), "{part}: {maimed:?}");
+            lost[field] += 1;
+            assert!(told.contains(&what), "{part}: {told:?}");
+        }
+    }
+    assert!(lost.iter().all(|&many| many > 1), "{lost:?}");
+    // What it lost already it does not lose again: a scar more.
+    let scene = Scene::new("carry-pair");
+    let gone =
+        r#""Maimed": {"eye": Bool(true), "hand": Bool(true), "foot": Bool(true)}, "Mind": {"#;
+    let mut scars = 0;
+    for part in [
+        "dwarf-0-eye",
+        "dwarf-0-hand-0",
+        "dwarf-0-foot-0",
+        "dwarf-0-heart",
+    ] {
+        let text = scene.0.replacen(r#""Mind": {"#, gone, 1);
+        let line = scene.line(part).to_string();
+        let broken = line.replacen(r#""Harm": {}"#, r#""Harm": {"amount": Int(30)}"#, 1);
+        let scene = Scene(text.replacen(&line, &broken, 1));
+        let world = scene.play_with(2, &["injury"]);
+        let maimed = value(&world, "Maimed", scene.slot("dwarf-0")).unwrap();
+        assert_eq!(maimed[..3], [1, 1, 1]);
+        scars += maimed[3];
+    }
+    assert!(scars > 0, "{scars}");
+}
+
+#[test]
+fn what_one_does_and_gets_into_stains_it_and_water_washes_it_off() {
+    // D-609: of the ground and of rock, where it digs; of blood, where it bleeds.
+    let grime = |world: &World, who: u32| value(world, "Grime", who).unwrap_or_default();
+    let scene = Scene::new("camp");
+    let all = ["dwarf-0", "dwarf-1", "dwarf-2"].map(|who| scene.slot(who));
+    let (_, soiled) = scene.play_until(1500, |world| {
+        all.iter()
+            .any(|&who| grime(world, who).iter().skip(1).any(|&it| it > 0))
+    });
+    assert!(soiled, "by its work");
+    let bleeds = Scene::new("carry-pair").with_wound("dwarf-0-hand-0", 3, 9000, 0);
+    let who = bleeds.slot("dwarf-0");
+    let (_, bloody) = bleeds.play_until(600, |world| {
+        grime(world, who).first().is_some_and(|&blood| blood > 90)
+    });
+    assert!(bloody, "by its own blood");
+}
+
+#[test]
+fn one_hurt_sits_and_nurses_it_before_it_goes_on() {
+    // D-612: of a blow it was told of a tick ago.
+    const NURSES: u32 = 4;
+    let hurt = r#"(id: "hurt", components: {"Note": {"who": Signal(Entity("dwarf-2")), "what": Int(1), "when": Int(0), "amount": Int(14)}}),"#;
+    let scene = Scene::new("camp").work_add(hurt);
+    let who = scene.slot("dwarf-2");
+    let log = std::cell::RefCell::new(Vec::new());
+    scene.play_until(400, |world| {
+        let how = value(world, "Stride", who).map_or(0, |words| words[0]);
+        log.borrow_mut().push(how == NURSES);
+        false
+    });
+    let log = log.into_inner();
+    let long = log.iter().skip(2).take_while(|nurses| **nurses).count();
+    assert!((150..260).contains(&long), "{long}");
+}
+
+#[test]
 fn a_torch_burnt_low_is_fed_a_log_and_no_lamp_is_refilled_at_a_torch() {
     // D-428: a torch on the hall's floor, a log lying by: burnt down to a
     // hundred ticks' fuel, a hauler carries the log into it and it burns
@@ -1199,10 +1297,10 @@ fn the_badly_wounded_lie_in_a_hospital_bed_where_a_cut_is_dressed_from_its_stock
         value(world, "Wound", hand).is_some_and(|wound| wound[4] == 1)
     });
     assert!(dressed, "dressed from the stock");
-    assert!(
-        value(&world, "Stack", scene.slot("bandage")).is_none(),
-        "used up"
-    );
+    // Something else may have its slot since.
+    let bandage = value(&world, "Stack", scene.slot("bandage"));
+    let used = bandage.is_none_or(|stack| stack[0] != kind_number("bandage"));
+    assert!(used, "used up");
 }
 
 #[test]

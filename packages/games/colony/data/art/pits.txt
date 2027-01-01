@@ -105,6 +105,31 @@ blood-splash-c 0 12
   tags: ground
 blood-splash-d 1 12
   tags: ground
+# And flung along a row, a column and the diagonals (D-613).
+blood-drop-e 2 12
+  tags: ground
+blood-drop-f 3 12
+  tags: ground
+blood-drop-g 4 12
+  tags: ground
+blood-drop-h 0 13
+  tags: ground
+blood-spots-e 1 13
+  tags: ground
+blood-spots-f 2 13
+  tags: ground
+blood-spots-g 3 13
+  tags: ground
+blood-spots-h 4 13
+  tags: ground
+blood-splash-e 0 14
+  tags: ground
+blood-splash-f 1 14
+  tags: ground
+blood-splash-g 2 14
+  tags: ground
+blood-splash-h 3 14
+  tags: ground
 blood-corner-ne 0 7
   tags: ground
 blood-corner-se 1 7

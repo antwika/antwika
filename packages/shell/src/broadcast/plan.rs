@@ -64,6 +64,10 @@ const CHEERS: u64 = 120;
 /// What a story asks for that has a fight counted once it is over.
 pub(super) const FIGHT: &str = "fight";
 const NEARLY: u16 = 600;
+/// How long before a fight, and how long after one, it does not leave the colony for
+/// anything else, in seconds of play (D-615).
+const BRACES: f32 = 12.0;
+const SETTLES: f32 = 9.0;
 /// How often the world to come is looked at, in seconds of play.
 const SAMPLED: u64 = 1;
 
@@ -132,7 +136,56 @@ impl Coming {
     }
 }
 
+impl Eyes<'_> {
+    /// Those who fight, or did till a while ago, where it can be seen: each, whom it
+    /// is at, and when it was over, if it is.
+    fn fighters(&self) -> Vec<(Entity, Entity, Option<u64>)> {
+        let Some(deeper) = self.deeper() else {
+            return Vec::new();
+        };
+        let fights = &deeper.fights;
+        let of = fights.component.as_str();
+        let all = crate::sheet::column(self.world, of, &fights.ended).into_iter();
+        let all = all.filter_map(|(slot, ended)| {
+            let who = self.entity(slot);
+            let lit = self.find(who).is_some_and(|(_, place)| self.lit(place));
+            let foe = crate::sheet::word(self.world, of, slot, &fights.foe);
+            let foe = foe.map_or(Entity::NONE, |foe| self.entity(foe));
+            lit.then(|| (who, foe, (ended > 0).then_some(u64::from(ended))))
+        });
+        all.collect()
+    }
+}
+
 impl Director {
+    /// Whether there is a fight on, about to be or only just over: the view stays with
+    /// the colony for it (D-615).
+    pub(super) fn fights(&self, eyes: &Eyes<'_>) -> bool {
+        let now = eyes.world.tick();
+        let soon = now + self.ticks(eyes, BRACES);
+        let past = self.ticks(eyes, SETTLES);
+        let comes = self
+            .bills
+            .keys()
+            .any(|(_, when)| (now..=soon).contains(when));
+        let was = |ended: Option<u64>| ended.is_none_or(|at| now < at + past);
+        comes || eyes.fighters().into_iter().any(|(.., ended)| was(ended))
+    }
+
+    /// Whether there is a fight on now.
+    pub(super) fn brawls(&self, eyes: &Eyes<'_>) -> bool {
+        eyes.fighters().iter().any(|it| it.2.is_none())
+    }
+
+    /// Those in a fight that is on and not shown, if none is: where the view is to be.
+    fn missed(&self, eyes: &Eyes<'_>) -> Option<(Entity, Entity)> {
+        let on = eyes.fighters().into_iter().filter(|it| it.2.is_none());
+        let on: Vec<(Entity, Entity)> = on.map(|(who, foe, _)| (who, foe)).collect();
+        let part = self.part.as_ref();
+        let with = on.iter().any(|it| part.is_some_and(|part| part.has(it.0)));
+        on.first().copied().filter(|_| !with)
+    }
+
     /// Takes note of what comes, `ahead` being the world some way on from the
     /// tick `now` that is shown.
     pub fn foresee(&mut self, ahead: &Eyes<'_>, now: u64) {
@@ -258,6 +311,14 @@ impl Director {
             self.enters(eyes);
             return;
         }
+        // A fight goes on elsewhere: to that (D-615).
+        if let Some((who, foe)) = self.missed(eyes).filter(|_| !stakes) {
+            self.begin(eyes, who, foe);
+            if !self.goes_on(eyes, true) {
+                self.enters(eyes);
+            }
+            return;
+        }
         if self.goes_on(eyes, stakes) {
             return;
         }
@@ -265,18 +326,21 @@ impl Director {
             self.parts = self.parts.saturating_add(1);
             // Between two, what will not wait; and every other time what is of
             // them all: away from the colony, or over it.
+            // None of it while there is a fight (D-615).
+            let free = !self.fights(eyes);
             let turn = self.parts.checked_rem(BETWEEN) == Some(0);
             // And, now and then, a word for the game; or a walk round.
-            if self.parts.checked_rem(TOURS) == Some(TOURS / 2) && self.sets_out(eyes) {
+            if self.parts.checked_rem(TOURS) == Some(TOURS / 2) && free && self.sets_out(eyes) {
                 return;
             }
-            if self.parts.checked_rem(ADVERTS) == Some(ADVERTS - 1) && self.advertises(eyes) {
+            if self.parts.checked_rem(ADVERTS) == Some(ADVERTS - 1) && free && self.advertises(eyes)
+            {
                 return;
             }
             if (self.urgent(eyes) || turn) && self.feature(eyes) {
                 return;
             }
-            let other = self.parts.checked_rem(BETWEEN + 1) == Some(1);
+            let other = free && self.parts.checked_rem(BETWEEN + 1) == Some(1);
             if other && self.parts > 1 && (self.explain(eyes, None) || self.recap(eyes, None)) {
                 return;
             }
@@ -327,12 +391,20 @@ impl Director {
         told
     }
 
+    /// How far from its middle the view reaches on a walk, across and down, in tiles.
+    fn walks_by(&self) -> (f32, f32) {
+        let tiles = WALKS / self.close;
+        let (wide, high) = self.screen;
+        let zoom = (high / tiles).min(wide / (tiles * 0.75)).max(1e-3);
+        (wide / zoom / 2.0 - 0.5, high / zoom / 2.0 - 0.5)
+    }
+
     /// Sets out on a walk round the place, if there is enough of it.
     fn sets_out(&mut self, eyes: &Eyes<'_>) -> bool {
         let lot = self.lot() as usize;
         // From sight to sight, or from district to district, in turn.
-        let sights = crate::deeper::tour(eyes, lot);
-        let districts = crate::deeper::districts(eyes, lot);
+        let sights = crate::deeper::tour(eyes, self.walks_by(), lot);
+        let districts = crate::deeper::districts(eyes, self.walks_by(), lot);
         let walk = if self.parts / TOURS % 2 == 1 {
             districts.or(sights)
         } else {
@@ -347,7 +419,7 @@ impl Director {
     fn walks(&mut self, eyes: &Eyes<'_>) -> bool {
         if let Some(found) = self.found.take() {
             let lot = self.lot() as usize;
-            let walk = crate::deeper::found(eyes, found, lot);
+            let walk = crate::deeper::found(eyes, found, self.walks_by(), lot);
             self.walk = walk.unwrap_or_default().into();
             self.part = None;
         }
@@ -544,7 +616,7 @@ impl Director {
     /// Shows something that lies behind `lead`: its family, its quarrels, what
     /// the court had to do with it.
     fn behind(&mut self, eyes: &Eyes<'_>, lead: Entity) -> bool {
-        let told = self.explain(eyes, Some(lead));
+        let told = !eyes.dead(lead) && self.explain(eyes, Some(lead));
         let more = usize::from(told);
         self.part.iter_mut().for_each(|part| part.insights += more);
         told
@@ -657,7 +729,7 @@ impl Director {
         let (lead, with) = self.part.as_ref().map(|part| (part.lead, part.with))?;
         let last = self.spoke;
         self.last = (lead, with);
-        let (_, (at, level)) = eyes.find(lead)?;
+        let (_, (at, level)) = eyes.find(lead).filter(|_| !eyes.dead(lead))?;
         let event = Event {
             of: Of::Insight(About::One),
             who: lead,

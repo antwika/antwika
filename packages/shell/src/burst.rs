@@ -1,8 +1,8 @@
 //! What flies when something happens (D-562): blood, dust, chips of rock and
 //! sparks, and, at each blow that lands in a fight (D-584), the sound of it. It is thrown once, from where a thing happened, and comes to lie on
-//! the floor or runs down a wall (D-573); the world knows nothing of it.
+//! the floor or is flung on a wall (D-573, D-613); the world knows nothing of it.
 
-use crate::broadcast::Eyes;
+use crate::broadcast::{Event, Eyes};
 use crate::card::{popped, rimmed};
 use crate::sheet::column;
 use crate::vary::mixed;
@@ -59,16 +59,40 @@ fn drawn(seed: u32, salt: u32) -> f32 {
 }
 
 /// How far from where it began a bit comes down, in tiles, if nothing is in
-/// its way.
-fn reach(seed: u32, burst: Burst) -> (f32, f32) {
-    let turn = drawn(seed, 1) * std::f32::consts::TAU;
-    let far = 0.25 + drawn(seed, 2) * 0.95;
+/// its way: any way, or about the way it was struck, `away`, and then farther (D-613).
+fn reach(seed: u32, burst: Burst, away: Option<(f32, f32)>) -> (f32, f32) {
+    let away = away.filter(|_| lasts(burst) > LASTS);
+    let (turn, far) = match away {
+        // Most of it near the middle of the way.
+        Some((east, south)) => {
+            let wide = drawn(seed, 1) + drawn(seed, 7) - 1.0;
+            (south.atan2(east) + wide * 0.8, 1.5)
+        }
+        None => (drawn(seed, 1) * std::f32::consts::TAU, 0.95),
+    };
+    let far = 0.25 + drawn(seed, 2) * far;
     let (wide, deep) = if burst == Burst::Dust {
         (0.7, 0.4)
     } else {
         (1.0, 0.55)
     };
     (turn.cos() * far * wide, turn.sin() * far * deep)
+}
+
+/// A drop flung `off` from where it came from: each of the drops it is drawn out to
+/// along its way, smaller and smaller, by how far on in pixels of the art, both ways,
+/// and how large it is of its size (D-613).
+fn streak(off: (f32, f32), wide: f32) -> impl Iterator<Item = ((f32, f32), f32)> {
+    let far = off.0.hypot(off.1);
+    let way = (off.0 / far.max(1e-3), off.1 / far.max(1e-3));
+    // What fell right down is round.
+    let long = ((far - 0.25) * 12.0).clamp(0.0, 9.0) * (0.5 + wide / 8.0);
+    let many = (long / (wide * 0.45).max(1.0)).ceil().min(4.0) as u8;
+    (0..=many).map(move |nth| {
+        let along = f32::from(nth) / f32::from(many.max(1));
+        let on = long * along;
+        ((way.0 * on, way.1 * on), 1.0 - 0.72 * along)
+    })
 }
 
 /// Where a bit thrown `by` so far from `from` comes to lie, and whether that is
@@ -121,6 +145,8 @@ struct Splash {
 /// All that was thrown and still flies or lies.
 #[derive(Clone, Debug, Default)]
 pub struct Stains {
+    /// How far the view has closed in on a brawl, none to all.
+    pub(crate) tunnel: f32,
     /// The tick what has happened was last looked through at.
     looked: Option<u64>,
     kept: BTreeMap<(u32, u8), Splash>,
@@ -132,7 +158,7 @@ impl Stains {
     fn throw(
         &mut self,
         (burst, many, seed): (Burst, u32, u32),
-        (from, level): ((f32, f32), i32),
+        (from, level, away): ((f32, f32), i32, Option<(f32, f32)>),
         when: (u64, f32),
         solids: &dyn Fn((i32, i32), i32) -> BTreeSet<(i32, i32)>,
     ) {
@@ -144,7 +170,7 @@ impl Stains {
                 let seed = mixed(seed.wrapping_add(nth.wrapping_mul(7919)));
                 let stops = |at: (i32, i32)| around.contains(&at);
                 let height = drawn(seed, 5);
-                let (to, wall) = landed(from, reach(seed, burst), height, &stops);
+                let (to, wall) = landed(from, reach(seed, burst, away), height, &stops);
                 Bit { seed, to, wall }
             });
             Splash {
@@ -175,16 +201,21 @@ impl Sight<'_> {
     }
 
     /// The blood of `splash` that has come to lie on the floor: flat drops to the
-    /// pixel of the art, larger where more fell, those that touch one pool with
-    /// one edge about it (D-599).
+    /// pixel of the art, larger where more fell, drawn out the way they were flung,
+    /// those that touch one pool with one edge about it (D-599, D-613).
     fn pool(&self, overlay: &mut Overlay, splash: &Splash, share: f32) {
         let pixel = self.camera.zoom / 32.0;
-        let drops = splash.bits.iter().filter(|bit| !bit.wall).map(|bit| {
-            let off = (bit.to.0 - splash.from.0).hypot((bit.to.1 - splash.from.1) * 1.8);
-            let wide = 1.0 + (drawn(bit.seed, 4) * 5.0 + 3.5 * (1.0 - off).max(0.0)).round();
-            let high = (wide * 0.62).ceil();
-            let whole = |at: f32, size: f32| (at * 32.0 - size / 2.0).round();
-            ((whole(bit.to.0, wide), whole(bit.to.1, high)), (wide, high))
+        let drops = splash.bits.iter().filter(|bit| !bit.wall).flat_map(|bit| {
+            let way = (bit.to.0 - splash.from.0, bit.to.1 - splash.from.1);
+            let off = way.0.hypot(way.1 * 1.8);
+            let full = 1.0 + (drawn(bit.seed, 4) * 5.0 + 3.5 * (1.0 - off).max(0.0)).round();
+            streak(way, full).map(move |((east, south), share)| {
+                let wide = (full * share).round().max(1.0);
+                let high = (wide * 0.62).ceil();
+                let whole = |at: f32, on: f32, size: f32| (at * 32.0 + on - size / 2.0).round();
+                let at = (whole(bit.to.0, east, wide), whole(bit.to.1, south, high));
+                (at, (wide, high))
+            })
         });
         let drops: Vec<_> = drops.collect();
         // A bar across and a higher, narrower one, so that a drop is round.
@@ -260,13 +291,15 @@ impl Sight<'_> {
             let at = on(gone);
             let blood = burst == Burst::Blood;
             match (gone >= 1.0, bit.wall) {
-                // On a wall it runs down, thinner and thinner.
+                // Across a wall, and up it, the way it flew.
                 (true, true) if blood => {
-                    let ran = ((age - FLIES) / 4.0).min(1.0).sqrt();
-                    let long = ran * (0.05 + drawn(bit.seed, 6) * 0.22);
-                    fill(at, (size * 1.3, size * 1.3), left);
-                    let run = (at.0, at.1 + long / 2.0);
-                    fill(run, (size * 0.55, long), left * 0.85);
+                    let up = -0.15 - drawn(bit.seed, 6) * 0.45;
+                    let way = ((bit.to.0 - splash.from.0) * 1.3, up);
+                    let wide = (size * 32.0 * 1.4).round();
+                    for ((east, south), share) in streak(way, wide) {
+                        let at = (at.0 + east / 32.0, at.1 + south / 32.0);
+                        fill(at, (size * 1.4 * share, size * 1.4 * share), left);
+                    }
                 }
                 _ => fill((at.0, at.1 - lift), (size, size), left),
             }
@@ -298,6 +331,17 @@ pub(crate) fn bursts(
         let at = if on == level { place(holder) } else { None }.unwrap_or(at);
         Some(((at.0 + 0.5, at.1 + 0.55), on))
     };
+    // The way from whoever did it to, onto the one it was done to.
+    let struck = |who: Entity, by: Option<Entity>| {
+        let (at, on) = there(who)?;
+        let by = by.filter(|&by| by != who).and_then(there);
+        let away = by
+            .filter(|by| by.1 == on)
+            .map(|(by, _)| (at.0 - by.0, at.1 - by.1));
+        // From far off, or the same tile, it says nothing.
+        let away = away.filter(|away| (0.3..6.0).contains(&away.0.hypot(away.1)));
+        Some((at, on, away))
+    };
     let solid = |at: (i32, i32), level: i32| eyes.solids(at, FAR, level);
     // What is over, or of a time that is not to be.
     stains.kept.retain(|_, splash| {
@@ -317,33 +361,37 @@ pub(crate) fn bursts(
     stains.looked = Some(now);
     for event in news {
         let what = eyes.story(&event).map(|story| story.what);
-        // A bruise, or a sick stomach, draws no blood (D-576).
-        let mut draws = eyes.cast.draws.iter();
-        let hardly = draws.any(|&(of, least)| {
-            Some(of) == what && u32::try_from(event.amount).unwrap_or(0) < least
-        });
         let bursts = eyes.cast.bursts.iter();
-        let bursts = bursts.filter(|it| Some(it.0) == what);
-        for (_, burst, many) in bursts.filter(|it| !(hardly && it.1 == Burst::Blood)) {
+        for (_, burst, many) in bursts.filter(|it| Some(it.0) == what) {
+            let many = match burst {
+                Burst::Blood => bled(eyes, &event, *many),
+                _ => *many,
+            };
+            if many == 0 {
+                continue;
+            }
             let when = (event.when, 0.0);
             let seed = mixed(event.who.slot ^ (event.when as u32).rotate_left(9));
-            let from = there(event.who).filter(|_| since(when) < lasts(*burst));
+            let by = Some(event.other).filter(|&by| eyes.find(by).is_some());
+            let by = by.or_else(|| foe(eyes, event.who));
+            let from = struck(event.who, by).filter(|_| since(when) < lasts(*burst));
             from.into_iter()
-                .for_each(|from| stains.throw((*burst, *many, seed), from, when, &solid));
+                .for_each(|from| stains.throw((*burst, many, seed), from, when, &solid));
         }
     }
     // Each blow that landed in a fight, on whom it did.
     let mut sounds = Vec::new();
-    let landed = hits(eyes).into_iter().filter_map(|(who, when)| {
+    let landed = hits(eyes).into_iter().filter_map(|(who, foe, when)| {
         let old = since((when, 0.0));
-        let seen = there(who).filter(|_| (0.0..LIES).contains(&old));
+        let seen = struck(who, foe).filter(|_| (0.0..LIES).contains(&old));
         Some((who, when, old, seen?))
     });
-    for (who, when, old, (from, on)) in landed {
+    for (who, when, old, from) in landed {
         let own = mixed(who.slot ^ (when as u32).rotate_left(11));
         for (burst, many) in thrown_by(own) {
-            stains.throw((burst, many, own), (from, on), (when, 0.0), &solid);
+            stains.throw((burst, many, own), from, (when, 0.0), &solid);
         }
+        let (from, on, _) = from;
         if on == level && old < SOUND && !own.is_multiple_of(3) {
             sounds.push((from, own, old));
         }
@@ -355,25 +403,67 @@ pub(crate) fn bursts(
     }
 }
 
-/// Whom a blow landed on last in a fight, and when.
-fn hits(eyes: &Eyes<'_>) -> Vec<(Entity, u64)> {
+/// Whether anybody brawls where `camera` sees it on a screen of `size`, on `level`
+/// (D-611).
+pub(crate) fn brawls(eyes: &Eyes<'_>, (camera, size, level): (&Camera, (f32, f32), i32)) -> bool {
+    let Some(deeper) = eyes.deeper() else {
+        return false;
+    };
+    let fights = &deeper.fights;
+    let ended = column(eyes.world, &fights.component, &fights.ended).into_iter();
+    let (wide, high) = (size.0 / camera.zoom / 2.0, size.1 / camera.zoom / 2.0);
+    ended.filter(|it| it.1 == 0).any(|(slot, _)| {
+        eyes.find(eyes.entity(slot)).is_some_and(|(_, (at, on))| {
+            let off = (at.0 + 0.5 - camera.center.0, at.1 + 0.5 - camera.center.1);
+            on == level && off.0.abs() < wide && off.1.abs() < high
+        })
+    })
+}
+
+/// Whom a blow landed on last in a fight, the one it is at, and when.
+fn hits(eyes: &Eyes<'_>) -> Vec<(Entity, Option<Entity>, u64)> {
     let Some(deeper) = eyes.deeper() else {
         return Vec::new();
     };
     let fights = &deeper.fights;
     let hit = column(eyes.world, &fights.component, &fights.hit).into_iter();
     hit.filter(|&(_, when)| when > 0)
-        .map(|(slot, when)| (eyes.entity(slot), u64::from(when)))
+        .map(|(slot, when)| {
+            let who = eyes.entity(slot);
+            (who, foe(eyes, who), u64::from(when))
+        })
         .collect()
 }
 
-/// What the blow drawn by `own` throws up: sparks and dust; blood, though not
-/// always much; and a tooth now and then, or a tuft of beard.
+/// Whom the one in the slot of `who` is at in a fight, or was last.
+fn foe(eyes: &Eyes<'_>, who: Entity) -> Option<Entity> {
+    let fights = &eyes.deeper()?.fights;
+    let foe = crate::sheet::word(eyes.world, &fights.component, who.slot, &fights.foe)?;
+    Some(eyes.entity(foe))
+}
+
+/// How much blood there is in `event`, of the `many` there is in one of its kind: of a
+/// wound by how bad it is, none of a bruise or a sick stomach (D-576), little of a
+/// scratch, and much of what kills (D-619).
+pub(crate) fn bled(eyes: &Eyes<'_>, event: &Event, many: u32) -> u32 {
+    let what = eyes.story(event).map(|story| story.what);
+    let draws = eyes.cast.draws.iter().find(|it| Some(it.0) == what);
+    let Some(&(_, least)) = draws else {
+        return many;
+    };
+    let harm = u32::try_from(event.amount).unwrap_or(0);
+    if harm < least {
+        return 0;
+    }
+    let share = harm.min(40).pow(2);
+    (many.saturating_mul(share) / 256).max(2)
+}
+
+/// What the blow drawn by `own` throws up: sparks and dust, and a tuft of beard now
+/// and then. Blood there is only of a wound (D-619).
 fn thrown_by(own: u32) -> Vec<(Burst, u32)> {
     let mut all = vec![(Burst::Sparks, 4), (Burst::Dust, 3)];
-    all.push((Burst::Blood, [3, 9, 18, 34][own as usize % 4]));
-    let torn = [(Burst::Teeth, 1), (Burst::Hair, 3), (Burst::Teeth, 2)];
-    all.extend(torn.get(own as usize / 7 % 9));
+    all.extend((own / 7).is_multiple_of(7).then_some((Burst::Hair, 3)));
     all
 }
 
@@ -396,9 +486,9 @@ mod tests {
 
     fn thrown(burst: Burst, solid: Solid<'_>) -> Splash {
         let mut stains = Stains::default();
-        stains.throw((burst, 40, 3), ((5.5, 5.5), 2), (0, 0.0), solid);
+        stains.throw((burst, 40, 3), ((5.5, 5.5), 2, None), (0, 0.0), solid);
         // Thrown once.
-        stains.throw((burst, 9, 3), ((9.5, 9.5), 2), (7, 0.0), solid);
+        stains.throw((burst, 9, 3), ((9.5, 9.5), 2, None), (7, 0.0), solid);
         assert_eq!(stains.kept.len(), 1);
         stains.kept.pop_first().unwrap().1
     }
@@ -446,7 +536,7 @@ mod tests {
             }
         }
         // In a corridor from west to east: on the wall to the north, whose face
-        // is seen, running down; never within rock.
+        // is seen, across it the way it flew; never within rock.
         let rock = |at: (i32, i32), level: i32| -> BTreeSet<(i32, i32)> {
             assert_eq!((at, level), ((5, 5), 2));
             let all = (0..11).flat_map(|x| (0..11).map(move |y| (x, y)));
@@ -463,13 +553,21 @@ mod tests {
             bits: on_wall.iter().map(|bit| **bit).collect(),
             ..splash.clone()
         };
-        let long = |age: f32| {
+        let drops = |age: f32| {
             let mut layers = <(Overlay, Overlay)>::default();
             sight.draw(&mut layers, &walls, age);
-            let sizes = layers.0.quads().iter().map(|quad| quad.size.1);
-            sizes.fold(0.0, f32::max)
+            layers.0.quads().len()
         };
-        assert!(long(3.0) > long(0.7) + 1.0);
+        // It does not run down.
+        assert!(drops(0.7) > walls.bits.len() && drops(3.0) == drops(0.7));
+        // Struck from the west it flies east, drawn out that way, thin at its end.
+        let east = (0..60).map(|seed| reach(mixed(seed), Burst::Blood, Some((1.0, 0.0))));
+        assert!(east.clone().all(|by| by.0 > 0.0));
+        assert!(east.map(|by| by.0).fold(0.0, f32::max) > 1.0);
+        let drawn: Vec<_> = streak((1.0, 0.0), 4.0).collect();
+        let (first, last) = (drawn[0], drawn[drawn.len() - 1]);
+        assert!(last.0.0 > first.0.0 + 4.0 && last.1 < first.1 && last.0.1 == 0.0);
+        assert_eq!(streak((0.1, 0.0), 4.0).count(), 1);
         // Walled in, it stays by where it began.
         let shut = landed((5.5, 5.5), (0.9, 0.0), 0.5, &|_| true);
         assert_eq!(shut, ((5.5, 5.5), false));

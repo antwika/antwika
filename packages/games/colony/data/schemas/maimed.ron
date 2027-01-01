@@ -1,0 +1,7 @@
+// What a body has lost for good to a blow (D-620): the sight of an `eye`, the use of
+// a `hand` or of a `foot`, one of each at the most; and the `scars` it bears of the
+// other bad wounds it lived through. With one eye it misses more; with one good hand
+// it works and hits the less; on one good foot it limps.
+(name: "Maimed", version: 1, fields: [
+    (name: "eye", kind: Bool), (name: "hand", kind: Bool), (name: "foot", kind: Bool), (name: "scars", kind: U32),
+])

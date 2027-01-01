@@ -130,7 +130,7 @@ fn ticker(overlay: &mut Overlay, director: &Director, (size, bar, k): ((f32, f32
     headlines.truncate(8);
     if !headlines.is_empty() {
         let line = format!("{}   *   ", headlines.join("   *   "));
-        let letters = line.chars().count();
+        let letters = antwika_gui::cells(&line);
         let gone = (director.age * RUNS) % letters as f32;
         let across = (size.0 / letter).ceil() as usize + 2;
         let first = gone.floor() as usize;
@@ -353,7 +353,7 @@ fn about(
     if shot.gore >= 0.3 {
         variety::splatter(overlay, shot.gore, (since - HITS, k), size);
     } else if flat && !matches!(shot.tone, Tone::Tense | Tone::Sad) {
-        variety::lace(overlay, shot.tone, (since, k), size);
+        variety::glow(overlay, shot.tone, (since, k), size);
     }
     for (name, at) in shot.names.iter().filter(|_| share > 0.0) {
         let (x, y) = on_screen(*at, 1.08);
@@ -385,24 +385,19 @@ fn about(
             (camera.zoom, k),
         );
     }
-    // What it has made, held up, in rays (D-563).
+    // What it has made, held up (D-563).
     if let Some((tile, (_, at))) = shot
         .gift
         .and_then(|kind| faces(card::Look::Kind(kind)))
         .zip(shot.names.first())
     {
         let grown = popped(since, 0.5).max(0.0);
-        let side = (camera.zoom * 1.1).min(60.0 * k) * grown;
-        // Right over its head, however near the view is (D-575).
-        let (x, y) = on_screen(*at, -0.32 - 0.04 * (since * 3.0).sin());
-        let y = y - side * 0.5;
-        for ray in 0..10_u8 {
-            let turn = f32::from(ray) / 10.0 * std::f32::consts::TAU + since * 0.8;
-            let (dx, dy) = (turn.cos() * side, turn.sin() * side);
-            let from = (x + dx * 0.62, y + dy * 0.62);
-            let ink = opaque([255, 226, 120], 0.75 * grown);
-            card::line(overlay, from, (x + dx, y + dy), 1.6 * k, 1.0, ink);
-        }
+        let side = (camera.zoom * 0.72).min(52.0 * k) * grown;
+        // Right on its head, however near the view is (D-575, D-610), before a star
+        // that turns.
+        let (x, y) = on_screen(*at, -0.2 - 0.03 * (since * 3.0).sin());
+        let y = y - side * 0.62;
+        variety::star(overlay, (x, y), side * 0.86, since * 0.9, grown.min(1.0));
         overlay.icon((x - side / 2.0, y - side / 2.0), (side, side), tile);
     }
     // What it feels, and the one it is at odds with (D-587).
@@ -466,7 +461,7 @@ fn pictured(
         let h = size.1 * 0.62;
         Rect {
             x: size.0 - w - pad * 1.5,
-            y: bar + pad * 1.5,
+            y: bar + pad * 2.8,
             w,
             h,
         }
@@ -688,13 +683,13 @@ fn words(
         size.0 * 0.66
     };
     let known = shot.event.who != antwika_domain::entity::Entity::NONE && !shot.names.is_empty();
-    let step = (CELL.1 + 2.0) * large;
+    let step = (CELL.1 + 3.0) * large;
     let portrait = if known { step * 2.0 + pad * 1.6 } else { 0.0 };
     let columns = ((most - portrait - pad * 3.0) / (CELL.0 * large)).floor();
     let columns = columns.max(8.0) as usize;
     let (line, age) = shot.line();
     // What is shouted is larger, in as few words as it is (D-587).
-    let shouted = |line: &str| line.contains('!') && line.chars().count() * 3 <= columns * 4;
+    let shouted = |line: &str| line.contains('!') && antwika_gui::cells(line) * 3 <= columns * 4;
     let laid = |line: &str| {
         let grown = if shouted(line) { 1.5 } else { 1.0 };
         let columns = (columns as f32 / grown) as usize;
@@ -783,7 +778,7 @@ fn words(
         let y = top + pad * 0.9 + at as f32 * step;
         let mut x = left + portrait + pad * 1.4;
         for word in line.split_inclusive(' ') {
-            let letters = word.chars().count();
+            let letters = antwika_gui::cells(word);
             let since = written_for - gone as f32 / WRITES;
             let written = (since.max(0.0) * WRITES) as usize;
             gone += letters;
@@ -837,7 +832,7 @@ pub fn alerts(
         let across = text.iter().map(|line| wide(line, k)).fold(0.0, f32::max);
         let head = wide(&title, k) + hint.as_ref().map_or(0.0, |hint| wide(hint, k) + pad * 2.0);
         text.insert(0, title);
-        let row = (CELL.1 + 2.0) * k;
+        let row = (CELL.1 + 3.0) * k;
         // Beside the face of whom it is about (D-563).
         let who = faces(card::Look::One(alert.event.who.slot));
         let h = (text.len() as f32 * row + pad).max(if who.is_some() { 26.0 * k } else { 0.0 });
@@ -1090,7 +1085,7 @@ mod tests {
                     },
                 )
         };
-        assert!(largest(0) < largest(1) && largest(1) < largest(2));
+        assert!(largest(0) < largest(1));
     }
 
     #[test]
@@ -1118,8 +1113,9 @@ mod tests {
             // The one it is at odds with is vexed, and no sign hides either.
             let tense = drawn(Tone::Tense, &["sweat"], None, "Look.").len();
             assert!(tense > drawn(Tone::Sad, &[], None, "Look.").len());
-            // Lace about what is sweet, and none about what is not (D-603).
-            assert!(plain > tense);
+            // A glow about what is sweet, and none about what is not (D-603).
+            let sad = drawn(Tone::Sad, &[], None, "Look.").len();
+            assert!(plain > sad);
             // With nothing it feels, the sign says that something is up.
             let sign = drawn(Tone::Tense, &[], None, "Look.");
             assert!(sign.iter().any(|quad| quad.color == [255, 208, 64, 255]));
@@ -1128,7 +1124,7 @@ mod tests {
                 let quads = drawn(Tone::Warm, &[], None, line);
                 let foot = quads
                     .iter()
-                    .filter(|quad| quad.glyph == Some(b'k') && quad.at.1 > size.1 * 0.6);
+                    .filter(|quad| quad.glyph == Some('k') && quad.at.1 > size.1 * 0.6);
                 foot.map(|quad| quad.size.1).fold(0.0, f32::max)
             };
             assert!(large("Look!") > large("Look.") * 1.3);

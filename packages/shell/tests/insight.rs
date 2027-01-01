@@ -6,6 +6,7 @@ use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
 use antwika_host_static::StaticHost;
 use antwika_ports::data_source::{DataError, DataSource};
+use antwika_render_wgpu::overlay::Overlay;
 use antwika_runtime::Runtime;
 use antwika_shell::{
     About, Almanac, Assets, Card, Director, Event, Eyes, Insight, Of, Session, eyes, load_assets,
@@ -1380,6 +1381,9 @@ fn now_and_then_there_is_a_walk_round_the_colony_and_a_word_for_the_game() {
             &[("task", if who == 3 { 10 } else { 0 }), ("working", 1)],
         );
     }
+    // Another on a tile that has one, and one put away, count for none (D-616).
+    hall.stands("Bed", &[], (3, 2, 0));
+    hall.add("Bed", &[]);
     // Far below, where nobody lives, there is another.
     hall.stands("Bed", &[], (3, 3, 90));
     let mut cells = vec![("cx", 0), ("cy", 0), ("z", 0)];
@@ -1400,7 +1404,8 @@ fn now_and_then_there_is_a_walk_round_the_colony_and_a_word_for_the_game() {
     let stop = all.iter().find(|it| it.0 == "WHERE THEY SLEEP");
     let walked = titles.contains(&"THE WORKSHOPS") && titles.contains(&"UP IN THE LIGHT");
     assert!(walked || stop.is_some(), "{titles:?}");
-    assert!(stop.is_none_or(|it| it.2.contains("4 beds")), "{stop:?}");
+    // Those that are in view, not the one far off.
+    assert!(stop.is_none_or(|it| it.2.contains("3 beds")), "{stop:?}");
     assert!(all.iter().any(|it| it.1 == "The last stop"), "{titles:?}");
     let quarters = ["THE LIVING QUARTER", "THE WORKS", "THE STORES"];
     assert!(quarters.iter().all(|it| titles.contains(it)), "{titles:?}");
@@ -1417,6 +1422,114 @@ fn now_and_then_there_is_a_walk_round_the_colony_and_a_word_for_the_game() {
         .collect::<Vec<_>>()
         .join(" ");
     assert!(!words.contains('{'), "{words}");
+}
+
+#[test]
+fn what_a_part_of_the_place_is_for_is_written_over_it_a_moment_now_and_then() {
+    // D-617.
+    let mut hall = Hall::new();
+    hall.at(3000);
+    for who in 0..6 {
+        hall.set(who, "Mind", &[("task", 0), ("working", 1)]);
+    }
+    hall.stands("Hospital", &[], (20, 14, 0));
+    let mut cells = vec![("cx", 1), ("cy", 0), ("z", 0)];
+    let names: Vec<String> = (0..64).map(|at| format!("cell{at}")).collect();
+    let kinds = |at: usize| if at % 2 < 1 { 0x0101_0101 } else { 0x0202_0202 };
+    cells.extend(
+        names
+            .iter()
+            .enumerate()
+            .map(|(at, name)| (name.as_str(), kinds(at))),
+    );
+    hall.add("District", &cells);
+    let eyes = hall.eyes();
+    let size = (640.0, 360.0);
+    let mut director = Director::new(&eyes, camera(), 0);
+    let mut drawn = Vec::new();
+    for _ in 0..400 * 30 {
+        director.step(&eyes, 1.0 / 30.0, size, &|_| None);
+        let (camera, level) = director.camera().unwrap();
+        let mut overlay = Overlay::default();
+        director.zoned(&mut overlay, (&camera, size, level));
+        let word: String = overlay.quads().iter().filter_map(|it| it.glyph).collect();
+        drawn.push((word, overlay.quads().len()));
+    }
+    let on = drawn.iter().filter(|it| it.1 > 0).count();
+    assert!(on > 0 && on * 3 < drawn.len(), "{on} of {}", drawn.len());
+    for name in ["LIVINGQUARTERS", "WORKSHOPS", "HOSPITAL"] {
+        let told = |it: &(String, usize)| it.0.replace(' ', "").contains(name);
+        assert!(drawn.iter().any(told), "{name}");
+    }
+}
+
+#[test]
+fn nothing_is_said_of_what_the_dead_are_at_or_want() {
+    // D-621.
+    let mut hall = Hall::new();
+    hall.at(3000);
+    for who in 0..6 {
+        hall.set(who, "Mind", &[("task", 0), ("working", 1)]);
+        hall.set(who, "Mood", &[("level", 700)]);
+    }
+    let of = |hall: &Hall, who: usize| {
+        let own = hall.slot(who);
+        let scenes = hall.eyes().scenes();
+        scenes.iter().filter(|it| it.who.slot == own).count()
+    };
+    assert!(of(&hall, 2) > 0);
+    for who in 0..5 {
+        hall.set(who, "Dead", &[]);
+    }
+    assert_eq!(of(&hall, 2), 0);
+    let eyes = hall.eyes();
+    let mut director = Director::new(&eyes, camera(), 0);
+    for _ in 0..300 * 30 {
+        director.step(&eyes, 1.0 / 30.0, (640.0, 360.0), &|_| None);
+        let shot = director.shot().unwrap();
+        let dead = (0..5).any(|who| hall.slot(who) == shot.event.who.slot);
+        assert!(!dead || shot.card.is_some(), "{shot:?}");
+    }
+}
+
+#[test]
+fn while_there_is_a_fight_nothing_is_told_away_from_the_colony() {
+    // D-615.
+    let mut hall = Hall::new();
+    hall.at(3000);
+    for who in 0..6 {
+        hall.set(who, "Mind", &[("task", 0), ("working", 1)]);
+    }
+    let away = |hall: &Hall| {
+        let eyes = hall.eyes();
+        let mut director = Director::new(&eyes, camera(), 0);
+        let mut away = false;
+        let mut with = Vec::new();
+        for _ in 0..400 * 30 {
+            director.step(&eyes, 1.0 / 30.0, (640.0, 360.0), &|_| None);
+            let shot = director.shot().unwrap();
+            away |= shot.studio;
+            with.push(shot.event.who);
+        }
+        (away, with)
+    };
+    assert!(away(&hall).0);
+    let (one, other) = (hall.slot(4), hall.slot(5));
+    hall.set(4, "Fighter", &[("fight", 7), ("side", 1), ("foe", other)]);
+    hall.set(5, "Fighter", &[("fight", 7), ("side", 2), ("foe", one)]);
+    let (told, with) = away(&hall);
+    assert!(!told);
+    let fights = with.iter().filter(|who| [one, other].contains(&who.slot));
+    assert!(fights.count() > with.len() / 2, "it is where they fight");
+    // Nor right after it; but once it is well over.
+    for who in [4, 5] {
+        hall.set(who, "Fighter", &[("ended", 2990)]);
+    }
+    assert!(!away(&hall).0);
+    for who in [4, 5] {
+        hall.set(who, "Fighter", &[("ended", 2000)]);
+    }
+    assert!(away(&hall).0);
 }
 
 #[test]
@@ -1733,7 +1846,10 @@ fn a_walk_round_the_districts_stops_only_where_there_is_something_to_see() {
         ["THE LIVING QUARTER", "THE WORKS"].map(|title| stops.get(title).copied())
     };
     let [living, works] = quarters(0xffff);
-    assert!(living.is_some_and(|at| at.0 < 4.0) && works.is_some_and(|at| at.0 < 8.0));
+    assert!(
+        living.is_some_and(|at| at.0 < 4.0) && works.is_some_and(|at| at.0 < 8.0),
+        "{living:?} {works:?}"
+    );
     // Of the works, one tile: there it looks.
     let [_, works] = quarters(0b1111_1000_1111);
     assert_eq!(works, Some((7.0, 0.0)));

@@ -220,7 +220,8 @@ fn those_who_brawl_are_on_their_feet_all_the_time_and_not_on_one_tile() {
     // One each second of each at the least.
     assert!(steps * 15 > log.len() * 2, "{steps} in {} ticks", log.len());
     let same = log.iter().filter(|at| at[0] == at[1]).count();
-    assert!(same * 10 < log.len(), "{same} of {}", log.len());
+    // (A tenth before a step took a tick longer: they pass each other.)
+    assert!(same * 8 < log.len(), "{same} of {}", log.len());
 }
 
 #[test]
