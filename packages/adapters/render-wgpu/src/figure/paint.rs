@@ -444,7 +444,11 @@ mod tests {
         );
         let edge = [(5.0, 5.0, 9.0), (9.0, 5.0, 9.0), (5.0, 5.0, 1.0)];
         canvas.lay(&edge, 0.8, paint(blue, Shade::Lit));
-        let picture = canvas.painted(INK);
+        let mut picture = canvas.painted(INK);
+        // What is past its edge is not put on it.
+        let before = picture.clone();
+        picture.put((-1, 3), red);
+        assert_eq!(picture, before);
         assert_eq!(at(&picture, 8, 8), whole(blue));
         assert_eq!(at(&picture, 4, 4), whole(red));
         // Beside what is nearer it is a tone down.
