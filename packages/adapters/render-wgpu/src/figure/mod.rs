@@ -1,21 +1,23 @@
 //! Creatures drawn of separate pieces (D-559): a head, a beard, a hat, hands
-//! and what is in them, each a solid form of its own (`shade`), put where a
-//! movement has them, and joined pixel by pixel, the nearest shown. What a
-//! figure is made of and how it moves is data; what one looks like, wears and
-//! holds is asked of the world by the scene.
+//! and what is in them, each of flat folded sheets (`sheet`, D-590), put where a
+//! movement has them, and painted small, all at once (`paint`), with a face put
+//! on them last (`face`). What a figure is made of and how it moves is data; what
+//! one looks like, wears and holds is asked of the world by the scene.
 
 pub mod cast;
 pub mod cells;
+pub mod face;
 pub mod large;
-pub mod shade;
+pub mod paint;
+pub mod sheet;
 
 use crate::Image;
 use crate::tileset::Tileset;
+use face::{Colors, Face, View};
+use paint::{Canvas, Paint, Picture, Shade, blend, tones};
 use serde::Deserialize;
-use shade::{CLEAR, Picture, Place, Ramp, Ready, Solid, seen, shade, tipped};
-use std::cell::{Cell, RefCell};
+use sheet::{Cut, Form, Place, added, bright, mixed, seen, times, tipped};
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 /// The pixels a side of a finished picture: two tiles.
 pub const SIDE: i32 = 64;
@@ -33,13 +35,13 @@ const TURN: f32 = std::f32::consts::TAU;
 /// All figures, as their file has them.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Figures {
-    /// The colours, each ramp's five, from shadow to highlight, as `rrggbb`.
+    /// The colours, each as `rrggbb`: its own, its shadows and lights made of it.
     pub ramps: BTreeMap<String, String>,
-    /// What each piece is rimmed in.
+    /// What the line about a creature is drawn with, and its eyes.
     pub ink: String,
     /// The shapes of things held or worn, each about where it is held.
     #[serde(default)]
-    pub shapes: BTreeMap<String, Vec<Solid>>,
+    pub shapes: BTreeMap<String, Vec<Sheet>>,
     pub figures: BTreeMap<String, Figure>,
     /// How what one has on it is read.
     #[serde(default)]
@@ -74,6 +76,9 @@ pub struct Fights {
     pub throws: u32,
 }
 
+/// What something is from so much up, the most first.
+pub type Bands = Vec<(i32, String)>;
+
 /// A creature: its pieces, where they are, and how it moves.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -85,6 +90,8 @@ pub struct Figure {
     /// The places that go with another, each by whose name.
     pub rides: BTreeMap<String, String>,
     pub pieces: Vec<Piece>,
+    /// Its eyes, and what goes with them.
+    pub face: Option<Face>,
     pub clips: BTreeMap<String, Clip>,
     /// How wide and deep its shadow is.
     pub shadow: (f32, f32),
@@ -93,6 +100,10 @@ pub struct Figure {
     /// Its looks: each a name, the component and field it is by, and what it
     /// is by the field's value, round the list.
     pub looks: Vec<(String, String, String, Vec<String>)>,
+    /// Its looks by how much there is of something (D-590): each a name, the
+    /// component and field it is by, and what it is from so much up, the most
+    /// first.
+    pub bands: Vec<(String, String, String, Bands)>,
     /// What it is at: a component and its field, and the movement for each
     /// value, the last for all above.
     pub acts: Option<(String, String, Vec<String>)>,
@@ -129,15 +140,28 @@ pub struct Piece {
     /// The looks it is there in, each its name and what it may be; `!` before
     /// a name, what it may not.
     pub when: Vec<(String, Vec<String>)>,
-    pub solids: Vec<Solid>,
+    pub sheets: Vec<Sheet>,
+    /// How much larger it is, a step of fullness.
+    pub grows: f32,
     /// A shape held or worn, by the look that names it.
     pub shape: String,
     /// An arm or a leg, from a place on `on` to another.
     pub limb: Option<Limb>,
-    /// The most pixels it is from its middle.
-    pub half: i32,
-    /// Whether it has no rim of ink: an eye.
-    pub bare: bool,
+}
+
+/// A sheet, or some alike, and its colour.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Sheet {
+    pub form: Form,
+    /// The ramp it is in; with `-` or `+` after it, darker or lighter.
+    pub ramp: String,
+    /// The ramp of every other one of a ring, if not the same.
+    #[serde(default)]
+    pub then: String,
+    #[serde(default)]
+    pub shade: Shade,
+    #[serde(default)]
+    pub glows: bool,
 }
 
 /// An arm or a leg: from `at` of its piece to the place `to`, so thick at each
@@ -147,6 +171,8 @@ pub struct Limb {
     pub to: String,
     pub thick: (f32, f32),
     pub ramp: String,
+    #[serde(default)]
+    pub cut: Cut,
     #[serde(default)]
     pub end: Option<(f32, String)>,
 }
@@ -269,51 +295,17 @@ impl Clip {
     }
 }
 
-/// Between two places, so far along.
-fn mixed(from: Place, to: Place, along: f32) -> Place {
-    let mix = |a: f32, b: f32| a + (b - a) * along;
-    (mix(from.0, to.0), mix(from.1, to.1), mix(from.2, to.2))
-}
-
-fn added(a: Place, b: Place) -> Place {
-    (a.0 + b.0, a.1 + b.1, a.2 + b.2)
-}
-
-/// A place to the nearest half pixel, so that a limb is drawn a few ways and
-/// not anew each frame.
-fn halved(at: Place) -> Place {
-    let half = |value: f32| (value * 2.0).round() / 2.0;
-    (half(at.0), half(at.1), half(at.2))
-}
-
-/// A piece put somewhere: its picture, and where its middle is.
-struct Put {
-    picture: Rc<Picture>,
-    at: (f32, f32, f32),
-}
-
 /// All there is to draw figures with: their file, its colours read, and the
 /// pictures of things that are drawn as they lie.
 #[derive(Debug)]
 pub struct Book {
     pub file: Figures,
-    ramps: BTreeMap<String, Ramp>,
+    ramps: BTreeMap<String, [u8; 3]>,
     ink: [u8; 3],
     /// The tiles' pixels, for a thing of no shape of its own.
     atlas: Image,
     columns: u32,
-    /// All the figures and shapes, larger (D-589).
-    large: Figures,
-    /// How many pieces more may be drawn now, if not any number; and whether that
-    /// was too few.
-    spare: Cell<Option<usize>>,
-    short: Cell<bool>,
-    /// Pieces drawn before, by all they are drawn from.
-    kept: RefCell<BTreeMap<String, Rc<Picture>>>,
 }
-
-/// The most pieces kept: each a few kilobytes. All are let go of at once.
-const KEPT: usize = 4000;
 
 /// Parses a file of figures.
 ///
@@ -348,13 +340,8 @@ impl Book {
             Ok::<_, String>(color.map(&shown))
         };
         let mut ramps = BTreeMap::new();
-        for (name, colors) in &file.ramps {
-            let colors: Vec<[u8; 3]> = colors
-                .split_whitespace()
-                .map(read)
-                .collect::<Result<_, _>>()?;
-            let ramp = Ramp::try_from(colors).map_err(|_| format!("not five colours: {name}"))?;
-            ramps.insert(name.clone(), ramp);
+        for (name, color) in &file.ramps {
+            ramps.insert(name.clone(), read(color)?);
         }
         let ink = read(&file.ink)?;
         // One like another has what that has and it does not say.
@@ -364,6 +351,7 @@ impl Book {
             let of = of.ok_or_else(|| format!("{name}: like no figure {}", figure.like))?;
             let own = std::mem::replace(figure, of.clone());
             figure.looks = own.looks;
+            figure.bands = own.bands;
             figure.acts = own.acts.or_else(|| of.acts.clone());
             figure.geared = own.geared;
             figure.young = own.young;
@@ -373,10 +361,6 @@ impl Book {
             ink,
             atlas: atlas.clone(),
             columns: tileset.columns.max(1),
-            large: large::enlarged(&file),
-            spare: Cell::new(None),
-            short: Cell::new(false),
-            kept: RefCell::default(),
             file,
         };
         book.checked()?;
@@ -386,19 +370,20 @@ impl Book {
     /// Whether all its names are of something.
     fn checked(&self) -> Result<(), String> {
         let ramp = |name: &str| {
+            let name = name.trim_end_matches(['-', '+']);
             // Of a look, what it is when not told of.
             let or = name
                 .strip_prefix('$')
                 .map(|it| it.split_once('|').map_or("", |it| it.1));
             let of = or.unwrap_or(name);
-            let known = of.is_empty() || of == CLEAR || self.ramps.contains_key(of);
+            let known = of.is_empty() || self.ramps.contains_key(of);
             known.then_some(()).ok_or(format!("no ramp {of}"))
         };
-        let solid = |solid: &Solid| {
-            ramp(&solid.ramp)?;
-            solid.marks.iter().try_for_each(|mark| ramp(&mark.ramp))
+        let sheet = |sheet: &Sheet| {
+            ramp(&sheet.ramp)?;
+            ramp(&sheet.then)
         };
-        self.file.shapes.values().flatten().try_for_each(solid)?;
+        self.file.shapes.values().flatten().try_for_each(sheet)?;
         for (name, figure) in &self.file.figures {
             let young = figure.young.as_ref().map(|it| &it.1);
             let missing = young.filter(|&young| !self.file.figures.contains_key(young));
@@ -408,9 +393,15 @@ impl Book {
                 known.then_some(()).ok_or(format!("{name}: no place {of}"))
             };
             for piece in &figure.pieces {
-                piece.solids.iter().try_for_each(solid)?;
+                piece.sheets.iter().try_for_each(sheet)?;
                 place(&piece.on)?;
                 piece.limb.iter().try_for_each(|limb| place(&limb.to))?;
+            }
+            if let Some(face) = &figure.face {
+                place(&face.on)?;
+                [&face.iris, &face.skin, &face.brow]
+                    .into_iter()
+                    .try_for_each(|name| ramp(name))?;
             }
             for (from, to) in &figure.rides {
                 place(from)?;
@@ -445,94 +436,35 @@ impl Book {
             .get(&stance.clip)
     }
 
-    /// The ramp called `name`, `own` if it is empty; one that begins with `$`,
-    /// as `looks` have it, or as stands after it: `$belt|leather`.
-    fn ramp(&self, name: &str, looks: &dyn Fn(&str) -> Option<String>, own: Ramp) -> Ramp {
-        let named = match name.strip_prefix('$') {
+    /// The colour called `name`, grey if there is none; one that begins with `$`,
+    /// as `looks` have it, or as stands after it: `$belt|leather`; darker or
+    /// lighter, if it ends so.
+    fn color(&self, name: &str, looks: &dyn Fn(&str) -> Option<String>) -> [u8; 3] {
+        let (own, turns) = name.split_at(name.trim_end_matches(['-', '+']).len());
+        let named = match own.strip_prefix('$') {
             Some(look) => {
                 let (look, or) = look.split_once('|').unwrap_or((look, ""));
                 looks(look).unwrap_or_else(|| or.to_string())
             }
-            None => name.to_string(),
+            None => own.to_string(),
         };
-        self.ramps.get(&named).copied().unwrap_or(own)
+        let color = self.ramps.get(&named).copied().unwrap_or([128; 3]);
+        turns.chars().fold(color, |color, turn| match turn {
+            '-' => blend(color, [40, 22, 58], 0.2),
+            _ => blend(color, [255, 240, 210], 0.16),
+        })
     }
 
-    /// The picture `key` names, drawn by `draw` if it was not before.
-    fn kept(&self, key: String, draw: impl FnOnce() -> Picture) -> Rc<Picture> {
-        if let Some(kept) = self.kept.borrow().get(&key) {
-            return Rc::clone(kept);
-        }
-        if self.spare.get() == Some(0) {
-            self.short.set(true);
-            return Rc::new(large::blank());
-        }
-        self.spare.set(self.spare.get().map(|spare| spare - 1));
-        let drawn = Rc::new(draw());
-        let mut kept = self.kept.borrow_mut();
-        if kept.len() >= KEPT {
-            kept.clear();
-        }
-        kept.insert(key, Rc::clone(&drawn));
-        drawn
-    }
-
-    /// `solids` in their ramps, seen from `way`, tipped by `angle`.
-    fn solids(
-        &self,
-        solids: &[Solid],
-        looks: &dyn Fn(&str) -> Option<String>,
-        full: u8,
-        (angle, way, half, bare): (f32, u8, i32, bool),
-    ) -> Picture {
-        let grown = f32::from(full);
-        let ready: Vec<Ready<'_>> = solids
-            .iter()
-            .map(|solid| {
-                let ramp = self.ramp(&solid.ramp, looks, [[128; 3]; 5]);
-                let marks = solid.marks.iter();
-                Ready {
-                    solid,
-                    ramp,
-                    marks: marks
-                        .map(|mark| {
-                            (mark.ramp != CLEAR).then(|| self.ramp(&mark.ramp, looks, ramp))
-                        })
-                        .collect(),
-                    more: (
-                        solid.grows.0 * grown,
-                        solid.grows.1 * grown,
-                        solid.grows.2 * grown,
-                    ),
-                }
-            })
-            .collect();
-        shade(&ready, angle, way, half, (!bare).then_some(self.ink))
-    }
-
-    /// The tile numbered `tile` as it lies, its picture alone, all as near.
-    fn lying(&self, tile: u16) -> Picture {
+    /// The tile numbered `tile` as it lies, its picture alone.
+    fn lying(&self, tile: u16) -> Vec<[u8; 4]> {
         let tile = u32::from(tile);
         let (left, top) = (tile % self.columns * 32, tile / self.columns * 32);
-        let half = 16;
-        let side = half * 2 + 1;
-        let mut picture = Picture {
-            half,
-            pixels: vec![[0; 4]; (side * side) as usize],
-            near: vec![f32::MIN; (side * side) as usize],
+        let pixel = |index: u32| {
+            let pixel = self.atlas.pixel(left + index % 32, top + index / 32);
+            // Not the shadow it has on the floor.
+            if pixel[3] == 255 { pixel } else { [0; 4] }
         };
-        for y in 0..32 {
-            for x in 0..32 {
-                let pixel = self.atlas.pixel(left + x, top + y);
-                // Not the shadow it has on the floor.
-                if pixel[3] == 255 {
-                    let index = (y * side as u32 + x) as usize;
-                    picture.pixels[index] = pixel;
-                    picture.near[index] = 0.0;
-                }
-            }
-        }
-        picture
+        (0..32 * 32).map(pixel).collect()
     }
 
     /// Where each place of `figure` is, `share` of the way through `clip`.
@@ -561,24 +493,36 @@ impl Book {
         own.keys().map(|name| (name.clone(), whole(name))).collect()
     }
 
-    /// The pieces of one that stands so, at the frame `frame` of what it is
-    /// at, facing `way`.
-    fn pieces(&self, file: &Figures, stance: &Stance, frame: u32, way: u8) -> Vec<Put> {
-        let figure = file.figures.get(&stance.figure);
+    /// One that stands so, at the frame `frame` of what it is at, facing `way`,
+    /// with nothing under it: `by` pixels to an art pixel.
+    fn painted(&self, stance: &Stance, frame: u32, way: u8, by: i32) -> Picture {
+        let mut canvas = Canvas::new(SIDE, by);
+        let figure = self.file.figures.get(&stance.figure);
         let clip = figure.and_then(|figure| figure.clips.get(&stance.clip));
         let Some((figure, clip)) = figure.zip(clip) else {
-            return Vec::new();
-        };
-        // How large it is drawn, and so which of two alike is meant.
-        let by = if std::ptr::eq(file, &self.large) {
-            large::BY
-        } else {
-            1
+            return canvas.painted(self.ink);
         };
         let share = frame as f32 / clip.frames.max(1) as f32;
         let places = Self::places(figure, clip, share);
-        let place = |name: &str| places.get(name).copied().unwrap_or_default();
+        let rest = Self::places(figure, &Clip::default(), 0.0);
         let (lies, lifted) = clip.lies.unwrap_or_default();
+        let scale = by as f32;
+        // Where a place of its own is in the picture, and how near it is.
+        let shown = |at: Place| {
+            let (x, y, near) = seen(added(tipped(at, lies), lifted), way);
+            let feet = (FEET.0 as f32, FEET.1 as f32);
+            ((x + feet.0) * scale, (y + feet.1) * scale, near * scale)
+        };
+        // What goes with a place goes by whole pixels, and looks no other for it.
+        let moved = |on: &str| {
+            let of = |all: &BTreeMap<String, Place>| all.get(on).copied().unwrap_or_default();
+            let (at, from) = (shown(of(&places)), shown(of(&rest)));
+            let whole = |to: f32, from: f32| {
+                let by = (to - from) / scale;
+                (by.round() - by) * scale
+            };
+            (of(&places), (whole(at.0, from.0), whole(at.1, from.1)))
+        };
         let looks = |name: &str| stance.looks.get(name).cloned();
         let there = |piece: &&Piece| {
             piece.when.iter().all(|(name, may)| {
@@ -590,96 +534,138 @@ impl Book {
                 may.iter().any(|may| may == own) != not
             })
         };
-        let mut put = Vec::new();
-        for (index, piece) in figure.pieces.iter().enumerate().filter(|it| there(&it.1)) {
-            let at = added(place(&piece.on), piece.at);
+        let mut lay = |sheet: &Sheet,
+                       looks: &dyn Fn(&str) -> Option<String>,
+                       put: &dyn Fn(Place) -> Place,
+                       off: (f32, f32)| {
+            let paint = |name: &str| Paint {
+                tones: tones(self.color(name, looks)),
+                shade: sheet.shade,
+                glows: sheet.glows,
+            };
+            let first = paint(&sheet.ramp);
+            let then = if sheet.then.is_empty() {
+                first
+            } else {
+                paint(&sheet.then)
+            };
+            sheet.form.faces(&mut |corners, nth| {
+                let corners: Vec<Place> = corners.into_iter().map(put).collect();
+                let light = bright(
+                    &corners
+                        .iter()
+                        .map(|&at| tipped(at, lies))
+                        .collect::<Vec<_>>(),
+                    way,
+                );
+                let corners: Vec<Place> = corners
+                    .into_iter()
+                    .map(|at| added(shown(at), (off.0, off.1, 0.0)))
+                    .collect();
+                canvas.lay(&corners, light, if nth % 2 == 0 { first } else { then });
+            });
+        };
+        let mut lying = Vec::new();
+        for piece in figure.pieces.iter().filter(there) {
+            let (on, off) = moved(&piece.on);
             let tip = clip.at(
                 share,
                 |key| key.tips.get(&piece.tips).copied(),
                 |a, b, t| a + (b - a) * t,
             );
-            // Tipped in few steps, so that each is drawn once.
-            let tip = (tip.unwrap_or(0.0) * 6.0).round() / 6.0;
-            let half = if piece.half > 0 { piece.half } else { 14 * by };
-            let how = (tip + lies, way, half, piece.bare);
-            let mut add = |key: String, at: Place, draw: &dyn Fn() -> Picture| {
-                let picture = self.kept(format!("{key}|{tip}|{lies}|{way}|{by}"), draw);
-                let at = added(tipped(at, lies), lifted);
-                put.push(Put {
-                    picture,
-                    at: seen(at, way),
-                });
-            };
+            let tip = tip.unwrap_or(0.0);
+            let at = added(on, piece.at);
+            let grown = 1.0 + piece.grows * f32::from(stance.full);
+            let put = |own: Place| added(at, tipped(times(own, grown), tip));
             if let Some(limb) = &piece.limb {
-                let to = place(&limb.to);
-                let middle = mixed(at, to, 0.5);
-                let from_middle =
-                    |at: Place| halved((at.0 - middle.0, at.1 - middle.1, at.2 - middle.2));
-                let (from, to) = (from_middle(at), from_middle(to));
-                let short = mixed(from, to, 0.86);
-                let arm = |form, ramp: &str| Solid {
-                    form,
-                    ramp: ramp.to_string(),
-                    marks: Vec::new(),
-                    grows: Place::default(),
+                let to = places.get(&limb.to).copied().unwrap_or_default();
+                let end = limb.end.as_ref().map_or(0.0, |end| end.0);
+                let long = seen(added(to, times(at, -1.0)), 0);
+                let long = (long.0.hypot(long.1)).hypot(long.2).max(0.1);
+                let short = mixed(at, to, 1.0 - (end * 0.6 / long).min(0.5));
+                let past = mixed(at, to, 1.0 + end / long);
+                let arm = |from, to, thick, ramp: &str, cut| {
+                    let leaves = Form::limb(from, to, thick, cut).into_iter();
+                    leaves
+                        .map(|form| Sheet {
+                            form,
+                            ramp: ramp.to_string(),
+                            then: String::new(),
+                            shade: Shade::Lit,
+                            glows: false,
+                        })
+                        .collect::<Vec<Sheet>>()
                 };
-                let (thick, thin) = limb.thick;
-                let mut solids = vec![arm(shade::Form::Rod(from, short, thick, thin), &limb.ramp)];
-                solids.extend(
-                    limb.end.iter().map(|(size, ramp)| {
-                        arm(shade::Form::Ball(to, (*size, *size, *size)), ramp)
-                    }),
-                );
-                let ramps: Vec<_> = stance.looks.iter().collect();
-                let key = format!("{}|limb{index}|{from:?}{to:?}|{ramps:?}", stance.figure);
-                add(key, middle, &|| self.solids(&solids, &looks, 0, how));
+                let mut sheets = arm(at, short, limb.thick, &limb.ramp, limb.cut);
+                if let Some((size, ramp)) = &limb.end {
+                    let hand = mixed(at, to, 1.0 - size / long);
+                    sheets.extend(arm(hand, past, (size * 0.6, size * 0.4), ramp, Cut::Leaf));
+                }
+                for sheet in &sheets {
+                    lay(sheet, &looks, &|own| own, (0.0, 0.0));
+                }
             }
-            if !piece.solids.is_empty() {
-                let key = format!(
-                    "{}|{index}|{}|{:?}",
-                    stance.figure, stance.full, stance.looks
-                );
-                add(key, at, &|| {
-                    self.solids(&piece.solids, &looks, stance.full, how)
-                });
+            for sheet in &piece.sheets {
+                lay(sheet, &looks, &put, off);
             }
             match stance.holds.get(&piece.shape) {
                 Some(Thing::Shape(shape, ramps)) => {
-                    let solids = file.shapes.get(shape).map_or(&[][..], Vec::as_slice);
+                    let sheets = self.file.shapes.get(shape).map_or(&[][..], Vec::as_slice);
                     let own = |name: &str| {
                         let found = ramps.iter().find(|ramp| ramp.0 == name);
                         found.map(|ramp| ramp.1.clone())
                     };
-                    let how = (tip + lies, way, half.max(20 * by), piece.bare);
-                    add(format!("{shape}|{ramps:?}"), at, &|| {
-                        self.solids(solids, &own, 0, how)
-                    });
+                    for sheet in sheets {
+                        lay(sheet, &own, &put, off);
+                    }
                 }
                 Some(Thing::Tile(tile)) => {
-                    // Toward the viewer from the hand, and a little over it.
-                    add(format!("tile{tile}"), at, &|| self.lying(*tile));
-                    put.last_mut().into_iter().for_each(|put| {
-                        put.at.1 -= 3.0;
-                        put.at.2 += 1.6;
-                    });
+                    lying.push((*tile, added(shown(at), (off.0, off.1, 0.0))))
                 }
                 _ => {}
             }
         }
-        put
+        let mut picture = canvas.painted(self.ink);
+        if let Some(face) = &figure.face {
+            let (on, off) = moved(&face.on);
+            let colors = Colors {
+                iris: self.color(&face.iris, &looks),
+                skin: self.color(&face.skin, &looks),
+                brow: blend(self.color(&face.brow, &looks), self.ink, 0.45),
+                ink: self.ink,
+            };
+            let at = added(on, face.at);
+            let shown = |own: Place| added(shown(added(at, own)), (off.0, off.1, 0.0));
+            let lies = clip.lies.is_some();
+            let view = View { way, lies, by };
+            face.put(&mut picture, shown, &stance.looks, &colors, view);
+        }
+        // Toward the viewer from the hand, and a little over it.
+        for (tile, at) in lying {
+            let (left, top) = (at.0.round() as i32 - 16 * by, at.1.round() as i32 - 19 * by);
+            let own = self.lying(tile);
+            for index in 0..(32 * by) * (32 * by) {
+                let (x, y) = (index % (32 * by), index / (32 * by));
+                let pixel = own[(y / by * 32 + x / by) as usize];
+                let to = picture.index(left + x, top + y).filter(|_| pixel[3] > 0);
+                if let Some(to) = to.filter(|&to| at.2 + 1.6 * scale > picture.near[to]) {
+                    picture.pixels[to] = pixel;
+                    picture.near[to] = at.2;
+                }
+            }
+        }
+        picture
     }
 
     /// One that stands so as a picture `SIDE` pixels each way, its feet at
     /// `FEET`: at each pixel the nearest of all its pieces, over its shadow.
     #[must_use]
     pub fn drawn(&self, stance: &Stance, frame: u32, way: u8) -> Vec<u8> {
-        let count = (SIDE * SIDE) as usize;
-        let mut near = vec![f32::MIN; count];
-        let mut rgba = vec![0_u8; count * 4];
+        let mut rgba = vec![0_u8; (SIDE * SIDE * 4) as usize];
         let shadow = self.file.figures.get(&stance.figure);
         let (wide, deep) = shadow.map_or((0.0, 0.0), |figure| figure.shadow);
         for index in 0..SIDE * SIDE {
-            let across = (index % SIDE - FEET.0 - 1) as f32 / wide.max(0.1);
+            let across = ((index % SIDE - FEET.0) as f32 + 0.5) / wide.max(0.1);
             let down = (index / SIDE - FEET.1) as f32 / deep.max(0.1);
             if across * across + down * down <= 1.0 {
                 let at = index as usize * 4;
@@ -687,21 +673,10 @@ impl Book {
                 rgba[at + 3] = SHADOW;
             }
         }
-        for put in self.pieces(&self.file, stance, frame, way) {
-            let (picture, side) = (&put.picture, put.picture.half * 2 + 1);
-            let left = FEET.0 + put.at.0.round() as i32 - picture.half;
-            let top = FEET.1 + put.at.1.round() as i32 - picture.half;
-            for (index, pixel) in picture.pixels.iter().enumerate() {
-                let (x, y) = (left + index as i32 % side, top + index as i32 / side);
-                if pixel[3] == 0 || !(0..SIDE).contains(&x) || !(0..SIDE).contains(&y) {
-                    continue;
-                }
-                let at = (y * SIDE + x) as usize;
-                let nearer = picture.near[index] + put.at.2;
-                if nearer > near[at] {
-                    near[at] = nearer;
-                    rgba[at * 4..at * 4 + 4].copy_from_slice(pixel);
-                }
+        let picture = self.painted(stance, frame, way, 1);
+        for (to, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(&picture.pixels) {
+            if pixel[3] > 0 {
+                to.copy_from_slice(pixel);
             }
         }
         rgba
@@ -782,23 +757,25 @@ pub(crate) mod tests {
     /// A man of a body, a head with an eye, an arm, a hat and a pack; one like
     /// him; and what he may hold and wear.
     pub(crate) const FILE: &str = r##"(
-        ramps: {
-            "red": "200000 400000 600000 800000 a00000",
-            "blue": "000020 000040 000060 000080 0000a0",
-            "grey": "202020 404040 606060 808080 a0a0a0",
-        },
+        ramps: {"red": "a01010", "blue": "1010a0", "grey": "808080"},
         ink: "010203",
-        shapes: {"stick": [(form: Rod((0.0, 0.0, -4.0), (0.0, 0.0, 8.0), 1.0, 1.0), ramp: "$metal|grey")]},
+        shapes: {"stick": [(form: Leaf(from: (0.0, 0.0, -4.0), to: (0.0, 0.0, 9.0), wide: 1.5, out: (0.0, 1.0, 0.0), cut: Limb), ramp: "$metal|grey")]},
         figures: {
             "man": (
-                rest: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 14.0), "hand": (9.0, 2.0, 6.0), "off": (-9.0, 2.0, 6.0), "load": (0.0, 9.0, 8.0)},
+                rest: {"body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 16.0), "hand": (9.0, 2.0, 6.0), "off": (-9.0, 2.0, 6.0), "load": (0.0, 9.0, 8.0)},
                 rides: {"head": "body", "hand": "body"},
+                face: Some((on: "head", at: (0.0, 5.0, 0.0), iris: "blue", skin: "grey", brow: "red")),
                 pieces: [
-                    (on: "body", at: (0.0, 0.0, 7.0), solids: [(form: Ball((0.0, 0.0, 0.0), (6.0, 5.0, 6.0)), ramp: "$coat", marks: [(form: Block((0.0, 0.0, -4.0), (9.0, 9.0, 2.0), 0.1), ramp: "$legs"), (form: Block((0.0, 5.0, 3.0), (1.0, 2.0, 1.0), 0.1), ramp: "clear")])]),
-                    (on: "head", half: 9, solids: [(form: Ball((0.0, 0.0, 0.0), (4.0, 4.0, 4.0)), ramp: "grey")]),
-                    (on: "head", bare: true, when: [("eyes", [""])], solids: [(form: Ball((0.0, 4.0, 0.0), (1.5, 1.0, 1.5)), ramp: "blue")]),
-                    (on: "head", at: (0.0, 0.0, 4.0), when: [("!hat", ["", "none"])], solids: [(form: Ball((0.0, 0.0, 0.0), (5.0, 5.0, 2.0)), ramp: "$hat")]),
-                    (on: "body", at: (0.0, -7.0, 8.0), when: [("pack", ["on"])], solids: [(form: Block((0.0, 0.0, 0.0), (3.0, 2.0, 3.0), 0.5), ramp: "blue", grows: (1.0, 0.0, 1.0))]),
+                    (on: "body", at: (0.0, 0.0, 7.0), sheets: [
+                        (form: Ring(count: 7, from: (5.0, 3.0), to: (-4.0, 6.0), wide: 4.0), ramp: "$coat", then: "$coat-"),
+                        (form: Ring(count: 7, from: (-2.0, 4.0), to: (-7.0, 4.0), wide: 3.0), ramp: "$legs|red"),
+                    ]),
+                    (on: "head", sheets: [
+                        (form: Oval(at: (0.0, 5.0, 0.0), size: (6.0, 6.0), out: (0.0, 1.0, 0.0)), ramp: "grey", shade: Even),
+                        (form: Ring(count: 8, from: (5.0, 1.0), to: (-5.0, 5.0), wide: 4.0, arc: Some((1.1, 5.2))), ramp: "red"),
+                    ]),
+                    (on: "head", at: (0.0, 0.0, 5.0), when: [("!hat", ["", "none"])], sheets: [(form: Ring(count: 6, from: (4.0, 0.5), to: (0.0, 6.0), wide: 4.0), ramp: "$hat+")]),
+                    (on: "body", at: (0.0, -6.0, 8.0), when: [("pack", ["on"])], grows: 0.2, sheets: [(form: Flat([(-4.0, -1.0, -4.0), (4.0, -1.0, -4.0), (4.0, -1.0, 4.0), (-4.0, -1.0, 4.0)]), ramp: "blue")]),
                     (on: "body", at: (6.0, 0.0, 10.0), limb: Some((to: "hand", thick: (2.0, 1.5), ramp: "$coat", end: Some((2.0, "grey"))))),
                     (on: "hand", shape: "right", tips: "right"),
                     (on: "off", shape: "left"),
@@ -816,6 +793,7 @@ pub(crate) mod tests {
                 },
                 shadow: (7.0, 3.0),
                 portrait: (0.0, 0.0, 14.0),
+                bands: [("mood", "Mood", "level", [(500, "glad"), (-99, "calm"), (-100000, "worried")])],
                 looks: [("coat", "Name", "index", ["red", "blue"]), ("hat", "", "", ["none"])],
                 acts: Some(("Mind", "task", ["dig", "stand", "sleep", "craft"])),
                 turned: {"craft": 4},
@@ -890,7 +868,7 @@ pub(crate) mod tests {
     }
 
     fn blue(it: &[u8]) -> bool {
-        it[2] > it[0] && it[2] > 5
+        it[2] > it[0].max(it[1]).saturating_add(40)
     }
 
     #[test]
@@ -899,26 +877,24 @@ pub(crate) mod tests {
         let mut stance = man("stand");
         stance.looks.insert("pack".into(), "on".into());
         let from = |way| book.drawn(&stance, 0, way);
-        // Its eye before it and its pack behind: each seen from its side, and
+        // Its eyes before it and its pack behind: each seen from its side, and
         // hidden by the rest of it from the other.
         let (front, back) = (from(0), from(4));
-        assert!(count(&front, blue) > 0);
+        assert!((1..20).contains(&count(&front, blue)));
         assert!(count(&back, blue) > 25);
         let mut blind = stance.clone();
         blind.looks.insert("eyes".into(), "shut".into());
         assert_eq!(count(&book.drawn(&blind, 0, 0), blue), 0);
         assert_eq!(book.drawn(&blind, 0, 4), back);
-        assert!(count(&front, red) > count(&back, red));
         // Over its shadow, which is on the ground alone.
-        assert_eq!(at(&front, 38, 51), [1, 2, 3, SHADOW]);
+        assert_eq!(at(&front, 37, 51), [1, 2, 3, SHADOW]);
         assert_eq!(at(&front, 2, 2), [0; 4]);
         // A fuller pack is larger.
         stance.full = 3;
         assert!(count(&book.drawn(&stance, 0, 4), blue) > count(&back, blue));
-        // With its eyes shut, there is none; in a hat, there is a hat.
-        stance = man("stand");
-        stance.looks.insert("eyes".into(), "shut".into());
-        assert_eq!(count(&book.drawn(&stance, 0, 0), blue), 0);
+        // In a hat, there is a hat.
+        stance = blind.clone();
+        stance.looks.remove("pack");
         stance.looks.insert("hat".into(), "blue".into());
         assert!(count(&book.drawn(&stance, 0, 0), blue) > 10);
         stance.looks.insert("hat".into(), "none".into());
@@ -1014,25 +990,11 @@ pub(crate) mod tests {
         let mut stance = man("walk");
         stance.holds.insert("load".into(), Thing::Tile(1));
         let face = book.portrait(&stance);
-        assert_eq!(at(&face, 32, 24)[3], 255);
-        assert_eq!(at(&face, 32, 24), at(&face, 33, 25));
+        assert_eq!(at(&face, 32, 28)[3], 255);
+        assert_eq!(at(&face, 32, 28), at(&face, 33, 29));
         assert_eq!(count(&face, |it| it == [255; 4]), 0);
         // Of none, nothing.
         assert_eq!(count(&book.portrait(&Stance::default()), |_| true), 0);
-    }
-
-    #[test]
-    fn pieces_drawn_before_are_kept_till_there_are_too_many() {
-        let book = book();
-        for at in 0..=KEPT {
-            let picture = || Picture {
-                half: 0,
-                pixels: vec![[0; 4]],
-                near: vec![0.0],
-            };
-            book.kept(at.to_string(), picture);
-        }
-        assert_eq!(book.kept.borrow().len(), 1);
     }
 
     #[test]
@@ -1053,10 +1015,14 @@ pub(crate) mod tests {
             Book::new(file, &tileset(), &atlas(), |tone| tone).unwrap_err()
         };
         assert_eq!(wrong("\"010203\"", "\"0102\""), "no colour: 0102");
-        assert_eq!(wrong("200000 ", "2000zz "), "no colour: 2000zz");
-        assert_eq!(wrong("200000 ", ""), "not five colours: red");
+        assert_eq!(wrong("a01010", "a010zz"), "no colour: a010zz");
         assert_eq!(wrong("$metal|grey", "$metal|none"), "no ramp none");
-        assert_eq!(wrong("ramp: \"clear\"", "ramp: \"cleer\""), "no ramp cleer");
+        assert_eq!(wrong("then: \"$coat-\"", "then: \"cot-\""), "no ramp cot");
+        assert_eq!(wrong("iris: \"blue\"", "iris: \"blau\""), "no ramp blau");
+        assert_eq!(
+            wrong("face: Some((on: \"head\"", "face: Some((on: \"hood\""),
+            "guest: no place hood"
+        );
         assert_eq!(
             wrong("\"head\": \"body\"", "\"head\": \"tail\""),
             "guest: no place tail"

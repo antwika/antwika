@@ -31,7 +31,12 @@ import sprites as compiler  # noqa: E402
 # grass), and how much a silhouette must differ from it in lightness
 # (CIE L*, 0 to 100) to read.
 BACKDROPS = ("floor", "rock", "cave", "grass")
-MIN_CONTRAST = 18.0
+# Rock is nearly as dark as the line about a thing (D-590), so that a small
+# thing, mostly line, reads by what is within it.
+MIN_CONTRAST = 14.0
+# How much lighter the bottom right of a thing may be than its top left: the
+# dark within a bowl is at its top.
+LIT = 6
 # Tiles with these tags are ground or parts of others, not seen on ground.
 NOT_ON_GROUND = {"ground", "layer"}
 
@@ -76,21 +81,27 @@ def silhouette_contrast(tile, backdrop):
     return total / count if count else 0.0
 
 
-def lit_from(tile, ink):
-    """The mean lightness just inside the top and left edges of the
-    silhouette, and just inside the bottom and right, outlines aside."""
+def lit_from(tile, palette):
+    """How light, by the steps of their ramps (0 its shadow, 100 its
+    highlight), the pixels are just inside the top and left edges of the
+    silhouette, and just inside the bottom and right. Outlines aside: ink, and
+    the deepest step of each ramp, which a line about a thing of it is drawn in
+    (D-590). By their steps and not by how light they are, as a pale apron
+    under dark hair is not lit from below."""
+    light = {color: 100 * step / (len(steps) - 1)
+             for steps in palette.ramps.values() for step, color in enumerate(steps) if step}
     size = len(tile)
-    solid = lambda x, y: 0 <= x < size and 0 <= y < size and tile[y][x][3] > 0 and tile[y][x][:3] != ink  # noqa: E731
+    at = lambda x, y: light.get(tile[y][x][:3]) if 0 <= x < size and 0 <= y < size and tile[y][x][3] > 0 else None  # noqa: E731
     top_left, bottom_right = [], []
     for y in range(size):
         for x in range(size):
-            if not solid(x, y):
+            own = at(x, y)
+            if own is None:
                 continue
-            l = lightness(tile[y][x])  # noqa: E741
-            if not solid(x, y - 1) or not solid(x - 1, y):
-                top_left.append(l)
-            if not solid(x, y + 1) or not solid(x + 1, y):
-                bottom_right.append(l)
+            if at(x, y - 1) is None or at(x - 1, y) is None:
+                top_left.append(own)
+            if at(x, y + 1) is None or at(x + 1, y) is None:
+                bottom_right.append(own)
     mean = lambda v: sum(v) / len(v) if v else 0.0  # noqa: E731
     return mean(top_left), mean(bottom_right)
 
@@ -129,7 +140,6 @@ def lint(art=compiler.ART):
     except compiler.ArtError as error:
         errors.append(str(error))
     backdrops = {name: mean_lightness(tiles[name][1]) for name in BACKDROPS if name in tiles}
-    ink = palette.singles["ink"]
     for name, (sprite, tile) in tiles.items():
         if sprite.tags & NOT_ON_GROUND:
             continue
@@ -137,8 +147,8 @@ def lint(art=compiler.ART):
             contrast = silhouette_contrast(tile, level)
             if contrast < MIN_CONTRAST:
                 warnings.append(f"{sprite.where()}: its silhouette contrasts {contrast:.0f} with {ground} (under {MIN_CONTRAST:.0f}): lost on it")
-        top_left, bottom_right = lit_from(tile, ink)
-        if top_left + 2 < bottom_right:
+        top_left, bottom_right = lit_from(tile, palette)
+        if top_left + LIT < bottom_right:
             warnings.append(f"{sprite.where()}: lighter at the bottom right ({bottom_right:.0f}) than the top left ({top_left:.0f}): the light is {palette.light}")
     return errors, warnings
 
@@ -182,7 +192,7 @@ def report(art=compiler.ART):
     for name, tile in tiles.items():
         if sprites[name].tags & NOT_ON_GROUND:
             continue
-        tl, br = lit_from(tile, palette.singles["ink"])
+        tl, br = lit_from(tile, palette)
         cells = "".join(f"{silhouette_contrast(tile, level):8.0f}" for level in backdrops.values())
         print(name.ljust(16) + cells + f"  {tl:.0f}/{br:.0f}")
 

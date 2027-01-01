@@ -1,11 +1,9 @@
-//! Creatures close up (D-589): the same solid forms as they are made of, larger,
-//! and so with more to be seen of them, rimmed in white; a piece at a time, so
-//! that no frame waits for a whole one. A picture of one is many cells.
+//! Creatures close up (D-589): the same sheets as they are made of, larger, and
+//! so with more to be seen of them, rimmed in white. A picture of one is many
+//! cells.
 
 use super::cells::Of;
-use super::shade::{Form, Mark, Picture, Place, Solid};
-use super::{Book, Clip, FEET, Figure, Figures, Key, Piece, SIDE, Stance, Thing};
-use std::collections::BTreeMap;
+use super::{Book, SIDE, Stance, Thing};
 use std::rc::Rc;
 
 /// How much larger one is.
@@ -22,138 +20,13 @@ pub struct Large {
     pub to: (i32, i32),
 }
 
-fn grown(at: Place) -> Place {
-    let by = BY as f32;
-    (at.0 * by, at.1 * by, at.2 * by)
-}
-
-fn form(of: &Form) -> Form {
-    let by = BY as f32;
-    match of {
-        Form::Ball(at, size) => Form::Ball(grown(*at), grown(*size)),
-        Form::Rod(from, to, thick, thin) => {
-            Form::Rod(grown(*from), grown(*to), thick * by, thin * by)
-        }
-        Form::Block(at, size, round) => Form::Block(grown(*at), grown(*size), round * by),
-        // The way a plane faces is as it was, only how far off it is not.
-        Form::Cut(of, planes) => {
-            let planes = planes.iter().map(|(way, far)| (*way, far * by));
-            Form::Cut(Box::new(form(of)), planes.collect())
-        }
-    }
-}
-
-fn solid(of: &Solid) -> Solid {
-    let marks = of.marks.iter().map(|mark| Mark {
-        form: form(&mark.form),
-        ..mark.clone()
-    });
-    Solid {
-        form: form(&of.form),
-        marks: marks.collect(),
-        grows: grown(of.grows),
-        ..of.clone()
-    }
-}
-
-fn piece(of: &Piece) -> Piece {
-    let mut limb = of.limb.clone();
-    limb.iter_mut().for_each(|limb| {
-        let by = BY as f32;
-        limb.thick = (limb.thick.0 * by, limb.thick.1 * by);
-        limb.end.iter_mut().for_each(|end| end.0 *= by);
-    });
-    Piece {
-        at: grown(of.at),
-        solids: of.solids.iter().map(solid).collect(),
-        limb,
-        half: if of.half > 0 { of.half * BY } else { 0 },
-        ..of.clone()
-    }
-}
-
-fn places(of: &BTreeMap<String, Place>) -> BTreeMap<String, Place> {
-    let all = of.iter().map(|(name, at)| (name.clone(), grown(*at)));
-    all.collect()
-}
-
-fn clip(of: &Clip) -> Clip {
-    let keys = of.keys.iter().map(|(at, key)| {
-        let key = Key {
-            places: places(&key.places),
-            tips: key.tips.clone(),
-        };
-        (*at, key)
-    });
-    Clip {
-        keys: keys.collect(),
-        lies: of.lies.map(|(tip, at)| (tip, grown(at))),
-        ..of.clone()
-    }
-}
-
-/// All figures and shapes of `file`, larger.
-pub(super) fn enlarged(file: &Figures) -> Figures {
-    let figure = |of: &Figure| Figure {
-        rest: places(&of.rest),
-        pieces: of.pieces.iter().map(piece).collect(),
-        clips: of
-            .clips
-            .iter()
-            .map(|(name, of)| (name.clone(), clip(of)))
-            .collect(),
-        ..of.clone()
-    };
-    let figures = file.figures.iter();
-    let shapes = file.shapes.iter();
-    Figures {
-        figures: figures
-            .map(|(name, of)| (name.clone(), figure(of)))
-            .collect(),
-        shapes: shapes
-            .map(|(name, of)| (name.clone(), of.iter().map(solid).collect()))
-            .collect(),
-        ..Figures::default()
-    }
-}
-
 impl Book {
-    /// Draws one more piece of `stance` close up, at `frame` of what it is at, facing
-    /// `way`, if any is not drawn yet: whether all were already.
-    #[must_use]
-    pub fn readies(&self, stance: &Stance, frame: u32, way: u8) -> bool {
-        self.spare.set(Some(1));
-        self.pieces(&self.large, stance, frame, way);
-        let idle = self.spare.replace(None) == Some(1);
-        !self.short.take() && idle
-    }
-
     /// `stance` close up, in cells: each that anything is in, by its number across
     /// and down, and what of them all is filled.
     #[must_use]
     pub fn close_up(&self, stance: &Stance, frame: u32, way: u8) -> CloseUp {
         let side = SIDE * BY;
-        let count = (side * side) as usize;
-        let mut near = vec![f32::MIN; count];
-        let mut pixels = vec![[0_u8; 4]; count];
-        for put in self.pieces(&self.large, stance, frame, way) {
-            let picture = &put.picture;
-            let wide = picture.half * 2 + 1;
-            let left = FEET.0 * BY + put.at.0.round() as i32 - picture.half;
-            let top = FEET.1 * BY + put.at.1.round() as i32 - picture.half;
-            for (index, pixel) in picture.pixels.iter().enumerate() {
-                let (x, y) = (left + index as i32 % wide, top + index as i32 / wide);
-                let within = (0..side).contains(&x) && (0..side).contains(&y);
-                if pixel[3] == 0 || !within {
-                    continue;
-                }
-                let at = (y * side + x) as usize;
-                let nearer = picture.near[index] + put.at.2;
-                if nearer > near[at] {
-                    (near[at], pixels[at]) = (nearer, *pixel);
-                }
-            }
-        }
+        let mut pixels = self.painted(stance, frame, way, BY).pixels;
         rimmed(&mut pixels, side);
         let mut all = CloseUp {
             cells: Vec::new(),
@@ -243,30 +116,14 @@ pub(super) fn shapes_only(stance: &mut Stance, all: bool) {
         .retain(|_, thing| all && matches!(thing, Thing::Shape(..)));
 }
 
-/// Nothing yet: a piece there was no time to draw.
-pub(super) fn blank() -> Picture {
-    Picture {
-        half: 0,
-        pixels: vec![[0; 4]],
-        near: vec![f32::MIN],
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::tests::{book, man};
-    use super::*;
 
     #[test]
-    fn one_close_up_is_drawn_a_piece_at_a_time_larger_and_rimmed_in_white() {
+    fn one_close_up_is_larger_and_rimmed_in_white() {
         let book = book();
         let stance = man("stand");
-        let mut tries = 0;
-        while !book.readies(&stance, 0, 1) {
-            tries += 1;
-            assert!(tries < 40);
-        }
-        assert!(tries > 1, "not all at once");
         let close = book.close_up(&stance, 0, 1);
         let (wide, high) = (close.to.0 - close.from.0, close.to.1 - close.from.1);
         assert!(wide > 40 && high > 60, "{wide} by {high}");
@@ -278,15 +135,5 @@ mod tests {
             white * 2 < filled && white > wide as usize,
             "{white} of {filled}"
         );
-    }
-
-    #[test]
-    fn a_form_grows_whole_and_a_plane_faces_as_it_did() {
-        let by = BY as f32;
-        let block = Form::Block((1.0, 0.0, 0.0), (1.0, 2.0, 3.0), 0.5);
-        let cut = Form::Cut(Box::new(block), vec![((0.0, 0.0, 1.0), 2.0)]);
-        let grown = Form::Block((by, 0.0, 0.0), (by, 2.0 * by, 3.0 * by), 0.5 * by);
-        let cut_there = vec![((0.0, 0.0, 1.0), 2.0 * by)];
-        assert_eq!(form(&cut), Form::Cut(Box::new(grown), cut_there));
     }
 }
