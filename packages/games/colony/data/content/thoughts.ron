@@ -7,102 +7,102 @@
 (
     thoughts: [
         // Its throat is dry.
-        (name: "thirsty", weight: 60, says: ["I could drink a whole pool dry.", "My tongue is like old leather.", "Water. Just a cup of water."]),
+        (name: "thirsty", weight: 60, says: ["So thirsty!", "Tongue like leather.", "Water!"]),
         // Its belly is empty.
-        (name: "hungry", weight: 60, says: ["My belly is growling louder than the anvil.", "I would eat a raw mushroom, if it came to that.", "When did I last eat a proper meal?"]),
+        (name: "hungry", weight: 60, says: ["Tummy growls!", "I would eat a boot.", "Supper? Please?"]),
         // It needs its bed.
-        (name: "tired", weight: 55, says: ["My eyes keep falling shut.", "A bed. Any bed would do.", "I have been on my feet too long."]),
+        (name: "tired", weight: 55, says: ["So sleepy...", "Bed. Any bed.", "My feet!"]),
         // It misses company.
-        (name: "lonely", weight: 50, says: ["I have not had a good talk in ages.", "It is quiet. Too quiet.", "Does anybody even know I am down here?"]),
+        (name: "lonely", weight: 50, says: ["Hello? Anybody?", "Too quiet.", "Nobody hugs me."]),
         // It has had no fun for long.
-        (name: "bored", weight: 35, says: ["All work and no play. I need a rest.", "I wish somebody would play a tune.", "There must be more to life than hauling stone."]),
+        (name: "bored", weight: 35, says: ["I want to play!", "A song, please!", "Stone. Again."]),
         // It is in the dark below.
-        (name: "dark", weight: 45, says: ["I cannot see my own hand in here.", "Who forgot to light the torches?", "Something moved in the dark. I am sure of it."]),
+        (name: "dark", weight: 45, says: ["Who took the light?", "Something moved!", "Dark. Nope."]),
         // It stinks where it is.
-        (name: "stench", weight: 40, says: ["What is that smell?", "Somebody should see to the waste heap.", "I will breathe through my mouth, then."]),
+        (name: "stench", weight: 40, says: ["Eww!", "What died?", "Mouth. Breathe. Mouth."]),
         // It smells good where it is.
-        (name: "fragrance", weight: 20, says: ["Something smells lovely here.", "I could stand here and sniff all day.", "That smell takes me back."]),
+        (name: "fragrance", weight: 20, says: ["Mmm!", "Sniff! Lovely!", "Smells like home."]),
         // It is somewhere pleasant.
-        (name: "beauty", weight: 25, says: ["This is a fine spot. Somebody took care here.", "We are building something worth having.", "I could look at this all day."]),
+        (name: "beauty", weight: 25, says: ["So pretty!", "Ooh, nice!", "We made this!"]),
         // It is somewhere unpleasant.
-        (name: "ugly", weight: 25, says: ["What a dreary hole this is.", "Would it hurt anybody to tidy up?", "I do not want to stay here a moment longer."]),
+        (name: "ugly", weight: 25, says: ["What a hole.", "Tidy up!", "Ugh. Out."]),
         // It is under the open sky.
-        (name: "outdoors", weight: 25, says: ["All that sky. It is not natural.", "I would rather have rock over my head.", "The wind gets everywhere up here."]),
+        (name: "outdoors", weight: 25, says: ["Too much sky!", "Where is my roof?", "Wind! Rude."]),
         // It has a wound that hurts.
-        (name: "pain", weight: 70, says: ["It hurts. It really hurts.", "I should have somebody look at this.", "I must stop bleeding on everything."]),
+        (name: "pain", weight: 70, says: ["Ow ow ow!", "That is my blood!", "It hurts!"]),
         // It has no pick.
-        (name: "no_pick", weight: 40, says: ["Digging with my bare hands, like a mole.", "My fingers were not made for this rock.", "First thing I need is a pick."]),
+        (name: "no_pick", weight: 40, says: ["I dig like a mole!", "My poor fingers!", "Pick, please!"]),
         // What it wears to carry things is nearly through.
-        (name: "worn_out", weight: 30, says: ["This is held together by hope alone.", "One more step and everything falls out.", "I need something new to carry my things in."]),
+        (name: "worn_out", weight: 30, says: ["It is ripping!", "Held by hope.", "New bag, please!"]),
         // It wears something fine.
-        (name: "dressed", weight: 18, says: ["I do look rather good today.", "They must be envying what I am wearing.", "Clothes make the dwarf, they say."]),
+        (name: "dressed", weight: 18, says: ["I look good!", "Look at me!", "So fancy!"]),
         // There is something it wants.
-        (name: "wishes", weight: 30, says: ["What I would not give for a", "One day I will have my own", "I keep thinking about that"]),
+        (name: "wishes", weight: 30, says: ["I want a", "One day, my own", "Oh, for that"]),
         // A friend is near.
-        (name: "friend", weight: 35, says: ["It does me good to be near", "I would share my last ale with", "This place would be nothing without"]),
+        (name: "friend", weight: 35, says: ["I love", "Hugs for", "Yay,"]),
         // One it cannot stand is near.
-        (name: "foe", weight: 40, says: ["Must I really share a cave with", "I will not say a word to", "The very sight of"]),
+        (name: "foe", weight: 40, says: ["Ugh.", "I will bite", "I hate"]),
         // A friend is nowhere near.
-        (name: "misses", weight: 30, says: ["I wonder what has become of", "I should go and look for", "It has been a while since I saw"]),
+        (name: "misses", weight: 30, says: ["Where is", "I miss", "Come back,"]),
         // It mourned one of the dead.
-        (name: "grief", weight: 90, says: ["I still expect to hear the voice of", "Rest well,", "We will not see the like again of"]),
+        (name: "grief", weight: 90, says: ["I miss", "Sleep well,", "Oh,"]),
         // It has a child.
-        (name: "parent", weight: 80, says: ["I hope I am a good parent to", "Look how fast they grow. My own", "Everything I do is for"]),
+        (name: "parent", weight: 80, says: ["I love my", "So big already,", "All for"]),
         // A child was born to it.
-        (name: "newborn", weight: 85, says: ["A child of my own! Welcome,", "Such small hands. Sleep well,", "The cave is brighter for"]),
+        (name: "newborn", weight: 85, says: ["Hello, tiny", "So small! Oh,", "Welcome,"]),
         // It is a child.
-        (name: "child", weight: 30, says: ["When I am big I will dig the deepest hole of all.", "Why do they never let me hold the pick?", "I found a stone that looks like a goat."]),
+        (name: "child", weight: 30, says: ["I want a pick!", "I am big!", "This stone is a goat."]),
         // It is getting on in years.
-        (name: "old", weight: 30, says: ["My knees tell me when the pools will rise.", "I remember when all this was solid rock.", "Not many years left in these bones. Let me use them well."]),
+        (name: "old", weight: 30, says: ["Creak.", "My knees!", "I was young once."]),
         // It argued with somebody.
-        (name: "quarrel", weight: 55, says: ["I should not have said that to", "I was right, and so I will tell", "The nerve of"]),
+        (name: "quarrel", weight: 55, says: ["Sorry,", "I was right,", "The nerve of"]),
         // It made a friend.
-        (name: "new_friend", weight: 60, says: ["I think I have found a friend in", "Who would have thought? I like", "I must talk more with"]),
+        (name: "new_friend", weight: 60, says: ["New friend!", "I like", "More time with"]),
         // It slipped and fell.
-        (name: "slipped", weight: 45, says: ["Who leaves things lying where people walk?", "I hope nobody saw that.", "My poor backside."]),
+        (name: "slipped", weight: 45, says: ["Wheee. Ow.", "Nobody saw that.", "My bottom!"]),
         // A roof came down on it.
-        (name: "cave_in", weight: 85, says: ["The roof came down. The roof!", "I will never trust that ceiling again.", "We need more walls down here."]),
+        (name: "cave_in", weight: 85, says: ["THE ROOF!", "Never again!", "It fell! On ME!"]),
         // A tool of its wore through.
-        (name: "wore_out", weight: 40, says: ["That was a good tool. It served me well.", "Broken again. They do not make them as they did.", "Now what am I to work with?"]),
+        (name: "wore_out", weight: 40, says: ["Bye, old tool.", "Snap. Again!", "Now what?"]),
         // It built a workshop.
-        (name: "built", weight: 50, says: ["I built that. With these two hands.", "That will still stand when I am gone.", "Solid work, if I may say so."]),
+        (name: "built", weight: 50, says: ["I made that!", "So sturdy!", "Ta-da!"]),
         // Its things were stolen, or it stole.
-        (name: "robbed", weight: 60, says: ["Was it worth it, I wonder.", "Somebody saw me. I am sure somebody saw.", "It is not as if anybody needed it."]),
+        (name: "robbed", weight: 60, says: ["Hee hee.", "Did they see?", "Mine now."]),
         // It is at work it likes.
-        (name: "likes_work", weight: 28, says: ["This is what I was made for.", "I hardly notice the time when I am at this.", "They could not pay me to stop."]),
+        (name: "likes_work", weight: 28, says: ["I love this!", "Best job ever!", "Whee, work!"]),
         // It is at work it dislikes.
-        (name: "loathes_work", weight: 32, says: ["I hate this job. I hate it, I hate it.", "Anybody else would do this better.", "Just a little more, and then never again."]),
+        (name: "loathes_work", weight: 32, says: ["Hate it. Hate it.", "Boooring!", "Never again!"]),
         // It is digging.
-        (name: "digging", weight: 15, says: ["Let us see what is behind this one.", "Rock, rock and more rock. Good.", "There is ore in here. I can feel it."]),
+        (name: "digging", weight: 15, says: ["Dig dig dig!", "Rock! Yum.", "Ooh, what is this?"]),
         // It is building.
-        (name: "building", weight: 15, says: ["A little to the left. There.", "Measure twice, lay once.", "This will make somebody a fine home."]),
+        (name: "building", weight: 15, says: ["Left a bit.", "Stone, hup!", "So cosy, soon!"]),
         // It is making something.
-        (name: "crafting", weight: 15, says: ["Slowly now. No rushing good work.", "It is starting to look like something.", "My best one yet, I should think."]),
+        (name: "crafting", weight: 15, says: ["Tap, tap.", "Oh, pretty!", "My best yet!"]),
         // It is hauling.
-        (name: "hauling", weight: 15, says: ["Why is it always at the other end of the cave?", "Lift with the legs. Lift with the legs.", "Somebody has to carry it."]),
+        (name: "hauling", weight: 15, says: ["Heavy!", "Hup, hup!", "Why so far?"]),
         // It is felling a tree.
-        (name: "felling", weight: 15, says: ["Timber! Oh, not yet.", "Sorry, tree.", "Give me a mushroom stalk any day."]),
+        (name: "felling", weight: 15, says: ["Timber!", "Sorry, tree!", "Chop chop!"]),
         // It is drafting the plan.
-        (name: "drafting", weight: 20, says: ["A hall here, and a room there. Yes.", "If they would only follow the drawings.", "One day this will be a city."]),
+        (name: "drafting", weight: 20, says: ["A hall here!", "Lines! Lovely!", "A whole city!"]),
         // It has an idea of its own.
-        (name: "own_idea", weight: 32, says: ["I have an idea, and I will not ask first.", "The architect did not think of this one.", "Wait till they see what I am building."]),
+        (name: "own_idea", weight: 32, says: ["I have an idea!", "They will love it!", "Shh. Secret plan."]),
         // The colony owes it pay.
-        (name: "unpaid", weight: 45, says: ["Where are my coins?", "I do not work for thanks alone.", "The treasurer had better have a good reason."]),
+        (name: "unpaid", weight: 45, says: ["My coins?!", "Pay me!", "Hmph."]),
         // All is well with it.
-        (name: "content", weight: 20, says: ["Life is good, down here.", "I would not be anywhere else.", "A good day. I have had worse."]),
+        (name: "content", weight: 20, says: ["La la la!", "Life is good!", "Happy!"]),
         // All is ill with it.
-        (name: "miserable", weight: 48, says: ["Nobody would notice if I sat down and never got up.", "I cannot go on like this.", "Why did I ever come here?"]),
+        (name: "miserable", weight: 48, says: ["I cannot...", "Everything is bad.", "I might snap."]),
         // Somebody it cared for is dead, and it grieves (D-532).
-        (name: "mourns", weight: 90, says: ["I keep turning round to talk to", "It should not have been", "The cave is so quiet without"]),
+        (name: "mourns", weight: 90, says: ["Where is", "Not fair. Not", "So quiet without"]),
         // Somebody it cared for lies unburied.
-        (name: "unburied", weight: 95, says: ["We cannot just leave", "There will be no rest for me before there is for", "Somebody must dig a grave for"]),
+        (name: "unburied", weight: 95, says: ["We cannot leave", "Somebody, bury", "A grave for"]),
         // Somebody it cared for never came back.
-        (name: "missing", weight: 95, says: ["Something has happened. I know it. Where is", "I will not sleep before we find", "Has nobody seen"]),
+        (name: "missing", weight: 95, says: ["Where is?! Where is", "Find", "Anybody seen"]),
         // An ailment of age is on it (D-536).
-        (name: "ailing", weight: 55, says: ["This old body is failing me.", "Getting up takes longer every morning.", "I need the herbalist, and something strong."]),
+        (name: "ailing", weight: 55, says: ["Everything creaks.", "Ow, old.", "Herbs, please."]),
         // Another has so much more than it (D-578).
-        (name: "envious", weight: 70, says: ["Some have everything. Just look at", "I break my back, and who lives well for it?", "It is always the same one who gets it all:"]),
+        (name: "envious", weight: 70, says: ["I want it all! Like", "Why not me? Why", "Not fair,"]),
         // Nothing much is on its mind.
-        (name: "idle", weight: 5, says: ["Hm.", "Now, what was I doing?", "I wonder what is for supper."]),
+        (name: "idle", weight: 5, says: ["Hm.", "La la.", "Snack?"]),
     ],
 )

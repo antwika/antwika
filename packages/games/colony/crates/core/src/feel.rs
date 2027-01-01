@@ -79,6 +79,11 @@ impl Sight {
             && self.terrain.sees(from, to)
     }
 
+    /// Whether a body can stand at `at`: it is open, and there is a floor.
+    pub fn floor(&self, at: Spot) -> bool {
+        self.terrain.open(at) && !self.terrain.air(at)
+    }
+
     /// Whether a body can be at `at`.
     pub fn open(&self, at: Spot) -> bool {
         self.terrain.open(at)
@@ -263,6 +268,7 @@ antwika_abi::reads! {
         light: crate::Light,
         crafting: crate::Crafting,
         blood: crate::Blood,
+        witness: crate::Witness,
         account: crate::Account,
         worth: crate::Worth,
         room: crate::Room,
@@ -274,6 +280,7 @@ antwika_abi::writes! {
     /// The components `feel` writes.
     pub struct FeelWrites {
         mood: crate::Mood,
+        stride: crate::Stride,
         regard: crate::Regard,
         shove: crate::Shove,
         harm: crate::Harm,
@@ -281,6 +288,42 @@ antwika_abi::writes! {
     spawns {
         note: crate::Note,
     }
+}
+
+/// How a dwarf goes about (D-604), `hurries` if what it is at cannot wait, of the mood
+/// `level`: a very happy one skips along for a spell now and then, as `roll` has it,
+/// and a child whenever it is glad.
+#[must_use]
+pub fn stride(hurries: bool, level: i32, child: bool, roll: u32) -> Stride {
+    let skips = if child {
+        level >= 200 && roll % 10 < 6
+    } else {
+        level >= 700 && roll % 10 < 3
+    };
+    let (how, share) = match (hurries, skips) {
+        (true, _) => (1, 55),
+        (_, true) => (2, 80),
+        _ => (0, 100),
+    };
+    Stride {
+        how,
+        share,
+        until: 0,
+    }
+}
+
+/// How one that sits on the ground is (D-604).
+pub const SITS: u32 = 3;
+
+/// For how many ticks one sits down now: one that fell or was pushed over, a moment;
+/// one with nothing at hand that is weary, or by the draw `roll`, for a breather.
+#[must_use]
+pub fn sits(fell: bool, free: bool, weary: bool, roll: u32) -> Option<u32> {
+    if fell {
+        return Some(24_u32.saturating_add(roll % 20));
+    }
+    let breather = free && roll % 100 < if weary { 35 } else { 8 };
+    breather.then(|| 60_u32.saturating_add((roll >> 8) % 90))
 }
 
 /// What a dwarf comes to feel in a tick: its mood, the changes in what
@@ -588,6 +631,27 @@ pub fn regard(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_runs_if_it_must_and_skips_if_it_is_very_happy() {
+        let how = |hurries, level, child| -> BTreeSet<u32> {
+            let all = (0..10).map(|roll| stride(hurries, level, child, roll).how);
+            all.collect()
+        };
+        assert_eq!(how(true, 900, false), BTreeSet::from([1]));
+        assert_eq!(how(false, 900, false), BTreeSet::from([0, 2]));
+        assert_eq!(how(false, 300, false), BTreeSet::from([0]));
+        assert_eq!(how(false, 300, true), BTreeSet::from([0, 2]));
+        assert!(stride(true, 0, false, 0).share < stride(false, 900, false, 0).share);
+    }
+
+    #[test]
+    fn one_sits_down_when_it_falls_and_now_and_then_for_a_breather() {
+        assert!((0..100).all(|roll| sits(true, false, false, roll).is_some()));
+        assert!((0..100).all(|roll| sits(false, false, true, roll).is_none()));
+        let many = |weary| (0..100).filter(move |&it| sits(false, true, weary, it).is_some());
+        assert_eq!((many(false).count(), many(true).count()), (8, 35));
+    }
 
     #[test]
     fn one_with_little_beside_one_with_much_minds_it_and_the_careless_the_more() {

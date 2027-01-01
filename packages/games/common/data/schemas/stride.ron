@@ -1,0 +1,7 @@
+// How a body goes about now (D-604): `how`, 0 walking, 1 running, 2 skipping along,
+// 3 sitting on the ground, till the tick `until`; and how long a step takes it so, in
+// hundredths of what it does walking, none if it takes none. Without one it walks.
+// The harder it goes, the more work a step is.
+(name: "Stride", version: 1, fields: [
+    (name: "how", kind: U32), (name: "share", kind: U32), (name: "until", kind: U32),
+])

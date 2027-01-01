@@ -10,7 +10,11 @@
 #             (rock shows a face toward the floor beside it), `set` those
 #             set (the floor takes a shadow from the rock beside it)
 #   draws     the sides its sprites draw, in "nesw" order; others are left
-#             out of the name, as if not there
+#             out of the name, as if not there; with a `+` after them, for a
+#             family whose sides are `set`, the corners too: where the two
+#             sides at a corner and the tile beyond it are set, the sprite
+#             `{first pattern}-corner-ne` (or `se`, `sw`, `nw`) is laid over,
+#             and all of it gets an edge, a step darker (D-599)
 #   patterns  the sprite for each variant, period by period of them: one
 #             for a family of one pattern, sixteen for a block of four a
 #             side
@@ -27,7 +31,7 @@ floor     set    nw     floor floor-b floor-c floor-d floor-f floor-g floor-h fl
 cave      set    nw     cave cave-b cave-c cave-d cave-f cave-g cave-h cave-i cave-j cave-k cave-l cave-m cave-o cave-p cave-q cave-r
 grass     set    nw     grass grass-b grass-c grass-d grass-f grass-g grass-h grass-i grass-j grass-k grass-l grass-m grass-o grass-p grass-q grass-r
 water     open   nesw   water
-blood     set    nesw   blood
+blood     set    nesw+  blood blood-b blood-c blood-d
 water-pipe set   nesw   water-pipe
 fog       open   nesw   fog
 wall      open   nesw   wall

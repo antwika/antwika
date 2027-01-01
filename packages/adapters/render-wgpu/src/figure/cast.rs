@@ -68,6 +68,7 @@ struct Reads {
     acts: Option<(Word, Vec<String>)>,
     there: Option<Word>,
     sleeps: Option<Word>,
+    gaits: Option<(Word, Vec<String>)>,
     falls: Option<u32>,
     aims: Option<(Word, Word, Vec<String>)>,
     minds: Option<Word>,
@@ -98,6 +99,10 @@ impl Reads {
         let aims = figure.aims.as_ref().map(|(component, x, y, clips)| {
             Ok::<_, SceneError>((field(component, x)?, field(component, y)?, clips.clone()))
         });
+        let gaits = figure.gaits.as_ref();
+        let gaits = gaits.map(|(component, of, clips)| {
+            Ok::<_, SceneError>((field(component, of)?, clips.clone()))
+        });
         let mut at_it = None;
         if let Some((component, of, clips)) = acts {
             at_it = Some((field(component, of)?, clips.clone()));
@@ -118,6 +123,7 @@ impl Reads {
             young: young.transpose()?,
             there: arrived,
             sleeps: figure.sleeps.as_ref().map(of).transpose()?,
+            gaits: gaits.transpose()?,
             falls: falls.transpose()?,
             aims: aims.transpose()?,
             minds: figure.minds.as_ref().map(of).transpose()?,
@@ -217,6 +223,9 @@ pub struct Cast {
     /// How those who fight are read, and each who does.
     fights: Option<(Fights, [Word; 7])>,
     bouts: BTreeMap<u32, Bout>,
+    /// Those by a fight: where it is read whom each looks at and what it does, and
+    /// the clip of each thing it may do.
+    by: Option<(Word, Word, Vec<String>)>,
     /// Who bleeds, by a wound how bad, and the look that makes.
     wounds: Option<(Word, u32, String)>,
     has: BTreeMap<u32, Has>,
@@ -304,7 +313,13 @@ impl Cast {
             ];
             Ok::<_, SceneError>((by.clone(), words))
         });
+        let by = book.file.fights.as_ref().and_then(|it| it.by.as_ref());
+        let by = by.map(|(component, of, does, clips)| {
+            let field = |field: &str| field_index(world, component, field);
+            Ok::<_, SceneError>((field(of)?, field(does)?, clips.clone()))
+        });
         Ok(Self {
+            by: by.transpose()?,
             fights: fights.transpose()?,
             wounds: wounds.transpose()?,
             bouts: BTreeMap::new(),
@@ -509,6 +524,9 @@ impl Cast {
         let bout = self.bouts.get(&slot);
         let bout = bout.filter(|bout| bout.act > 0 || gait == Gait::Stands);
         let blow = bout.and_then(|bout| self.moves(bout));
+        let goes = reads.gaits.as_ref();
+        let goes = goes.and_then(|(by, clips)| clips.get(word(world, *by, slot)? as usize));
+        let goes = goes.map(String::as_str);
         let clip = if reads.falls.as_ref().is_some_and(fell) {
             stance.looks.insert("eyes".into(), "shut".into());
             stance.holds.clear();
@@ -520,7 +538,11 @@ impl Cast {
         } else if let Some((clip, ..)) = blow {
             clip.as_str()
         } else if gait != Gait::Stands {
-            "walk"
+            goes.unwrap_or("walk")
+        } else if let Some("sit") = goes {
+            "sit"
+        } else if let Some(clip) = self.stands_by(world, slot) {
+            clip
         } else if let Some((by, clips)) = reads.acts.as_ref().filter(|_| set(reads.there)) {
             let task = word(world, *by, slot).unwrap_or(0) as usize;
             let clip = clips.get(task).or(clips.last());
@@ -535,14 +557,28 @@ impl Cast {
                 stance.clip = other.into();
             }
         }
-        // Something in both arms, if it has a way to bear it.
-        if stance.holds.contains_key("load") {
-            let own = std::mem::replace(&mut stance.clip, format!("{clip}-load"));
-            if self.book.clip(&stance).is_none() {
-                stance.clip = own;
-            }
+        // Something in both arms, or in a hand or each, if it has a way to bear it:
+        // before it, not out to its side (D-604).
+        let has = |hand: &str| stance.holds.contains_key(hand);
+        let bears = match (has("load"), has("right"), has("left")) {
+            (true, ..) => "load",
+            (_, true, true) => "both",
+            (_, true, _) => "held",
+            _ => return stance,
+        };
+        let own = std::mem::replace(&mut stance.clip, format!("{clip}-{bears}"));
+        if self.book.clip(&stance).is_none() {
+            stance.clip = own;
         }
         stance
+    }
+
+    /// What one by a fight does about it, by the name of its clip.
+    fn stands_by(&self, world: &World, slot: u32) -> Option<&str> {
+        let (_, does, clips) = self.by.as_ref()?;
+        let does = word(world, *does, slot)? as usize;
+        let clip = clips.get(does).filter(|clip| !clip.is_empty());
+        Some(clip.map_or("stand", String::as_str))
     }
 
     /// Which way one at something looks: at whom or what it minds, or at the
@@ -562,7 +598,10 @@ impl Cast {
         };
         // Whom it fights before all.
         let fights = self.bouts.get(&slot).and_then(|bout| bout.foe);
-        let whom = fights.or_else(|| reads.minds.and_then(|by| named(world, by, slot)));
+        let by = || named(world, self.by.as_ref()?.0, slot);
+        let whom = fights
+            .or_else(by)
+            .or_else(|| reads.minds.and_then(|by| named(world, by, slot)));
         let whom = whom.and_then(|whom| {
             let (id, across, down) = self.position;
             let at = world.set(id)?.get(whom.slot)?;
@@ -613,12 +652,13 @@ impl Cast {
             // One that is struck back a tile still faces whom it fights.
             let fights = self.bouts.get(&stage.entity.slot);
             let strikes = fights.is_some_and(|bout| bout.act > 0);
+            let by = self.stands_by(world, stage.entity.slot).is_some();
             let to = if clip.is_some_and(|clip| clip.lies.is_some()) {
                 // Across, its head to one side: along, it is all soles.
                 if (1..=4).contains(&own) { 2 } else { 6 }
             } else if let Some(went) = went.filter(|_| !strikes) {
                 went
-            } else if stance.clip.starts_with("stand") && fights.is_none() {
+            } else if stance.clip.starts_with("stand") && fights.is_none() && !by {
                 if still < IDLE { own } else { 0 }
             } else {
                 let at = self.looks_at(world, &stage, &stance.clip);
@@ -718,8 +758,8 @@ impl Cast {
             actor.shown = Some(is);
             // At work or on the floor it does not hop: at a bench it did with
             // each thing it took up (D-571).
-            let idle = ["stand", "stand-load", "walk", "walk-load"];
-            let hops = fights.is_none() && idle.contains(&actor.stance.clip.as_str());
+            let idle = |clip: &str| clip.starts_with("stand") || clip.starts_with("walk");
+            let hops = fights.is_none() && idle(&actor.stance.clip);
             let hop = if hops { actor.stage.hop } else { (0.0, 0.0) };
             let by = fights.map_or((0.0, 0.0), |(_, by)| by);
             let at = |at: (f32, f32)| (at.0 + CORNER.0 + by.0, at.1 + CORNER.1 + by.1);
@@ -888,7 +928,7 @@ mod tests {
 
     fn schema(name: &str, fields: &[&str]) -> ComponentSchema {
         let kind = |name: &str| match name {
-            "aid" | "to" | "foe" | "what" => FieldKind::Entity,
+            "aid" | "to" | "foe" | "what" | "of" => FieldKind::Entity,
             _ => FieldKind::I32,
         };
         let field = |name: &&str| FieldSchema {
@@ -921,6 +961,7 @@ mod tests {
                 "Fighter",
                 &["ended", "foe", "act", "since", "lands", "until", "what"],
             ),
+            schema("Watch", &["of", "does"]),
             schema("Wound", &["kind"]),
         ];
         World::new(schemas, 0).unwrap()
@@ -1315,6 +1356,51 @@ mod tests {
         }
         put(&mut world, "Attached", stick, 2, 0);
         assert_eq!(see(&mut world, 60, 0.0).len(), 2);
+    }
+
+    #[test]
+    fn one_goes_about_as_it_will_and_bears_what_it_has_before_it() {
+        // D-604: the game's own dwarf, by what its figure names.
+        let text = include_str!("../../../../games/colony/data/figures.ron");
+        let file: crate::figure::Figures = ron::from_str(text).unwrap();
+        for of in ["dwarf", "child"] {
+            let figure = &file.figures[of];
+            let (_, _, ways) = figure.gaits.as_ref().unwrap();
+            assert_eq!(ways.last().map(String::as_str), Some("sit"));
+            for clip in ways[..3].iter().map(String::as_str).chain(["stand"]) {
+                let clips: Vec<String> = ["", "-held", "-both", "-load"]
+                    .map(|bears| format!("{clip}{bears}"))
+                    .into();
+                assert!(
+                    clips.iter().all(|it| figure.clips.contains_key(it)),
+                    "{clips:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn one_by_a_fight_looks_at_it_and_does_as_it_will_about_it() {
+        // D-600.
+        let mut world = world();
+        let one = man(&mut world, (3, 5), 0);
+        let other = man(&mut world, (4, 5), 0);
+        let [foe, its] = other.to_words();
+        let mut cast = cast(&world);
+        for (tick, does, clip) in [(1, 0, "stand"), (2, 1, "punch")] {
+            let command = Command::Insert {
+                entity: one,
+                component: id(&world, "Watch"),
+                value: vec![foe, its, does],
+            };
+            world.apply(vec![command]);
+            world.set_tick(tick);
+            cast.read(&world, |_| true);
+            let stages = vec![stage(one, (3.0, 5.0), (3.0, 5.0))];
+            cast.enter(&world, stages, Vec::new());
+            let actor = &cast.actors[&one];
+            assert_eq!((actor.stance.clip.as_str(), actor.way), (clip, 2));
+        }
     }
 
     #[test]

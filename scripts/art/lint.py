@@ -134,9 +134,10 @@ def lint(art=compiler.ART):
     errors += stale_gpl(art)
     try:
         for family in compiler.load_families(art):
-            for tile, source in family.tiles():
-                if source not in tiles:
-                    errors.append(f"{family.where}: {tile} is {source}, which no sprite draws")
+            for tile, *sources in family.tiles():
+                for source in (sources[0], *sources[1]):
+                    if source not in tiles:
+                        errors.append(f"{family.where}: {tile} is {source}, which no sprite draws")
     except compiler.ArtError as error:
         errors.append(str(error))
     backdrops = {name: mean_lightness(tiles[name][1]) for name in BACKDROPS if name in tiles}

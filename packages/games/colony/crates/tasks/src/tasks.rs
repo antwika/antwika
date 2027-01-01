@@ -882,17 +882,12 @@ fn mind<'a>(
         // (D-433): a pool, lying longer than `scrub_left`, not a drop
         // that dries of itself soon (D-443).
         let scrub_left = tuned_u32("scrub_left")?;
-        let bloods: Vec<(u32, Spot)> = reading
-            .blood
-            .slots
-            .iter()
-            .filter(|&&slot| {
-                reading
-                    .blood
-                    .get(slot)
-                    .is_some_and(|words| Blood::read(words).left > scrub_left)
+        let bloods: Vec<(u32, Spot)> = colony_core::injury::messes(reading.blood)
+            .filter(|&slot| {
+                let blood = reading.blood.get(slot).map(Blood::read);
+                blood.is_some_and(|it| it.left > scrub_left)
             })
-            .filter_map(|&slot| {
+            .filter_map(|slot| {
                 let tile = Tile::read(tiles.get(slot)?);
                 Some((slot, (tile.x, tile.y, tile.z)))
             })
@@ -3721,6 +3716,7 @@ fn mind<'a>(
         // talks to or calls, and whether it has the time: awake, at its
         // leisure or with nothing to do, or missing company itself.
         let brawling = colony_core::melee::brawling(reading.fighter);
+        let bystanders = colony_core::melee::bystanders(reading.witness);
         let talkers: BTreeMap<u32, Talker> = dwarves
             .entries()
             .filter(|&(slot, _)| alive_now.lives(slot))
@@ -8218,10 +8214,19 @@ fn mind<'a>(
                 target.hold = now.saturating_add(done_pause);
             }
             // Come to blows, neither does anything else (D-562).
-            let brawls = brawling.contains_key(&slot);
+            // Nor does one by it (D-600), but for a need that cannot wait, or to help.
+            // Nor one on the ground (D-604).
+            let stride = reading.stride.get(slot).map(Stride::read);
+            let sits = stride.is_some_and(|it| it.how == colony_core::feel::SITS);
+            let gapes = (bystanders.contains_key(&slot) || sits)
+                && !pressed
+                && !words::tasks::URGENT.contains(&chosen.task);
+            let brawls = brawling.contains_key(&slot) || gapes;
             if brawls {
                 target.hold = target.hold.max(now.saturating_add(2));
             }
+            // A creature has but its own mind to go by.
+            let brawls = brawls && reading.species.get(slot).is_none();
             let held_till = target.hold;
             // At nothing meanwhile: at what it was, it did it once more.
             let resting = breath || brawls || (can_wait && idle && now < held_till);

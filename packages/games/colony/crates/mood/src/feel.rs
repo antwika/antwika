@@ -19,6 +19,11 @@ use common_components::grouped::Grouped;
 /// chose to sleep rough sinks it by `slept_rough` (D-230).
 pub struct Feel;
 
+/// How many ticks one goes about in one way at a time, if it need not run.
+const SPELL: u64 = 300;
+/// More than the longest it sits for.
+const SPELL_MOST: u32 = 1000;
+
 impl CpuKernel for Feel {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
@@ -36,6 +41,7 @@ impl CpuKernel for Feel {
         // Each blood on the floor a dwarf sees sinks it, of as many as
         // `blood_seen` (D-433).
         // Each `blood_every` ticks, as the dark sinks it (D-435).
+        let saw_brawl: i32 = tuned(kernel, "saw_brawl")?;
         let (saw_blood, blood_seen, blood_every): (i32, usize, u64) = (
             tuned(kernel, "saw_blood")?,
             tuned(kernel, "blood_seen")?,
@@ -166,6 +172,7 @@ impl CpuKernel for Feel {
         };
         let generations = kernel.generations();
         let tick = kernel.tick();
+        let kernel_seed = kernel.seed();
         let thing = |slot| entity(generations, slot);
         let links = Links::shared(kernel.frame(), attached, generations);
         let whole = |part: u32| works(&links, healths, part);
@@ -292,6 +299,7 @@ impl CpuKernel for Feel {
         };
         let Some(FeelWrites {
             mood: moods,
+            stride: strides,
             regard: regards,
             shove: shoves,
             harm: harms,
@@ -361,6 +369,25 @@ impl CpuKernel for Feel {
             .iter()
             .max_by_key(|&(&slot, &all)| (all, std::cmp::Reverse(slot)));
         let richest = richest.map(|(&slot, &all)| (slot, all));
+        // What each is at, to know who hurries (D-604).
+        let dwarf_of: BTreeMap<u32, u32> = others
+            .iter()
+            .map(|(slot, _, dwarf)| (*slot, dwarf.task))
+            .collect();
+        let mut strode: Vec<PluginCommand> = Vec::new();
+        // Those at work where they are, or asleep or eating; and those that slipped or
+        // were pushed just now.
+        let at_it: BTreeSet<u32> = others
+            .iter()
+            .filter(|(_, _, dwarf)| dwarf.working && dwarf.task != UNWIND)
+            .map(|it| it.0)
+            .collect();
+        let felled: BTreeSet<u32> = entries(notes)
+            .map(|(_, words)| Note::read(words))
+            .filter(|note| when.wrapping_sub(note.when) == 1)
+            .filter(|note| matches!(note.what, chronicle::SLIPPED | chronicle::SHOVED))
+            .map(|note| note.who.slot)
+            .collect();
         // Each dwarf's mood as it was.
         let mood_of: BTreeMap<u32, i32> = others
             .iter()
@@ -399,11 +426,8 @@ impl CpuKernel for Feel {
             .map(|(_, at)| at)
             .collect();
         // Blood lying on the floor (D-433).
-        let blood: Vec<Spot> = reading
-            .blood
-            .slots
-            .iter()
-            .filter_map(|&slot| reading.tile.get(slot).map(Tile::read))
+        let blood: Vec<Spot> = colony_core::injury::messes(reading.blood)
+            .filter_map(|slot| reading.tile.get(slot).map(Tile::read))
             .map(|tile| (tile.x, tile.y, tile.z))
             .collect();
         let clutter_at = lying.clutter(&links, &catalogue);
@@ -548,6 +572,16 @@ impl CpuKernel for Feel {
                 .count();
             feeling = feeling
                 .saturating_add(saw_blood.saturating_mul(i32::try_from(bloody).unwrap_or(0)));
+            // A brawl it is by shakes it (D-600), twice as much if it gets away
+            // from it; and lifts one that cheers a little.
+            let witness = reading.witness.get(slot).map(Witness::read);
+            let witness = witness.filter(|_| tick.is_multiple_of(blood_every));
+            feeling = feeling.saturating_add(match witness.map_or(0, |it| it.does) {
+                colony_core::melee::WATCHES => saw_brawl,
+                colony_core::melee::LEAVES => saw_brawl.saturating_mul(2),
+                colony_core::melee::CHEERS => 1,
+                _ => 0,
+            });
             // What it sees lying about out of place sinks it, the more the
             // more it cares (D-422): a thing loose in a workshop or on the
             // floor, each; on a stockpile, a share of one.
@@ -1084,6 +1118,46 @@ impl CpuKernel for Feel {
             value_mut(moods, slot)
                 .into_iter()
                 .for_each(|words| felt.mood.write(words));
+            // How it goes about (D-604), for a spell at a time.
+            let task = dwarf_of.get(&slot).copied().unwrap_or_default();
+            let child = reading.youth.get(slot).is_some();
+            let spell = tick.wrapping_add(u64::from(slot).wrapping_mul(37)) / SPELL;
+            let roll = random_u32(kernel_seed, spell, slot, 67);
+            let hurries = words::tasks::URGENT.contains(&task);
+            let goes = colony_core::feel::stride(hurries, felt.mood.level, child, roll);
+            // On the ground, for a while (D-604).
+            let was = value_mut(strides, slot).map(|words| Stride::read(words));
+            let was = was.filter(|it| {
+                it.how == colony_core::feel::SITS && it.until.wrapping_sub(when) < SPELL_MOST
+            });
+            let fell = felled.contains(&slot);
+            let weary = reading.rest.get(slot).map(Rest::read);
+            let weary = weary.is_some_and(|it| {
+                !it.asleep && it.amount.saturating_mul(5) < it.most.saturating_mul(2)
+            });
+            let new = tick
+                .wrapping_add(u64::from(slot).wrapping_mul(37))
+                .is_multiple_of(SPELL);
+            let free = new && !at_it.contains(&slot) && !hurries;
+            let sits =
+                colony_core::feel::sits(fell, free, weary, random_u32(kernel_seed, tick, slot, 68));
+            let goes = match (was.filter(|_| !hurries), sits) {
+                (_, Some(long)) => Stride {
+                    how: colony_core::feel::SITS,
+                    share: 0,
+                    until: when.saturating_add(long),
+                },
+                (Some(was), _) => was,
+                _ => goes,
+            };
+            match value_mut(strides, slot) {
+                Some(words) => goes.write(words),
+                None => strode.push(PluginCommand::Insert {
+                    entity: thing(slot),
+                    write: FeelWrites::stride,
+                    value: goes.to_words(),
+                }),
+            }
         }
         // What each now feels for each other: warmer or colder, or, for a
         // first time, a new regard.
@@ -1134,6 +1208,7 @@ impl CpuKernel for Feel {
                 .into_iter()
                 .map(|written| PluginCommand::Spawn(vec![(FeelWrites::note, written.to_words())])),
         );
+        commands.extend(strode);
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }

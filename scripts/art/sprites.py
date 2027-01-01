@@ -625,14 +625,18 @@ FAMILIES = "autotiles.txt"
 # A mask's bit for each side, in SIDES's order: north 1, east 2, south 4,
 # west 8, as the renderer sets them (D-147).
 BITS = (1, 2, 4, 8)
+# And for each corner, set only where both its sides are (D-599).
+CORNERS = (("ne", 16, 3), ("se", 32, 6), ("sw", 64, 12), ("nw", 128, 9))
 
 
 class Family:
     """Tiles the renderer picks by their neighbours, `{name}-{mask}-{variant}`:
     which neighbours give a sprite a side (`open`: those not set; `set`:
-    those set), the sides its sprites draw, and the sprite of each variant."""
+    those set), the sides its sprites draw, and the sprite of each variant;
+    and whether corners are laid over it where three tiles at one are set."""
 
-    def __init__(self, name, sides, draws, patterns, where):
+    def __init__(self, name, sides, draws, patterns, where, corners=False):
+        self.corners = corners
         self.name, self.sides, self.draws, self.patterns, self.where = name, sides, draws, patterns, where
 
     def sides_of(self, mask):
@@ -641,12 +645,16 @@ class Family:
                        if side in self.draws and bool(mask & bit) == (self.sides == "set"))
 
     def tiles(self):
-        """Each of the family's tiles, by mask then variant: its name and
-        the sprite that draws it."""
-        for mask in range(16):
+        """Each of the family's tiles, by mask then variant: its name, the
+        sprite that draws it, and those laid over that."""
+        for mask in range(256 if self.corners else 16):
+            over = [(corner, both) for corner, bit, both in CORNERS if mask & bit]
+            if any(mask & both != both for _, both in over):
+                continue
             sides = self.sides_of(mask)
             for variant, pattern in enumerate(self.patterns):
-                yield f"{self.name}-{mask}-{variant}", f"{pattern}-{sides}" if sides else pattern
+                corners = tuple(f"{self.patterns[0]}-corner-{corner}" for corner, _ in over)
+                yield f"{self.name}-{mask}-{variant}", f"{pattern}-{sides}" if sides else pattern, corners
 
 
 def load_families(art=ART):
@@ -666,11 +674,15 @@ def load_families(art=ART):
             name, sides, draws, *patterns = words
             if sides not in ("open", "set"):
                 raise ArtError(f"{where}: sides are `open` or `set`, not {sides!r}")
+            corners = draws.endswith("+")
+            draws = draws.removesuffix("+")
+            if corners and sides != "set":
+                raise ArtError(f"{where}: only a family whose sides are `set` has corners")
             if draws != "".join(s for s in SIDES if s in draws) or len(set(draws)) != len(draws):
                 raise ArtError(f"{where}: draws is some of {SIDES!r}, in that order, not {draws!r}")
             if math.isqrt(len(patterns)) ** 2 != len(patterns):
                 raise ArtError(f"{where}: {len(patterns)} patterns are not a square of a period")
-            families.append(Family(name, sides, draws, patterns, where))
+            families.append(Family(name, sides, draws, patterns, where, corners))
     return families
 
 
@@ -694,11 +706,27 @@ def pieces(name, tile, span):
             for r in range(down) for c in range(across)}
 
 
+def edged(tile, palette):
+    """`tile` with each pixel of it beside a clear one a step darker: an edge
+    for all it is made of together, which has none where they join (D-599).
+    What is past the tile's own edge is not known, and darkens nothing."""
+    size = len(tile)
+    clear = {(x, y) for y, row in enumerate(tile) for x, color in enumerate(row) if not color[3]}
+    out = [list(row) for row in tile]
+    for y in range(size):
+        for x in range(size):
+            ramp, step = palette.home.get(tile[y][x][:3], (None, None))
+            beside = ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y))
+            if tile[y][x][3] and step and any(at in clear for at in beside):
+                out[y][x] = palette.ramps[ramp][step - 1] + (tile[y][x][3],)
+    return out
+
+
 def atlas_tiles(art=ART):
     """What the art draws of a game's atlas, each tile at 32 pixels: the
     tiles of its sprites by name, a sprite that spans cells as a tile of
     each (`pieces`), and the tiles of its families by name."""
-    tiles, sprites, _ = compile_all(art)
+    tiles, sprites, palette = compile_all(art)
     drawn = {}
     for name, tile in tiles.items():
         span = span_of(sprites[name], sprites)
@@ -708,10 +736,14 @@ def atlas_tiles(art=ART):
             drawn.update({piece: placed(cut) for piece, cut in pieces(name, tile, span).items()})
     families = {}
     for family in load_families(art):
-        for name, source in family.tiles():
-            if source not in drawn:
-                raise ArtError(f"{family.where}: {name} is {source}, which no sprite draws")
-            families[name] = drawn[source]
+        for name, source, corners in family.tiles():
+            for each in (source, *corners):
+                if each not in drawn:
+                    raise ArtError(f"{family.where}: {name} is {each}, which no sprite draws")
+            tile = drawn[source]
+            for corner in corners:
+                tile = [[over(a, b) for a, b in zip(*rows)] for rows in zip(drawn[corner], tile)]
+            families[name] = edged(tile, palette) if family.corners else tile
     return drawn, families
 
 

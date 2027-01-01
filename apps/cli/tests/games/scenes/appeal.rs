@@ -50,7 +50,9 @@ fn a_place_strewn_bloody_wet_or_under_the_open_sky_is_the_less_desirable() {
         "strewn"
     );
     assert!(
-        with(&lying(r#""Blood": {"left": Int(9000)}"#)) < 0,
+        with(&lying(
+            r#""Blood": {"left": Int(9000), "much": Int(40), "size": Int(3)}"#
+        )) < 0,
         "bloody"
     );
     let puddle = r#""Puddle": {}, "Water": {"amount": Int(50), "most": Int(0)}"#;

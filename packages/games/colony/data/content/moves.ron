@@ -8,18 +8,25 @@
 // that `strikes` waits for the next as long as its kind does between blows.
 (
     moves: [
-        (name: "punch", by: "fists", reach: 1, lands: 4, after: 5, power: 100, odds: 34, wild: 0, push: 12, strikes: 1),
-        (name: "kick", by: "foot", reach: 1, lands: 5, after: 6, power: 125, odds: 20, wild: 22, push: 45, strikes: 1),
+        (name: "punch", by: "fists", reach: 1, lands: 3, after: 3, power: 100, odds: 34, wild: 0, push: 30, strikes: 1),
+        (name: "kick", by: "foot", reach: 1, lands: 4, after: 4, power: 125, odds: 20, wild: 22, push: 65, strikes: 1),
         // A tile nearer with it, and all its weight behind.
-        (name: "lunge", by: "foot", reach: 2, lands: 6, after: 6, power: 120, odds: 26, wild: 40, push: 35, strikes: 1),
-        (name: "bite", by: "mouth", reach: 1, lands: 4, after: 6, power: 100, odds: 7, wild: 60, push: 0, strikes: 1),
-        (name: "swing", by: "held", reach: 1, lands: 7, after: 6, power: 130, odds: 44, wild: 0, push: 25, strikes: 1),
+        (name: "lunge", by: "foot", reach: 2, lands: 4, after: 4, power: 120, odds: 34, wild: 40, push: 55, strikes: 1),
+        (name: "bite", by: "mouth", reach: 1, lands: 3, after: 4, power: 100, odds: 7, wild: 60, push: 0, strikes: 1),
+        (name: "swing", by: "held", reach: 1, lands: 5, after: 4, power: 130, odds: 44, wild: 0, push: 45, strikes: 1),
         // Something lying beside it taken up, to hit with or to throw.
-        (name: "grab", by: "hand", reach: 6, lands: 5, after: 3, power: 0, odds: 16, wild: 0, push: 0, strikes: 0),
+        (name: "grab", by: "hand", reach: 6, lands: 3, after: 2, power: 0, odds: 16, wild: 0, push: 0, strikes: 0),
         (name: "throw", by: "held", reach: 5, lands: 6, after: 6, power: 140, odds: 40, wild: 0, push: 30, strikes: 1),
         // Out of the way, a step aside now and then: nothing lands on it meanwhile.
-        (name: "weave", by: "any", reach: 3, lands: 0, after: 7, power: 0, odds: 30, wild: 34, push: 0, strikes: 0),
+        (name: "weave", by: "any", reach: 3, lands: 0, after: 5, power: 0, odds: 30, wild: 34, push: 0, strikes: 0),
         // Struck, it staggers.
-        (name: "reel", by: "any", reach: 0, lands: 0, after: 6, power: 0, odds: 0, wild: 0, push: 0, strikes: 0),
+        (name: "reel", by: "any", reach: 0, lands: 0, after: 5, power: 0, odds: 0, wild: 0, push: 0, strikes: 0),
+        // Thrown against what it cannot pass, it sits there a moment (D-604).
+        (name: "floored", by: "any", reach: 0, lands: 0, after: 16, power: 0, odds: 0, wild: 0, push: 0, strikes: 0),
+        // With all its weight, both hands on the other (D-601): off it goes, or into
+        // the wall behind it, which hurts.
+        (name: "slam", by: "fists", reach: 1, lands: 4, after: 4, power: 60, odds: 30, wild: 0, push: 100, strikes: 1),
+        // A step round the other, or back from it, to come at it anew.
+        (name: "circle", by: "any", reach: 3, lands: 0, after: 3, power: 0, odds: 150, wild: 10, push: 0, strikes: 0),
     ],
 )

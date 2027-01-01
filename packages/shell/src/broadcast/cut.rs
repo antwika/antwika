@@ -422,6 +422,7 @@ impl Director {
             tiles: tiles as f32,
             weight,
             shake: 0.0,
+            gore: 0.0,
             age: 0.0,
             lasts: PATIENT * 2.0,
         });

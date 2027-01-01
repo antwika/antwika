@@ -8,7 +8,8 @@ use crate::figure::cells::{ACROSS, DOWN, corner};
 use crate::mips::{Chunk, Level, chain, chunks, cut};
 use crate::overlay::{CELL, Overlay};
 use crate::scene::{Bounds, Sprite};
-use crate::tileset::Tileset;
+use crate::shadow::{Lit, SHADOW, Stood};
+use crate::tileset::{TileInfo, Tileset};
 
 /// The largest chunk side, in tiles. WebGL2 guarantees 2048 texels.
 const CHUNK: u32 = 2048;
@@ -20,6 +21,8 @@ const SPARSE: usize = 4;
 const NEAR: f32 = 2.0;
 /// Bytes a sprite instance: its corner, two floats, and its tile.
 const INSTANCE: u64 = 16;
+/// The least pixels a tile is at which what stands throws a shadow.
+const SHADED: f32 = 12.0;
 
 /// An RGBA8 image, row by row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -227,6 +230,36 @@ fn loose(bounds: Bounds, keys: &[Key]) -> Option<Vec<Sprite>> {
     Some(found.map(sprite).collect())
 }
 
+/// How many pixels down in it the foot of the tile `it` is, if it stands: the foot of
+/// its picture, its own small shadow not counted.
+fn foot(it: &TileInfo) -> Option<u8> {
+    let low = it.bounds.map_or(31, |bounds| bounds.3);
+    it.stands.then(|| low.saturating_sub(1).clamp(1, 28))
+}
+
+/// The lowest layer that has a tile that stands, and each such tile, where it is.
+type Standing = (usize, Vec<Stood>);
+
+/// The lowest of `layers` of keys over `bounds` that has a tile that stands, and each
+/// such tile of them all, where it is.
+fn standing(bounds: Bounds, layers: &[Vec<Key>], stand: &[Option<u8>]) -> Standing {
+    let width = usize::try_from(bounds.width.max(1)).unwrap_or(1);
+    let (mut lowest, mut all) = (usize::MAX, Vec::new());
+    for (layer, keys) in layers.iter().enumerate() {
+        for (at, key) in keys.iter().enumerate() {
+            let tile = crate::index(*key);
+            let own = stand.get(usize::from(tile)).copied().flatten();
+            let Some(foot) = own.filter(|_| key[3] & crate::flags::EMPTY == 0) else {
+                continue;
+            };
+            lowest = lowest.min(layer);
+            let (x, y) = ((at % width) as f32, (at / width) as f32);
+            all.push((tile, foot, (bounds.x as f32 + x, bounds.y as f32 + y)));
+        }
+    }
+    (lowest, all)
+}
+
 /// Draws a scene's keys with a tileset.
 pub struct Renderer {
     device: wgpu::Device,
@@ -248,6 +281,14 @@ pub struct Renderer {
     /// every pixel of the screen, whatever is on it.
     loose: Vec<Option<Vec<Sprite>>>,
     sprite_pipeline: wgpu::RenderPipeline,
+    shadow_pipeline: wgpu::RenderPipeline,
+    shadows: Option<wgpu::Buffer>,
+    /// What lights it all, if what stands throws shadows (D-599).
+    lit: Option<Lit>,
+    /// How far down in it the foot of each tile that stands is; the lowest layer any
+    /// does on, and each that does.
+    stand: Vec<Option<u8>>,
+    standing: Standing,
     sprite_uniform: wgpu::Buffer,
     sprite_group: wgpu::BindGroup,
     /// The sprite instances, grown as needed.
@@ -419,7 +460,12 @@ fn sprite_parts(
     atlas: &wgpu::TextureView,
     colors: &wgpu::TextureView,
     figures: &wgpu::TextureView,
-) -> (wgpu::RenderPipeline, wgpu::Buffer, wgpu::BindGroup) {
+) -> (
+    wgpu::RenderPipeline,
+    wgpu::RenderPipeline,
+    wgpu::Buffer,
+    wgpu::BindGroup,
+) {
     let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
         binding,
         visibility,
@@ -486,39 +532,50 @@ fn sprite_parts(
         immediate_size: 0,
     });
     let attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Uint32, 2 => Float32];
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("sprites"),
-        layout: Some(&pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: Some("vertex"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: INSTANCE,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &attributes,
-            })],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: Some("fragment"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::TriangleStrip,
-            ..wgpu::PrimitiveState::default()
-        },
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview_mask: None,
-        cache: None,
-    });
-    (pipeline, uniform, group)
+    let cast = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Uint32];
+    let made =
+        |name: &str, points: (&str, &str), stride: u64, attributes: &[wgpu::VertexAttribute]| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(name),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some(points.0),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: stride,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes,
+                    })],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(points.1),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..wgpu::PrimitiveState::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+    let pipeline = made("sprites", ("vertex", "fragment"), INSTANCE, &attributes);
+    let shadow = made(
+        "shadows",
+        ("shadow_vertex", "shadow_fragment"),
+        SHADOW,
+        &cast,
+    );
+    (pipeline, shadow, uniform, group)
 }
 
 /// Each of `layers`' sprites as instance bytes, `blend` of the way from the
@@ -653,7 +710,7 @@ impl Renderer {
         );
         let figures = figure_cells(&device);
         let pictures = figures.create_view(&wgpu::TextureViewDescriptor::default());
-        let (sprite_pipeline, sprite_uniform, sprite_group) =
+        let (sprite_pipeline, shadow_pipeline, sprite_uniform, sprite_group) =
             sprite_parts(&device, format, &atlas, &colors, &pictures);
         let (overlay_pipeline, overlay_seen) =
             overlay_parts(&device, &queue, format, &atlas, &pictures);
@@ -744,6 +801,11 @@ impl Renderer {
             planes: Vec::new(),
             loose: Vec::new(),
             sprite_pipeline,
+            shadow_pipeline,
+            shadows: None,
+            lit: None,
+            stand: tileset.tiles.iter().map(foot).collect(),
+            standing: (usize::MAX, Vec::new()),
             sprite_uniform,
             sprite_group,
             instances: None,
@@ -799,6 +861,7 @@ impl Renderer {
             self.planes = planes;
         }
         self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
+        self.standing = standing(bounds, layers, &self.stand);
         for (plane, keys) in self.planes.iter_mut().zip(layers) {
             for gpu in plane {
                 gpu.chain = chain(
@@ -828,7 +891,35 @@ impl Renderer {
         if !changed.is_empty() {
             let bounds = self.bounds;
             self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
+            self.standing = standing(bounds, layers, &self.stand);
         }
+    }
+
+    /// Takes what lights what is drawn next: what stands throws shadows by it (D-599).
+    pub fn light(&mut self, lit: Option<Lit>) {
+        self.lit = lit;
+    }
+
+    /// Sends the shadows of what stands of `sprites` and the tiles; how many.
+    fn shade(&mut self, sprites: &[Vec<Sprite>], blend: f32) -> u32 {
+        let Some(lit) = &self.lit else {
+            return 0;
+        };
+        let all = sprites.iter().flatten();
+        let bytes = crate::shadow::shadows(all, &self.standing.1, blend, lit);
+        let size = bytes.len() as u64;
+        let room = self.shadows.as_ref().map_or(0, wgpu::Buffer::size);
+        if room < size {
+            self.shadows = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("shadows"),
+                size: size.next_power_of_two(),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        let buffer = self.shadows.iter();
+        buffer.for_each(|buffer| self.queue.write_buffer(buffer, 0, &bytes));
+        (size / SHADOW) as u32
     }
 
     fn chunk(&self, chunk: Chunk) -> GpuChunk {
@@ -915,6 +1006,13 @@ impl Renderer {
         let aside = self.slicing.as_ref().map(|slicing| slicing.view.clone());
         let shown = target;
         let target = aside.as_ref().unwrap_or(shown);
+        let shadows = if camera.zoom >= SHADED {
+            self.shade(sprites, blend)
+        } else {
+            0
+        };
+        // Under the lowest that stands, a thing or a creature.
+        let shaded = self.standing.0.min(floor);
         // Far off, every layer by its mips.
         let near = camera.zoom >= NEAR;
         let tiles = |layer: usize| {
@@ -1008,6 +1106,16 @@ impl Renderer {
                 });
             };
             for (layer, plane) in self.planes.iter().enumerate() {
+                let cast = self
+                    .shadows
+                    .iter()
+                    .filter(|_| layer == shaded && shadows > 0);
+                cast.for_each(|cast| {
+                    pass.set_pipeline(&self.shadow_pipeline);
+                    pass.set_bind_group(0, &self.sprite_group, &[]);
+                    pass.set_vertex_buffer(0, cast.slice(..));
+                    pass.draw(0..4, 0..shadows);
+                });
                 lay(&mut pass, layer);
                 pass.set_pipeline(&self.pipeline);
                 for gpu in plane.iter().filter(|_| whole[layer]) {
@@ -1356,6 +1464,8 @@ pub struct Layers<'a> {
     pub pictures: &'a [(u16, Vec<u8>)],
     /// What lies on the floor, and the layer it is drawn just under (D-573).
     pub decals: (&'a Overlay, usize),
+    /// What lights it, if what stands throws shadows (D-599).
+    pub lit: Option<&'a Lit>,
     /// What is drawn over it all (D-93).
     pub overlay: &'a Overlay,
     /// How all of that is cut in two, if it is (D-589).
@@ -1389,6 +1499,7 @@ pub fn render_offscreen(
     );
     renderer.upload(bounds, layers.keys);
     renderer.picture(layers.pictures);
+    renderer.light(layers.lit.cloned());
     let target = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("screenshot"),
         size: wgpu::Extent3d {
@@ -1533,6 +1644,7 @@ mod tests {
             color: (50, 100, 150, 255),
             cell: None,
             bounds: None,
+            stands: false,
         };
         let tileset = Tileset {
             tile_size: 4,

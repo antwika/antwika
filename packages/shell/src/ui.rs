@@ -17,6 +17,7 @@ use antwika_gui::{
 use antwika_render_wgpu::appearance::Inspect;
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::shadow::Lit;
 
 /// The controls, as help lists them.
 pub const HELP: &[&str] = &[
@@ -922,17 +923,15 @@ fn graph_scale(screen: (f32, f32)) -> f32 {
 /// A row of the pace's graphs: its label, its figure and its colour.
 type PaceRow = (&'static str, fn(&crate::Pace) -> f32, [u8; 4]);
 
+/// How much of a light there is behind what stops it, thrown back by all else.
+const BEHIND: f32 = 0.45;
+
 /// The dark over the tiles on screen, by `camera` (D-427), `dark` of opaque where
 /// no light of `lights` reaches, each where it is and how far it does: less toward
 /// half its reach and none within, where it is warm of it (D-592). Each tile is told
-/// how near a light its corners are, so that it runs from one into the next.
-pub fn darkness(
-    overlay: &mut Overlay,
-    lights: &[((f32, f32), u32)],
-    camera: &Camera,
-    screen: (u32, u32),
-    dark: u8,
-) {
+/// how near a light its corners are, so that it runs from one into the next. Behind
+/// what is solid there is but a share of it (D-599).
+pub fn darkness(overlay: &mut Overlay, lit: &Lit, camera: &Camera, screen: (u32, u32), dark: u8) {
     let size = (screen.0 as f32, screen.1 as f32);
     let (left, top) = camera.world_at((0.0, 0.0), size);
     let (right, bottom) = camera.world_at(size, size);
@@ -943,7 +942,7 @@ pub fn darkness(
     let wide = (right - left + 2).max(0) as usize;
     let high = (bottom - top + 2).max(0) as usize;
     let mut near = vec![0_u8; wide * high];
-    for &((x, y), radius) in lights {
+    for &((x, y), radius) in &lit.lights {
         let reach = radius.max(1) as f32;
         let (x, y) = (x + 0.5, y + 0.5);
         let span = |at: f32, from: i32, most: usize| {
@@ -956,9 +955,13 @@ pub fn darkness(
             for column in span(x, left, wide) {
                 let corner = ((left + column as i32) as f32, (top + row as i32) as f32);
                 let away = (corner.0 - x).hypot(corner.1 - y);
-                let own = (255.0 * (1.0 - away / reach).max(0.0)) as u8;
+                let own = 255.0 * (1.0 - away / reach).max(0.0);
                 let at = &mut near[row * wide + column];
-                *at = own.max(*at);
+                // Looked for only where it would be the brightest.
+                if own as u8 > *at {
+                    let past = lit.reaches((x, y), corner);
+                    *at = (if past { own } else { own * BEHIND } as u8).max(*at);
+                }
             }
         }
     }
@@ -1500,7 +1503,11 @@ mod tests {
         };
         let mut overlay = Overlay::default();
         let lights = [((2.0, 2.0), 4), ((3.0, 2.0), 1)];
-        darkness(&mut overlay, &lights, &camera, (100, 100), 200);
+        let mut lit = Lit {
+            lights: lights.to_vec(),
+            ..Lit::default()
+        };
+        darkness(&mut overlay, &lit, &camera, (100, 100), 200);
         let at = |x: f32, y: f32| {
             let at = ((x - 5.0) * 10.0 + 50.0, (y - 5.0) * 10.0 + 50.0);
             let quad = overlay.quads().iter().find(|quad| quad.at == at).unwrap();
@@ -1514,6 +1521,13 @@ mod tests {
         assert!(next[1] < next[0] && next[0] > 100, "{next:?}");
         assert_eq!([next[1], next[3]], [at(5.0, 2.0)[0], at(5.0, 2.0)[2]]);
         assert_eq!(at(9.0, 9.0), [0; 4]);
+        // Behind a wall, in its shadow.
+        let walls = std::collections::BTreeSet::from([(3, 1), (3, 2), (3, 3)]);
+        lit.solid = std::rc::Rc::new(antwika_render_wgpu::shadow::Solid::new(&walls));
+        let mut walled = Overlay::default();
+        darkness(&mut walled, &lit, &camera, (100, 100), 200);
+        let quad = walled.quads().iter().find(|quad| quad.at == (40.0, 20.0));
+        assert!(quad.unwrap().color[1] < next[1]);
     }
 
     #[test]

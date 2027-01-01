@@ -44,6 +44,86 @@ fn vertex(
     return out;
 }
 
+struct Cast {
+    @builtin(position) position: vec4<f32>,
+    @location(0) @interpolate(flat) at: vec2<f32>,
+    @location(1) @interpolate(flat) way: vec2<f32>,
+    @location(2) @interpolate(flat) much: f32,
+    @location(3) @interpolate(flat) tile: u32,
+}
+
+// How far to each side of its foot a picture goes, and up, in pixels of the art.
+fn reach(tile: u32) -> vec2<f32> {
+    return select(vec2<f32>(16.0, f32(tile >> 16u)), vec2<f32>(20.0, 40.0), (tile & 0x8000u) != 0u);
+}
+
+// How thick what stands is, each way from its middle, in pixels of the art.
+const THICK: f32 = 5.0;
+
+// The shadow of what stands at `at` (D-599), as solid, and not as the flat picture it
+// is: at each height a slice of it, as wide as its picture is there and rounded, is
+// moved `way` times as far over the floor.
+@vertex
+fn shadow_vertex(
+    @builtin(vertex_index) index: u32,
+    @location(0) at: vec2<f32>,
+    @location(1) way: vec2<f32>,
+    @location(2) much: f32,
+    @location(3) tile: u32,
+) -> Cast {
+    let most = reach(tile);
+    let corner = vec2<f32>(f32(index & 1u), f32((index >> 1u) & 1u));
+    let far = way * most.y;
+    let low = vec2<f32>(-most.x, -THICK) + min(far, vec2<f32>(0.0));
+    let high = vec2<f32>(most.x, THICK) + max(far, vec2<f32>(0.0));
+    let to = at + mix(low, high, corner) / 32.0;
+    let screen = view.screen_center.xy;
+    let pixel = (to - view.screen_center.zw) * view.params.x + screen * 0.5;
+    var out: Cast;
+    out.position = vec4<f32>(pixel.x / screen.x * 2.0 - 1.0, 1.0 - pixel.y / screen.y * 2.0, 0.0, 1.0);
+    out.at = at;
+    out.way = way;
+    out.much = much;
+    out.tile = tile;
+    return out;
+}
+
+// Whether the picture of `tile` is solid so many pixels right of its foot and up.
+fn solid(tile: u32, aside: f32, up: f32) -> bool {
+    let off = vec2<i32>(floor(vec2<f32>(aside, -up)));
+    if ((tile & 0x8000u) != 0u) {
+        let cell = tile & 0x7fffu;
+        let corner = vec2<i32>(vec2<u32>(cell % 16u, cell / 16u) * 64u);
+        return textureLoad(figures, corner + off + vec2<i32>(32, 50), 0).a > 0.7;
+    }
+    let columns = u32(view.params.y);
+    let index = tile & 0x7fffu;
+    let corner = vec2<i32>(vec2<u32>(index % columns, index / columns) * 32u);
+    let at = clamp(off + vec2<i32>(16, i32(tile >> 16u)), vec2<i32>(0), vec2<i32>(31));
+    return textureLoad(atlas, corner + at, 0).a > 0.7;
+}
+
+@fragment
+fn shadow_fragment(in: Cast) -> @location(0) vec4<f32> {
+    let world = view.screen_center.zw + (in.position.xy - view.screen_center.xy * 0.5) / view.params.x;
+    // By whole pixels of the art, counted from its foot.
+    let off = floor((world - in.at) * 32.0) + 0.5;
+    let most = reach(in.tile);
+    // The lowest of it that is between here and the light.
+    for (var up = 1.0; up < most.y; up += 2.0) {
+        let from_ = off - in.way * up;
+        let round_ = from_.x / most.x;
+        let thick = THICK * sqrt(max(0.0, 1.0 - round_ * round_));
+        if (abs(from_.y) <= thick && abs(from_.x) < most.x && solid(in.tile, from_.x, up)) {
+            // Lighter, the farther from its foot, in steps.
+            let fades = 1.0 - 0.75 * floor(up / most.y * 5.0) / 5.0;
+            let much = in.much * fades;
+            return vec4<f32>(vec3<f32>(0.0018, 0.0004, 0.0094) * much, much);
+        }
+    }
+    discard;
+}
+
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     let screen = view.screen_center.xy;

@@ -37,7 +37,8 @@ use common_components::nav::{estimate, step_round};
 use common_components::rules::{entity, value_mut};
 use common_components::terrain::{DIAGONAL, FLY, Gait, SIDE, STRAIGHT, Spot, Terrain, WALK};
 use common_components::{
-    Destination, Energy, Exertion, Harm, Rest, Route, Shove, Stiff, Tile, Walker, Wary, Water,
+    Destination, Energy, Exertion, Harm, Rest, Route, Shove, Stiff, Stride, Tile, Walker, Wary,
+    Water,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -143,6 +144,7 @@ antwika_abi::reads! {
         wary: crate::Wary,
         lame: crate::Lame,
         stiff: crate::Stiff,
+        stride: crate::Stride,
     }
 }
 
@@ -296,6 +298,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     (walker.step_x, walker.step_y) = (push.dx.signum(), push.dy.signum());
                     (walker.x, walker.y) = (pushed_to.0, pushed_to.1);
                     walker.wait = walker.wait.max(walker.period);
+                    walker.pace = walker.wait;
                 }
                 // Over air and with no wings, it falls, whatever else it
                 // was doing, until there is a floor or something below.
@@ -320,9 +323,13 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     (walker.step_x, walker.step_y) = (0, 0);
                 }
                 let at = (walker.x, walker.y, walker.z);
+                // Nor does one that sits (D-604).
+                let stride = reading.stride.get(slot).map(Stride::read);
+                let sits = stride.is_some_and(|it| it.share == 0);
                 let target = destinations
                     .get(slot)
                     .map(Destination::read)
+                    .filter(|_| !sits)
                     .filter(|destination| destination.set && walker.wait == 0 && !spent && !lame)
                     // Not while it stands with a new thing in mind (D-476).
                     .filter(|destination| tick >= u64::from(destination.hold))
@@ -540,10 +547,19 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                         .get(slot)
                         .map_or(0, |words| Stiff::read(words).more);
                     let pace = pace.saturating_mul(PRIME.saturating_add(stiff)) / PRIME;
+                    // Running, or skipping along (D-604), if it is fit to.
+                    let share = reading.stride.get(slot).map(Stride::read);
+                    let share = share
+                        .filter(|it| it.share > 0 && !going.weak && !going.limping)
+                        .map_or(100, |it| it.share);
+                    let pace = (pace.saturating_mul(share) / 100).max(1);
                     (walker.x, walker.y, walker.z, walker.wait) = (x, y, z, pace);
+                    walker.pace = pace;
                     walker.moved = true;
                     value_mut(exertions, slot).into_iter().for_each(|words| {
                         let amount = if going.gait == FLY { flap } else { step_work };
+                        let amount = amount.saturating_mul(100).checked_div(share);
+                        let amount = amount.unwrap_or(0);
                         Exertion { amount }.write(words);
                     });
                 }
@@ -732,6 +748,9 @@ mod tests {
             (walker.x, walker.wait)
         };
         assert_eq!([0, 1, 2].map(at), [(1, 3), (1, 6), (0, 0)]);
+        // And each knows how long its step takes, to be drawn by (D-598).
+        let pace = |slot| Walker::read(writes[0].get(slot).unwrap()).pace;
+        assert_eq!([0, 1, 2].map(pace), [3, 6, 0]);
         let worked = |slot| writes[1].get(slot).unwrap()[0];
         assert_eq!([0, 1, 2].map(worked), [2, 2, 0]);
     }

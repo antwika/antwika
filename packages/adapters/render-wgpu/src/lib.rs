@@ -16,6 +16,7 @@ pub mod mips;
 pub mod overlay;
 mod renderer;
 pub mod scene;
+pub mod shadow;
 pub mod tileset;
 
 pub use renderer::{Cut, Image, Layers, Renderer, Slice, headless, render_offscreen};

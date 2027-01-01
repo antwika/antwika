@@ -32,9 +32,10 @@ drain 2 2
 cistern 3 2
   tags: ground
 # Blood left on the floor by a bleeding wound (D-427): a pool and its
-# drops, darker at the edge, lit from the top left. Blood beside it joins
-# it: an arm of the pool reaches across to the edge on that side, as wide
-# there as every arm is, so the two meet in one pool (D-433).
+# drops, darker at the edge. Blood beside it joins it: an arm of the pool
+# reaches across to the edge on that side, as wide there as every arm is, so
+# the two meet in one pool (D-433); and where four lie in a square, each fills
+# its corner of the middle (D-599).
 blood 4 0
   tags: ground
   sides: n=blood-arm-n e=blood-arm-e s=blood-arm-s w=blood-arm-w
@@ -46,6 +47,72 @@ blood-arm-s 2 1
   tags: layer
 blood-arm-w 3 1
   tags: layer
+blood-b 1 6
+  tags: ground
+  sides: n=blood-arm-b-n e=blood-arm-b-e s=blood-arm-b-s w=blood-arm-b-w
+blood-arm-b-n 2 6
+  tags: layer
+blood-arm-b-e 3 6
+  tags: layer
+blood-arm-b-s 4 6
+  tags: layer
+blood-arm-b-w 4 7
+  tags: layer
+blood-c 0 8
+  tags: ground
+  sides: n=blood-arm-c-n e=blood-arm-c-e s=blood-arm-c-s w=blood-arm-c-w
+blood-arm-c-n 1 8
+  tags: layer
+blood-arm-c-e 2 8
+  tags: layer
+blood-arm-c-s 3 8
+  tags: layer
+blood-arm-c-w 4 8
+  tags: layer
+blood-d 0 9
+  tags: ground
+  sides: n=blood-arm-d-n e=blood-arm-d-e s=blood-arm-d-s w=blood-arm-d-w
+blood-arm-d-n 1 9
+  tags: layer
+blood-arm-d-e 2 9
+  tags: layer
+blood-arm-d-s 3 9
+  tags: layer
+blood-arm-d-w 4 9
+  tags: layer
+# Less of it (D-602): a drop, spots, a splash, four ways each.
+blood-drop-a 0 10
+  tags: ground
+blood-drop-b 1 10
+  tags: ground
+blood-drop-c 2 10
+  tags: ground
+blood-drop-d 3 10
+  tags: ground
+blood-spots-a 4 10
+  tags: ground
+blood-spots-b 0 11
+  tags: ground
+blood-spots-c 1 11
+  tags: ground
+blood-spots-d 2 11
+  tags: ground
+blood-splash-a 3 11
+  tags: ground
+blood-splash-b 4 11
+  tags: ground
+blood-splash-c 0 12
+  tags: ground
+blood-splash-d 1 12
+  tags: ground
+blood-corner-ne 0 7
+  tags: ground
+blood-corner-se 1 7
+  tags: ground
+blood-corner-sw 2 7
+  tags: ground
+blood-corner-nw 3 7
+  tags: ground
 # Stairs up from the level below to a stair down above (D-419): the
 # stair down flipped and open, steps on the floor.
 stairs-up 3 0

@@ -252,12 +252,36 @@ class FamilyTest(unittest.TestCase):
         self.assertEqual(self.family("set", "nw").sides_of(2 + 4 + 8), "w")
 
     def test_each_mask_and_variant_names_the_pattern_with_its_sides(self):
-        tiles = dict(self.family("open", "nesw", ["p", "p-b", "p-c", "p-d"]).tiles())
+        named = self.family("open", "nesw", ["p", "p-b", "p-c", "p-d"]).tiles()
+        tiles = {name: source for name, source, _ in named}
         self.assertEqual(len(tiles), 64)
         self.assertEqual((tiles["f-15-0"], tiles["f-11-1"], tiles["f-0-3"]), ("p", "p-b-s", "p-d-nesw"))
 
-    def table(self, text, entries=(("p", ["a"], {"a": "grey.1"}, ""),)):
-        folder = art(entries)
+    def test_corners_are_laid_over_where_both_their_sides_are_set(self):
+        family = sprites.Family("f", "set", "nesw", ["p"], "here", corners=True)
+        tiles = {name: rest for name, *rest in family.tiles()}
+        # As many as there are ways to lie beside one another.
+        self.assertEqual(len(tiles), 47)
+        self.assertEqual(tiles["f-19-0"], ["p-ne", ("p-corner-ne",)])
+        self.assertNotIn("f-17-0", tiles)
+
+    def test_a_family_with_corners_is_one_shape_with_one_edge(self):
+        # A tile of one colour but for a hole: what is beside the hole is darker.
+        entries = [("p", ["a" * 32] * 9 + ["a" * 8 + "." + "a" * 23] + ["a" * 32] * 22, {"a": "grey.1"}, "")]
+        entries += [(f"p-corner-{at}", ["a" * 32] * 32, {"a": "grey.1"}, "") for at in ("ne", "se", "sw", "nw")]
+        with self.table("f set +  p\n", entries, 32) as folder:
+            _, families = sprites.atlas_tiles(folder)
+        whole, open_ = families["f-255-0"], families["f-0-0"]
+        self.assertEqual(len({color for row in whole for color in row if color[3]}), 1)
+        self.assertEqual(len({color for row in open_ for color in row if color[3]}), 2)
+
+    def test_only_a_family_of_set_sides_has_corners(self):
+        with self.table("f open nesw+ p\n") as folder:
+            with self.assertRaisesRegex(sprites.ArtError, "has corners"):
+                sprites.load_families(folder)
+
+    def table(self, text, entries=(("p", ["a"], {"a": "grey.1"}, ""),), size=16):
+        folder = art(entries, size=size)
         with open(os.path.join(folder.name, sprites.FAMILIES), "w") as file:
             file.write(text)
         return folder

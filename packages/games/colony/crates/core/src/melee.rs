@@ -34,6 +34,11 @@ antwika_abi::reads! {
         species: crate::Species,
         tile: crate::Tile,
         owner: crate::Owner,
+        temper: crate::Temper,
+        chunk: crate::Chunk,
+        solid: crate::Solid,
+        size: crate::Size,
+        air: crate::Air,
     }
 }
 
@@ -41,6 +46,8 @@ antwika_abi::writes! {
     /// The components `melee` writes, and spawns.
     pub struct MeleeWrites {
         fighter: crate::Fighter,
+        witness: crate::Witness,
+        knock: crate::Knock,
         harm: crate::Harm,
         shove: crate::Shove,
     }
@@ -125,6 +132,8 @@ pub struct Body {
     /// How far off the one it is at is, in tiles, and whether it may strike yet.
     pub apart: u32,
     pub ready: bool,
+    /// Whether it may step about the other: it brawls, and stands on both feet.
+    pub steps: bool,
 }
 
 impl Body {
@@ -132,7 +141,7 @@ impl Body {
     #[must_use]
     pub fn can(&self, it: &Move) -> bool {
         let has = match it.by {
-            By::Any => true,
+            By::Any => self.steps || it.number != moves::CIRCLE + 1,
             By::Fists => self.hands >= 2 && !self.throws,
             By::Foot => self.foot,
             By::Mouth => self.mouth,
@@ -162,6 +171,108 @@ impl Body {
             })
             .filter(|it| self.ready || !it.strikes)
     }
+}
+
+/// What one by a brawl does about it (D-600).
+pub const WATCHES: u32 = 1;
+pub const LEAVES: u32 = 2;
+pub const CHEERS: u32 = 3;
+
+/// One by a brawl it is not in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Bystander {
+    /// A child, or a creature, or hurt itself.
+    pub frail: bool,
+    pub bold: bool,
+    /// One of those at it is dearer to it than the others.
+    pub dear: bool,
+    /// One of those at it is one it cannot stand.
+    pub hates: bool,
+}
+
+impl Bystander {
+    /// What it does, by the draw `roll`: of a hundred `leave`, and a fourth as many
+    /// of the bold, none to whom one of them is dear; the frail always.
+    #[must_use]
+    pub fn does(self, roll: u32, leave: u32) -> u32 {
+        let leave = match (self.dear, self.bold) {
+            (true, _) => 0,
+            (_, true) => leave / 4,
+            _ => leave,
+        };
+        match (self.frail || roll % 100 < leave, self.hates) {
+            (true, _) => LEAVES,
+            (_, true) => CHEERS,
+            _ => WATCHES,
+        }
+    }
+}
+
+/// Those by a brawl, of the column of `witnesses`, and the one of it each minds.
+pub fn bystanders(witnesses: antwika_abi::kernel::ColumnRef<'_>) -> BTreeMap<u32, Witness> {
+    let all = witnesses.slots.iter().copied();
+    all.zip(witnesses.values.chunks(Witness::WORDS).map(Witness::read))
+        .collect()
+}
+
+/// The step from `here` of those `open` that leads farthest from all of `from`, or,
+/// `nearer`, that leads nearest to one of them but not beside it; none, if none is
+/// better than to stay.
+#[must_use]
+pub fn step(
+    here: (i32, i32),
+    from: &[(i32, i32)],
+    nearer: bool,
+    open: &dyn Fn((i32, i32)) -> bool,
+) -> Option<(i32, i32)> {
+    let far = |at: (i32, i32)| -> i64 {
+        let of = |it: &(i32, i32)| {
+            let (x, y) = (
+                i64::from(at.0.abs_diff(it.0)),
+                i64::from(at.1.abs_diff(it.1)),
+            );
+            x.saturating_mul(x).saturating_add(y.saturating_mul(y))
+        };
+        from.iter().map(of).min().unwrap_or(0)
+    };
+    let to = |by: (i32, i32)| (here.0.saturating_add(by.0), here.1.saturating_add(by.1));
+    let ways = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y)));
+    let ways = ways.filter(|&by| by != (0, 0) && open(to(by)));
+    // Not past a corner.
+    let ways = ways.filter(|&(x, y)| x == 0 || y == 0 || open(to((x, 0))) && open(to((0, y))));
+    if nearer {
+        let ways = ways.filter(|&by| far(to(by)) > 3 && far(to(by)) < far(here));
+        return ways.min_by_key(|&by| (far(to(by)), by));
+    }
+    ways.filter(|&by| far(to(by)) > far(here))
+        .max_by_key(|&by| (far(to(by)), by))
+}
+
+/// The step one in a fight takes from `here` about the one it is at, at `foe`, by the
+/// draw `roll` (D-601): round it, beside it still, or, one time in four, or if it
+/// cannot, back from it; off it at once, if both are on one tile.
+#[must_use]
+pub fn round(
+    here: (i32, i32),
+    foe: (i32, i32),
+    roll: u32,
+    open: &dyn Fn((i32, i32)) -> bool,
+) -> Option<(i32, i32)> {
+    let far = |at: (i32, i32)| at.0.abs_diff(foe.0).max(at.1.abs_diff(foe.1));
+    let to = |by: (i32, i32)| (here.0.saturating_add(by.0), here.1.saturating_add(by.1));
+    let ways = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y)));
+    let ways = ways.filter(|&by| by != (0, 0) && open(to(by)));
+    let ways = ways.filter(|&(x, y)| x == 0 || y == 0 || open(to((x, 0))) && open(to((0, y))));
+    let (beside, back): (Vec<_>, Vec<_>) = ways
+        .filter(|&by| (1..=2).contains(&far(to(by))))
+        .partition(|&by| far(to(by)) == 1);
+    let of = if back.is_empty() || !beside.is_empty() && !roll.is_multiple_of(4) {
+        beside
+    } else {
+        back
+    };
+    let which = usize::try_from(roll >> 8).ok()?.checked_rem(of.len())?;
+    of.get(which).copied()
 }
 
 /// Who comes to blows with whom over `note`, the one who begins it first.
@@ -222,6 +333,7 @@ mod tests {
         finds: false,
         apart: 1,
         ready: true,
+        steps: true,
     };
 
     /// The moves `body` makes over many draws, by their numbers.
@@ -234,34 +346,89 @@ mod tests {
     }
 
     #[test]
+    fn one_by_a_brawl_watches_cheers_or_leaves() {
+        let by = Bystander::default();
+        let of = |it: Bystander| [0, 34, 35, 99].map(|roll| it.does(roll, 35));
+        assert_eq!(of(by), [LEAVES, LEAVES, WATCHES, WATCHES]);
+        let bold = Bystander { bold: true, ..by };
+        assert_eq!(of(bold), [LEAVES, WATCHES, WATCHES, WATCHES]);
+        let dear = Bystander { dear: true, ..by };
+        assert_eq!(of(dear), [WATCHES; 4]);
+        let hates = Bystander {
+            hates: true,
+            ..bold
+        };
+        assert_eq!(of(hates), [LEAVES, CHEERS, CHEERS, CHEERS]);
+        let frail = Bystander {
+            frail: true,
+            ..hates
+        };
+        assert_eq!(of(frail), [LEAVES; 4]);
+    }
+
+    #[test]
+    fn it_steps_away_from_all_of_them_or_up_to_see_and_past_no_corner() {
+        let open = |_: (i32, i32)| true;
+        let two = [(5, 5), (6, 5)];
+        assert_eq!(step((7, 5), &two, false, &open).map(|by| by.0), Some(1));
+        // Nearer, but not beside them.
+        assert_eq!(step((10, 5), &two, true, &open), Some((-1, 0)));
+        assert_eq!(step((8, 5), &two, true, &open), None);
+        // In a corner it stays; and a way between two corners is none.
+        assert_eq!(step((7, 5), &two, false, &|_| false), None);
+        let slit = |at: (i32, i32)| at == (8, 6);
+        assert_eq!(step((7, 5), &two, false, &slit), None);
+    }
+
+    #[test]
+    fn it_goes_round_the_one_it_is_at_or_back_from_it() {
+        let rolls = || (0..64_u32).map(|n| n.wrapping_mul(0x9e37_79b9));
+        let far = |by: (i32, i32)| {
+            let at = (4_i32.saturating_add(by.0), 5_i32.saturating_add(by.1));
+            at.0.abs_diff(5).max(at.1.abs_diff(5))
+        };
+        let open = |_: (i32, i32)| true;
+        let went: BTreeSet<u32> = rolls()
+            .filter_map(|roll| round((4, 5), (5, 5), roll, &open).map(far))
+            .collect();
+        assert_eq!(went, BTreeSet::from([1, 2]));
+        // On one tile, off it; with nowhere to go, nowhere.
+        let off = |by: (i32, i32)| by != (0, 0);
+        assert!(rolls().all(|roll| round((5, 5), (5, 5), roll, &open).is_some_and(off)));
+        assert_eq!(round((4, 5), (5, 5), 9, &|_| false), None);
+    }
+
+    #[test]
     fn a_body_fights_with_what_it_has_and_what_is_in_reach() {
         use moves::*;
         let set = |of: &[u32]| of.iter().copied().collect::<BTreeSet<u32>>();
-        assert_eq!(made(GROWN), set(&[PUNCH, KICK, LUNGE, BITE, WEAVE]));
+        let feet = [WEAVE, CIRCLE];
+        let set = |of: &[u32]| set(&[of, &feet].concat());
+        assert_eq!(made(GROWN), set(&[PUNCH, KICK, LUNGE, BITE, SLAM]));
         // Two tiles off, it lunges, and weaves.
         let off = Body { apart: 2, ..GROWN };
-        assert_eq!(made(off), set(&[LUNGE, WEAVE]));
+        assert_eq!(made(off), set(&[LUNGE]));
         // Having struck, it waits; it may take something up meanwhile.
         let spent = Body {
             ready: false,
             finds: true,
             ..GROWN
         };
-        assert_eq!(made(spent), set(&[GRAB, WEAVE]));
+        assert_eq!(made(spent), set(&[GRAB]));
         // A stone in its hand it hits with, or, farther off, throws.
         let stone = Body {
             free: false,
             throws: true,
             ..GROWN
         };
-        assert_eq!(made(stone), set(&[KICK, LUNGE, BITE, SWING, WEAVE]));
+        assert_eq!(made(stone), set(&[KICK, LUNGE, BITE, SWING]));
         let far = Body { apart: 4, ..stone };
-        assert_eq!(made(far), set(&[THROW]));
+        assert_eq!(made(far), BTreeSet::from([THROW]));
         // What has no hands bites, and strikes with its feet; what has nothing,
         // or nobody near, does nothing.
         let wild = Body { hands: 0, ..GROWN };
-        assert_eq!(made(wild), set(&[KICK, LUNGE, BITE, WEAVE]));
-        assert_eq!(made(Body { apart: 9, ..GROWN }), set(&[]));
+        assert_eq!(made(wild), set(&[KICK, LUNGE, BITE]));
+        assert_eq!(made(Body { apart: 9, ..GROWN }), BTreeSet::new());
     }
 
     #[test]
@@ -271,7 +438,7 @@ mod tests {
             .filter(|it| it.odds == 0 && it.wild == 0)
             .map(|it| it.number)
             .collect();
-        assert_eq!(never, [moves::REEL + 1]);
+        assert_eq!(never, [moves::REEL + 1, moves::FLOORED + 1]);
         assert_eq!(numbered(moves::BITE + 1).unwrap().by, By::Mouth);
         assert!(all().all(|it| it.lands + it.after > 0));
     }

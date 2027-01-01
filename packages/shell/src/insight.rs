@@ -738,7 +738,7 @@ impl Almanac {
                 let count = now.sorrows.get(at).copied().unwrap_or(0);
                 let many = &eyes.cast.sorrows[at].many;
                 if count == 0 {
-                    format!("there are none left who {many}")
+                    format!("none {many} now")
                 } else {
                     format!("{count} of {all} {many}")
                 }

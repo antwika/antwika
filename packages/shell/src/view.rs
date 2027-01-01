@@ -16,6 +16,7 @@ use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::figure::{Book, Figures, parse_figures, parse_models};
 use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::Scene;
+use antwika_render_wgpu::shadow::{Lit, Solid};
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
 use antwika_render_wgpu::{Image, Layers, Renderer, render_offscreen};
 use std::rc::Rc;
@@ -171,33 +172,54 @@ fn resolve(file: &str, relative: &str) -> String {
     parts.join("/")
 }
 
-/// `overlay`, under it the dark of level `level` where no light reaches,
-/// if the inspection says it is dark there (D-427); each light where it
-/// is `drawn`.
-#[allow(clippy::too_many_arguments)]
-fn darkened(
-    overlay: Overlay,
+/// How many ticks what no light goes through is kept.
+const WALLED: u64 = 10;
+
+/// What no light goes through on `level` (D-599), within `bounds`.
+fn walls(
+    eyes: Option<crate::Eyes<'_>>,
+    level: i32,
+    bounds: antwika_render_wgpu::scene::Bounds,
+) -> Rc<Solid> {
+    let (wide, high) = (bounds.width as i32 / 2, bounds.height as i32 / 2);
+    let middle = (bounds.x + wide, bounds.y + high);
+    let solid = eyes.map(|eyes| eyes.solids(middle, wide.max(high) + 1, level));
+    Rc::new(Solid::new(&solid.unwrap_or_default()))
+}
+
+/// What lights level `level` of `world`, each light where it is `drawn`, and how dark
+/// it is elsewhere, if the inspection says it is dark there (D-427).
+fn lit(
     world: &World,
     inspect: Option<&Inspect>,
     position: &str,
-    camera: &Camera,
-    screen: (u32, u32),
-    level: i32,
+    (level, walls): (i32, &Rc<Solid>),
     drawn: impl Fn(Entity) -> Option<(f32, f32)>,
-) -> Overlay {
+) -> Lit {
     let Some((inspect, lighting)) = inspect
         .and_then(|inspect| Some((inspect, inspect.lighting.as_ref()?)))
         .filter(|(_, lighting)| level > lighting.below)
     else {
+        return Lit::default();
+    };
+    let lights = crate::sheet::lights(world, inspect, position, level).into_iter();
+    Lit {
+        // Where it is drawn: one not drawn lights nothing seen.
+        lights: lights
+            .filter_map(|(entity, radius)| Some((drawn(entity)?, radius)))
+            .collect(),
+        dark: Some(lighting.dark),
+        solid: Rc::clone(walls),
+    }
+}
+
+/// `overlay`, under it the dark where no light of `lit` reaches (D-427).
+fn darkened(overlay: Overlay, lit: &Lit, camera: &Camera, screen: (u32, u32)) -> Overlay {
+    let Some(much) = lit.dark else {
         return overlay;
     };
-    let lights: Vec<((f32, f32), u32)> = crate::sheet::lights(world, inspect, position, level)
-        .into_iter()
-        // Where it is drawn: one not drawn lights nothing seen.
-        .filter_map(|(entity, radius)| Some((drawn(entity)?, radius)))
-        .collect();
     let mut dark = Overlay::default();
-    crate::ui::darkness(&mut dark, &lights, camera, screen, lighting.dark);
+    crate::ui::darkness(&mut dark, lit, camera, screen, much);
     dark.append(overlay);
     dark
 }
@@ -399,16 +421,19 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
             &|look| looked(&scene, world, inspect, look),
         );
     }
-    let overlay = darkened(
-        overlay,
+    let walls = walls(
+        crate::eyes(world, inspect, position),
+        options.level,
+        scene.bounds(),
+    );
+    let lit = lit(
         world,
         inspect,
         position,
-        &camera,
-        options.size,
-        options.level,
+        (options.level, &walls),
         |entity| scene.drawn_at(entity, 0.0),
     );
+    let overlay = darkened(overlay, &lit, &camera, options.size);
     let (overlay, decals) = flying(
         overlay,
         &mut Stains::default(),
@@ -428,6 +453,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
             sprites: scene.sprites(),
             pictures: &scene.pictured(),
             decals: (&decals, scene.floor()),
+            lit: Some(&lit),
             overlay: &overlay,
             cut: None,
         },
@@ -517,16 +543,11 @@ pub fn televised(
         let mut overlay = Overlay::default();
         let faces = |look: crate::Look| looked(&scene, world, inspect, look);
         aired(&mut overlay, &eyes, &director, screen, &faces);
-        let overlay = darkened(
-            overlay,
-            world,
-            inspect,
-            position,
-            &camera,
-            size,
-            level,
-            |entity| scene.drawn_at(entity, 1.0),
-        );
+        let walls = walls(crate::eyes(world, inspect, position), level, scene.bounds());
+        let lit = lit(world, inspect, position, (level, &walls), |entity| {
+            scene.drawn_at(entity, 1.0)
+        });
+        let overlay = darkened(overlay, &lit, &camera, size);
         let (overlay, decals) = flying(
             overlay,
             &mut stains,
@@ -545,6 +566,7 @@ pub fn televised(
                 sprites: scene.sprites(),
                 pictures: &scene.pictured(),
                 decals: (&decals, scene.floor()),
+                lit: Some(&lit),
                 overlay: &overlay,
                 cut: bout.as_ref().map(crate::versus::Bout::cut),
             },
@@ -728,6 +750,8 @@ pub struct View {
     skipping: Option<(f32, u64)>,
     /// What was thrown and lies where it fell (D-573).
     stains: Stains,
+    /// What no light goes through, and when and on which level it was looked for.
+    walls: (Option<(u64, i32)>, Rc<Solid>),
 }
 
 impl View {
@@ -781,6 +805,7 @@ impl View {
             since: 0.0,
             skipping: None,
             stains: Stains::default(),
+            walls: Default::default(),
         })
     }
 
@@ -1331,16 +1356,20 @@ impl View {
         );
         let overlay = self.told(world, overlay, size, blend);
         let scene = &self.scene;
-        let overlay = darkened(
-            overlay,
+        // Looked for anew now and then: walls are dug and built slowly.
+        let of = (world.tick() / WALLED, level);
+        if self.walls.0 != Some(of) {
+            let eyes = crate::eyes(world, self.inspect.as_ref(), &self.position);
+            self.walls = (Some(of), walls(eyes, level, scene.bounds()));
+        }
+        let lit = lit(
             world,
             self.inspect.as_ref(),
             &self.position,
-            &self.shown,
-            screen,
-            level,
+            (level, &self.walls.1),
             |entity| scene.drawn_at(entity, blend),
         );
+        let overlay = darkened(overlay, &lit, &self.shown, screen);
         let (overlay, decals) = flying(
             overlay,
             &mut self.stains,
@@ -1354,6 +1383,7 @@ impl View {
             .into_iter()
             .for_each(|skipping| crate::screen::skipping(&mut overlay, skipping, size));
         self.renderer.picture(&self.scene.fresh());
+        self.renderer.light(Some(lit));
         self.renderer.draw(
             target,
             &self.shown,

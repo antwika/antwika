@@ -15,7 +15,7 @@ use crate::insight::{About, Almanac, Insight};
 use crate::sheet::{column, locate, name, named, told};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
-use antwika_render_wgpu::appearance::{Broadcast, Happening, Inspect, Spread, Story, Tone};
+use antwika_render_wgpu::appearance::{Broadcast, Burst, Happening, Inspect, Spread, Story, Tone};
 use antwika_render_wgpu::camera::Camera;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -377,9 +377,12 @@ fn as_it_is(text: &str) -> Option<String> {
     Some(text.to_string())
 }
 
+/// The most lines a report has.
+const SAYS: usize = 4;
+
 /// How long it takes to read `text`, in seconds.
 pub(crate) fn reading(text: &str) -> f32 {
-    (1.2 + text.chars().count() as f32 * 0.045).max(2.2)
+    (0.8 + text.chars().count() as f32 * 0.04).max(1.6)
 }
 
 /// An alert of something out of the ordinary (D-540).
@@ -561,6 +564,8 @@ pub struct Shot {
     tiles: f32,
     weight: i32,
     shake: f32,
+    /// How much blood there is in it: none, or up to one and more (D-603).
+    pub gore: f32,
     /// How long it has been on, and how long it stays, in seconds.
     pub age: f32,
     lasts: f32,
@@ -1033,6 +1038,7 @@ impl Director {
             tiles: 24.0,
             weight: 30,
             shake: 0.0,
+            gore: 0.0,
             age: 0.0,
             lasts,
         });
@@ -1151,7 +1157,10 @@ impl Director {
         let stamps = stamps
             .filter(|_| popping)
             .map_or(&[][..], |stamps| &stamps.1[..]);
-        let stamp = self.turn(stamps, as_it_is);
+        // Of much blood it says another thing (D-603).
+        let gore = gore(eyes, &event) / 100.0;
+        let gory = Some(&eyes.cast.gory[..]).filter(|all| gore >= 0.3 && !all.is_empty());
+        let stamp = self.turn(gory.unwrap_or(stamps), as_it_is);
         let own = eyes.story(&event).map_or(&[][..], |story| &story.feels);
         let feels = if own.is_empty() && popping {
             self.feeling(eyes, tone)
@@ -1182,6 +1191,7 @@ impl Director {
             tiles: tiles as f32,
             weight,
             shake: shake as f32 / 100.0,
+            gore,
             age: 0.0,
             lasts,
         });
@@ -1452,11 +1462,14 @@ impl Director {
         self.insights.drain(..over);
         let mut it = it;
         let since = self.compared(eyes, &mut it);
+        // Short: who wants it all has the boards (D-603).
+        it.lines.truncate(SAYS);
+        it.more.retain(|more| more.0 < SAYS);
         // Another draw the next time.
         let next = self.used.values().max().copied().unwrap_or(0) + 1;
         self.used.insert(format!("{:?}", it.about), next);
         let read = it.lines.iter().map(|line| reading(line)).sum::<f32>();
-        let lasts = read.max(7.0) + if it.studio { ASIDE * 2.0 } else { 0.0 };
+        let lasts = read.max(5.0) + if it.studio { ASIDE * 2.0 } else { 0.0 };
         // Told away from the colony, the view stays where it is.
         let (at, level) = match self.camera.filter(|_| it.studio) {
             Some((camera, on)) => (camera.center, on),
@@ -1499,6 +1512,7 @@ impl Director {
             tiles: if it.heat.is_some() { 26.0 } else { 13.0 },
             weight: 48,
             shake: 0.0,
+            gore: 0.0,
             age: 0.0,
             lasts,
         });
@@ -2011,6 +2025,14 @@ fn toward(now: Camera, target: Camera, passed: f32) -> Camera {
     }
 }
 
+/// How many drops of blood fly as `event` happens.
+fn gore(eyes: &Eyes<'_>, event: &Event) -> f32 {
+    let what = eyes.story(event).map(|story| story.what);
+    let all = eyes.cast.bursts.iter();
+    let all = all.filter(|it| Some(it.0) == what && it.1 == Burst::Blood);
+    all.map(|it| it.2 as f32).sum()
+}
+
 /// `camera` shaken by `hard`, `age` seconds after the blow.
 fn shaken(camera: Camera, hard: f32, age: f32) -> Camera {
     // Once it is there, for a second or so.
@@ -2066,6 +2088,7 @@ mod tests {
                 tiles: 9.0,
                 weight: 0,
                 shake: 0.0,
+                gore: 0.0,
                 age,
                 lasts: 20.0,
             }

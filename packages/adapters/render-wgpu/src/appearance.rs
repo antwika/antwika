@@ -39,7 +39,10 @@ pub struct TileRule {
     /// autotiled terrain rule is (D-147): with the tile
     /// `{on}-{mask}-{variant}`, its mask which of its four neighbours,
     /// north 1, east 2, south 4, west 8, another entity of the rule
-    /// covers on the level shown, past the edge set; its variant its
+    /// covers on the level shown, past the edge set, and, if the tileset
+    /// has such tiles, those at its corners, north-east 16, south-east 32,
+    /// south-west 64, north-west 128, each only with both its sides
+    /// (D-599); its variant its
     /// place in a square of `period` tiles. Only in a dynamic appearance.
     #[serde(default)]
     pub autotile: bool,
@@ -1016,6 +1019,9 @@ pub struct Broadcast {
     /// What bursts out over the one shown, by its tone.
     #[serde(default)]
     pub stamps: Vec<(Tone, Vec<String>)>,
+    /// And over one with much blood in it, whatever its tone (D-603).
+    #[serde(default)]
+    pub gory: Vec<String>,
     /// What a variety show adds to its pictures (D-587).
     #[serde(default)]
     pub variety: VarietyShow,
@@ -1025,6 +1031,8 @@ pub struct Broadcast {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Burst {
     Blood,
+    /// Pieces of whoever it was (D-603).
+    Gibs,
     Dust,
     Chips,
     Sparks,

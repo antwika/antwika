@@ -20,6 +20,7 @@ import sys
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "art"))
+import models  # noqa: E402
 import sprites  # noqa: E402
 
 SIZE = 16
@@ -949,7 +950,26 @@ def bounds(tile):
     return (min(xs), min(ys), max(xs), max(ys))
 
 
-def rendered(name, tiles, groups, size=SIZE, columns=COLUMNS, share=False):
+# The sheets whose models stand on the floor, those of them that are not laid flat.
+STAND = ("furniture", "items", "ores", "placed", "things", "trees")
+
+
+def standing(folder):
+    """The sprites of the art in `folder` that stand up from the floor, and so throw
+    shadows (D-599): of one cell, a part of whose model is neither laid flat nor hung,
+    or drawn of layers of which one is so."""
+    made = models.sheets(os.path.join(folder, "models"), f"{folder}/palette.txt")
+    made = {name: made_of for name, made_of in made.items() if name in STAND}
+    own = {name for sheet in made.values() for name, text in sheet.items()
+           if "cells: (1, 1)" in text and "(at: " in text and
+           any("above: true" not in part and "floats: true" not in part
+               for part in re.findall(r"\(at: \([^)]*\)[^\[]*", text))}
+    _, all_ = sprites.load(folder)
+    return {name for name, sprite in all_.items() if name in own or
+            any(sprites.layer_swaps(layer, sprite)[0] in own for layer in sprite.layers)}
+
+
+def rendered(name, tiles, groups, size=SIZE, columns=COLUMNS, share=False, stand=()):
     """A tileset's atlas, as PNG bytes, and its RON index, as text: a
     cell of the atlas for each tile; with `share`, one for tiles drawn
     alike, the others naming its `cell` (D-243)."""
@@ -984,6 +1004,8 @@ def rendered(name, tiles, groups, size=SIZE, columns=COLUMNS, share=False):
         box = bounds(tile) if share else None
         if box is not None and box != (0, 0, size - 1, size - 1):
             also += f", bounds: Some({box})"
+        if tile_name in stand:
+            also += ", stands: true"
         lines.append(f'        (name: "{tile_name}", color: {average(tile)}{also}),')
     lines.append("    ],")
     if groups:
@@ -1019,7 +1041,9 @@ def main(argv):
     check = "--check" in argv
     behind = []
     for name, (out, tiles, groups, size, columns, share) in TILESETS.items():
-        image, index = rendered(name, tiles, groups, size, columns, share)
+        art = ART.format(game=name)
+        stand = standing(art) if os.path.isdir(f"{art}/models") else ()
+        image, index = rendered(name, tiles, groups, size, columns, share, stand)
         if check:
             behind += stale(out, name, image, index)
             continue
