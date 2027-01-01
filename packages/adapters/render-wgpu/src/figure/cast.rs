@@ -5,7 +5,7 @@
 
 use super::cells::{Cells, Of};
 use super::large::{Large, part};
-use super::{Book, Fights, Figure, Gear, Stance, Thing, toward, way};
+use super::{Bands, Book, Fights, Figure, Gear, Stance, Thing, toward, way};
 use crate::scene::{SceneError, Sprite, field_index};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
@@ -64,6 +64,7 @@ fn named(world: &World, (component, at): Word, slot: u32) -> Option<Entity> {
 struct Reads {
     /// Each look, by its name: a field, or nothing for one it always has.
     looks: Vec<(String, Option<Word>, Vec<String>)>,
+    bands: Vec<(String, Word, Bands)>,
     acts: Option<(Word, Vec<String>)>,
     there: Option<Word>,
     sleeps: Option<Word>,
@@ -83,6 +84,10 @@ impl Reads {
             let by = (!component.is_empty()).then(|| field(component, of));
             looks.push((name.clone(), by.transpose()?, values.clone()));
         }
+        let bands = figure.bands.iter().map(|(name, component, of, bands)| {
+            Ok::<_, SceneError>((name.clone(), field(component, of)?, bands.clone()))
+        });
+        let bands = bands.collect::<Result<_, _>>()?;
         let of = |it: &(String, String)| field(&it.0, &it.1);
         let acts = figure.acts.as_ref();
         let there = acts.filter(|_| !figure.there.is_empty());
@@ -108,6 +113,7 @@ impl Reads {
         });
         Ok(Self {
             looks,
+            bands,
             acts: at_it,
             young: young.transpose()?,
             there: arrived,
@@ -469,6 +475,13 @@ impl Cast {
                 .looks
                 .extend(value.map(|value| (name.clone(), value.clone())));
         }
+        for (name, by, bands) in &reads.bands {
+            let much = word(world, *by, slot).unwrap_or(0).cast_signed();
+            let band = bands.iter().find(|band| much >= band.0);
+            stance
+                .looks
+                .extend(band.map(|band| (name.clone(), band.1.clone())));
+        }
         if let Some(has) = self.has.get(&slot).filter(|_| reads.geared) {
             stance.looks.extend(has.looks.clone());
             stance.holds.clone_from(&has.holds);
@@ -766,8 +779,8 @@ impl Cast {
     }
 
     /// The one in `slot`, a `figure`, close up (D-589), on its guard or as it
-    /// `strikes`, facing `way`: none, till it is drawn, a piece more of it each time
-    /// this is asked.
+    /// `strikes`, facing `way`: none the first time this is asked, when it is
+    /// drawn.
     #[must_use]
     pub fn large(
         &self,
@@ -816,9 +829,6 @@ impl Cast {
         if there {
             return own.drawn.clone();
         }
-        if !self.book.readies(&stance, frame, way) {
-            return None;
-        }
         let close = self.book.close_up(&stance, frame, way);
         let put = close.cells.into_iter().map(|(at, rgba)| {
             let of = part(&stance, (frame, way), at);
@@ -830,7 +840,8 @@ impl Cast {
             from: close.from,
             to: close.to,
         });
-        // Put together, it is there the next time: no frame does two such things.
+        // Some milliseconds: it is there the next time, and whoever asks for more
+        // than one stops at the first that is not, so that no frame does two.
         None
     }
 
@@ -899,6 +910,7 @@ mod tests {
             schema("Mind", &["task", "working", "wx", "wy", "aid"]),
             schema("Name", &["index"]),
             schema("Rest", &["asleep"]),
+            schema("Mood", &["level"]),
             schema("Dead", &[]),
             schema("Attached", &["to", "how"]),
             schema("Hand", &[]),
@@ -926,6 +938,7 @@ mod tests {
             ("Mind", words),
             ("Rest", vec![0]),
             ("Name", vec![0]),
+            ("Mood", vec![0]),
         ];
         let parts = parts.map(|(name, words)| (id(world, name), words));
         world.spawn(parts.into()).unwrap()
@@ -1305,17 +1318,18 @@ mod tests {
     }
 
     #[test]
-    fn those_asked_for_close_up_are_drawn_little_by_little_and_kept() {
+    fn those_asked_for_close_up_are_drawn_once_and_kept() {
         // D-589.
         let mut world = world();
         let [one, other] = [3, 5].map(|x| man(&mut world, (x, 5), 0));
         let scene = scene(&world);
+        // The tries till it is there.
         let close = |of: Entity, strikes: bool| {
-            let all = (0..80).map(|_| scene.large(&world, (of.slot, strikes), 1));
+            let all = (0..8).map(|_| scene.large(&world, (of.slot, strikes), 1));
             all.enumerate().find_map(|(at, large)| Some((at, large?)))
         };
         let (tries, still) = close(one, false).unwrap();
-        assert!(tries > 3 && still.cells.len() > 1, "{tries}");
+        assert!(tries == 1 && still.cells.len() > 1, "{tries}");
         // Again it is there at once; and one that looks alike is of its cells.
         assert_eq!(close(one, false).unwrap(), (0, still.clone()));
         assert_eq!(close(other, false).unwrap().1.cells, still.cells);
@@ -1334,8 +1348,24 @@ mod tests {
         }
         // Let go of, they are asked for anew; and what is no creature is none.
         scene.let_go();
-        assert!(close(one, false).unwrap().0 <= 1);
+        assert_eq!(close(one, false).unwrap().0, 1);
         assert_eq!(scene.large(&world, (9999, false), 1), None);
+    }
+
+    #[test]
+    fn how_it_feels_shows_by_how_much_it_does() {
+        // D-590.
+        let mut world = world();
+        let of = man(&mut world, (3, 5), 0);
+        let cast = cast(&world);
+        for (level, mood) in [(600_i32, "glad"), (0, "calm"), (-200, "worried")] {
+            put(&mut world, "Mood", of, 0, level.cast_unsigned());
+            let stance = cast.stance(&world, "man", of.slot, Gait::Stands);
+            assert_eq!(stance.looks["mood"], mood);
+        }
+        // One like it that says nothing of it shows none.
+        let guest = cast.stance(&world, "guest", of.slot, Gait::Stands);
+        assert!(!guest.looks.contains_key("mood"));
     }
 
     #[test]
@@ -1429,7 +1459,7 @@ mod tests {
             world.set_tick(world.tick() + 1);
             cast.read(world, |_| true);
             let own = |(way, of): (u8, &Entity)| {
-                let (east, south) = super::super::shade::faces(way);
+                let (east, south) = super::super::sheet::faces(way);
                 stage(*of, (5.0, 5.0), (5.0 + east / 32.0, 5.0 + south / 32.0))
             };
             cast.enter(world, (0..).zip(&all).map(own).collect(), Vec::new());

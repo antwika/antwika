@@ -1,64 +1,39 @@
-# The dwarf in the oblique perspective (three-quarter top-down), 32
-# pixels. Seen from about 45 degrees above: the helmet's crown takes the
-# top third, the face is short under its brim, the body is shortened under
-# the beard, and the feet stand on a shadow (translucent ink), a little to
-# the right of them, as the light is top-left.
+# The dwarf at what it does, 32 pixels, for a bubble, a list and the wiki: in the world
+# it is drawn of sheets (`figures.ron`, D-559, D-590), and these are pictures of that,
+# a cell each, in the ramps `beard`, `tunic` and `skin`, which the others swap for
+# their own.
 #
-# A pose is `odwarf-feet-*` (feet and shadow) and `odwarf-front` or
-# `-back` (body and head) under its arms and what it holds, `odwarf-arms-*`,
-# with any layer behind (the pick). Facing south unless named -n or -e.
-# Written by a throwaway layout script, then the sheet is the source.
-#
-# The index of dwarf.png, cells of 32 pixels (scripts/art/README.md):
-# a sprite is its name and its cell's column and row, if it has
-# pixels of its own, then its fields, indented.
+# The index of dwarf.png, cells of 32 pixels (scripts/art/README.md): a sprite is
+# its name and its cell's column and row, if it has pixels of its own, then its
+# fields, indented.
 size: 32
 
-odwarf-feet-stand 0 0
+dwarf-mine 0 0
+dwarf-drink 1 0
+dwarf-eat 2 0
+dwarf-chat 3 0
+dwarf-walk 4 0
+dwarf-sleep 5 0
+odwarf-lying 6 0
   tags: layer
-odwarf-feet-walk 1 0
+dwarf-mine-f 0 1
+dwarf-drink-f 1 1
+dwarf-eat-f 2 1
+dwarf-chat-f 3 1
+dwarf-walk-f 4 1
+dwarf-sleep-f 5 1
+odwarf-lying-f 6 1
   tags: layer
-odwarf-front 2 0
-  tags: layer
-odwarf-back 3 0
-  tags: layer
-# A female dwarf's body and head (D-469): hair and a band over the brow
-# for the helmet, braids for the beard, and a skirt under the belt.
-odwarf-front-f 0 2
-  tags: layer
-odwarf-pick-behind 4 0
-  tags: layer
-odwarf-arms-mine 0 1
-  tags: layer
-dwarf-mine
-  from: odwarf-pick-behind odwarf-feet-stand odwarf-front odwarf-arms-mine
-odwarf-arms-drink 1 1
-  tags: layer
-dwarf-drink
-  from: odwarf-feet-stand odwarf-front odwarf-arms-drink
-odwarf-arms-eat 2 1
-  tags: layer
-dwarf-eat
-  from: odwarf-feet-stand odwarf-front odwarf-arms-eat
-odwarf-arms-chat 3 1
-  tags: layer
-dwarf-chat
-  from: odwarf-feet-stand odwarf-front odwarf-arms-chat
-odwarf-arms-walk 4 1
-  tags: layer
-dwarf-walk
-  from: odwarf-feet-walk odwarf-front odwarf-arms-walk
-dwarf-walk-n 5 1
-  from: odwarf-feet-walk odwarf-back
-dwarf-walk-e 6 1
-dwarf-sleep 7 1
-dwarf-walk-w 8 1
+dwarf-walk-n 7 0
+dwarf-walk-e 8 0
+dwarf-walk-w 7 1
 
-# Four more looks of each pose (D-419): beard, tunic and helmet in other
-# ramps, picked by a dwarf's name; no pixels of their own.
-dwarf-walk-v1
-  from: dwarf-walk
-  swap: beard=straw tunic=red
+dwarf-dead
+  from: odwarf-lying
+  swap: skin=stone
+dwarf-dead-f
+  from: odwarf-lying-f
+  swap: skin=stone
 dwarf-mine-v1
   from: dwarf-mine
   swap: beard=straw tunic=red
@@ -71,79 +46,15 @@ dwarf-eat-v1
 dwarf-chat-v1
   from: dwarf-chat
   swap: beard=straw tunic=red
+dwarf-walk-v1
+  from: dwarf-walk
+  swap: beard=straw tunic=red
 dwarf-sleep-v1
   from: dwarf-sleep
   swap: beard=straw tunic=red
-dwarf-walk-v2
-  from: dwarf-walk
-  swap: beard=coal tunic=green helm=bronze
-dwarf-mine-v2
-  from: dwarf-mine
-  swap: beard=coal tunic=green helm=bronze
-dwarf-drink-v2
-  from: dwarf-drink
-  swap: beard=coal tunic=green helm=bronze
-dwarf-eat-v2
-  from: dwarf-eat
-  swap: beard=coal tunic=green helm=bronze
-dwarf-chat-v2
-  from: dwarf-chat
-  swap: beard=coal tunic=green helm=bronze
-dwarf-sleep-v2
-  from: dwarf-sleep
-  swap: beard=coal tunic=green helm=bronze
-dwarf-walk-v3
-  from: dwarf-walk
-  swap: beard=linen tunic=wood
-dwarf-mine-v3
-  from: dwarf-mine
-  swap: beard=linen tunic=wood
-dwarf-drink-v3
-  from: dwarf-drink
-  swap: beard=linen tunic=wood
-dwarf-eat-v3
-  from: dwarf-eat
-  swap: beard=linen tunic=wood
-dwarf-chat-v3
-  from: dwarf-chat
-  swap: beard=linen tunic=wood
-dwarf-sleep-v3
-  from: dwarf-sleep
-  swap: beard=linen tunic=wood
-dwarf-walk-v4
-  from: dwarf-walk
-  swap: beard=rust tunic=amethyst helm=copper
-dwarf-mine-v4
-  from: dwarf-mine
-  swap: beard=rust tunic=amethyst helm=copper
-dwarf-drink-v4
-  from: dwarf-drink
-  swap: beard=rust tunic=amethyst helm=copper
-dwarf-eat-v4
-  from: dwarf-eat
-  swap: beard=rust tunic=amethyst helm=copper
-dwarf-chat-v4
-  from: dwarf-chat
-  swap: beard=rust tunic=amethyst helm=copper
-dwarf-sleep-v4
-  from: dwarf-sleep
-  swap: beard=rust tunic=amethyst helm=copper
-
-# Each pose of a female dwarf (D-469), and the same looks of each.
-dwarf-mine-f
-  from: odwarf-pick-behind odwarf-feet-stand odwarf-front-f odwarf-arms-mine
-dwarf-drink-f
-  from: odwarf-feet-stand odwarf-front-f odwarf-arms-drink
-dwarf-eat-f
-  from: odwarf-feet-stand odwarf-front-f odwarf-arms-eat
-dwarf-chat-f
-  from: odwarf-feet-stand odwarf-front-f odwarf-arms-chat
-dwarf-walk-f
-  from: odwarf-feet-walk odwarf-front-f odwarf-arms-walk
-dwarf-sleep-f 1 2
-dwarf-walk-v1-f
-  from: dwarf-walk-f
-  swap: beard=straw tunic=red
+dwarf-dead-v1
+  from: odwarf-lying
+  swap: skin=stone beard=straw tunic=red
 dwarf-mine-v1-f
   from: dwarf-mine-f
   swap: beard=straw tunic=red
@@ -156,48 +67,120 @@ dwarf-eat-v1-f
 dwarf-chat-v1-f
   from: dwarf-chat-f
   swap: beard=straw tunic=red
+dwarf-walk-v1-f
+  from: dwarf-walk-f
+  swap: beard=straw tunic=red
 dwarf-sleep-v1-f
   from: dwarf-sleep-f
   swap: beard=straw tunic=red
-dwarf-walk-v2-f
-  from: dwarf-walk-f
-  swap: beard=coal tunic=green gold=silver
+dwarf-dead-v1-f
+  from: odwarf-lying-f
+  swap: skin=stone beard=straw tunic=red
+dwarf-mine-v2
+  from: dwarf-mine
+  swap: beard=coal tunic=green
+dwarf-drink-v2
+  from: dwarf-drink
+  swap: beard=coal tunic=green
+dwarf-eat-v2
+  from: dwarf-eat
+  swap: beard=coal tunic=green
+dwarf-chat-v2
+  from: dwarf-chat
+  swap: beard=coal tunic=green
+dwarf-walk-v2
+  from: dwarf-walk
+  swap: beard=coal tunic=green
+dwarf-sleep-v2
+  from: dwarf-sleep
+  swap: beard=coal tunic=green
+dwarf-dead-v2
+  from: odwarf-lying
+  swap: skin=stone beard=coal tunic=green
 dwarf-mine-v2-f
   from: dwarf-mine-f
-  swap: beard=coal tunic=green gold=silver
+  swap: beard=coal tunic=green
 dwarf-drink-v2-f
   from: dwarf-drink-f
-  swap: beard=coal tunic=green gold=silver
+  swap: beard=coal tunic=green
 dwarf-eat-v2-f
   from: dwarf-eat-f
-  swap: beard=coal tunic=green gold=silver
+  swap: beard=coal tunic=green
 dwarf-chat-v2-f
   from: dwarf-chat-f
-  swap: beard=coal tunic=green gold=silver
+  swap: beard=coal tunic=green
+dwarf-walk-v2-f
+  from: dwarf-walk-f
+  swap: beard=coal tunic=green
 dwarf-sleep-v2-f
   from: dwarf-sleep-f
-  swap: beard=coal tunic=green gold=silver
-dwarf-walk-v3-f
-  from: dwarf-walk-f
-  swap: beard=linen tunic=wood gold=ruby
+  swap: beard=coal tunic=green
+dwarf-dead-v2-f
+  from: odwarf-lying-f
+  swap: skin=stone beard=coal tunic=green
+dwarf-mine-v3
+  from: dwarf-mine
+  swap: beard=linen tunic=wood
+dwarf-drink-v3
+  from: dwarf-drink
+  swap: beard=linen tunic=wood
+dwarf-eat-v3
+  from: dwarf-eat
+  swap: beard=linen tunic=wood
+dwarf-chat-v3
+  from: dwarf-chat
+  swap: beard=linen tunic=wood
+dwarf-walk-v3
+  from: dwarf-walk
+  swap: beard=linen tunic=wood
+dwarf-sleep-v3
+  from: dwarf-sleep
+  swap: beard=linen tunic=wood
+dwarf-dead-v3
+  from: odwarf-lying
+  swap: skin=stone beard=linen tunic=wood
 dwarf-mine-v3-f
   from: dwarf-mine-f
-  swap: beard=linen tunic=wood gold=ruby
+  swap: beard=linen tunic=wood
 dwarf-drink-v3-f
   from: dwarf-drink-f
-  swap: beard=linen tunic=wood gold=ruby
+  swap: beard=linen tunic=wood
 dwarf-eat-v3-f
   from: dwarf-eat-f
-  swap: beard=linen tunic=wood gold=ruby
+  swap: beard=linen tunic=wood
 dwarf-chat-v3-f
   from: dwarf-chat-f
-  swap: beard=linen tunic=wood gold=ruby
+  swap: beard=linen tunic=wood
+dwarf-walk-v3-f
+  from: dwarf-walk-f
+  swap: beard=linen tunic=wood
 dwarf-sleep-v3-f
   from: dwarf-sleep-f
-  swap: beard=linen tunic=wood gold=ruby
-dwarf-walk-v4-f
-  from: dwarf-walk-f
+  swap: beard=linen tunic=wood
+dwarf-dead-v3-f
+  from: odwarf-lying-f
+  swap: skin=stone beard=linen tunic=wood
+dwarf-mine-v4
+  from: dwarf-mine
   swap: beard=rust tunic=amethyst
+dwarf-drink-v4
+  from: dwarf-drink
+  swap: beard=rust tunic=amethyst
+dwarf-eat-v4
+  from: dwarf-eat
+  swap: beard=rust tunic=amethyst
+dwarf-chat-v4
+  from: dwarf-chat
+  swap: beard=rust tunic=amethyst
+dwarf-walk-v4
+  from: dwarf-walk
+  swap: beard=rust tunic=amethyst
+dwarf-sleep-v4
+  from: dwarf-sleep
+  swap: beard=rust tunic=amethyst
+dwarf-dead-v4
+  from: odwarf-lying
+  swap: skin=stone beard=rust tunic=amethyst
 dwarf-mine-v4-f
   from: dwarf-mine-f
   swap: beard=rust tunic=amethyst
@@ -210,43 +193,12 @@ dwarf-eat-v4-f
 dwarf-chat-v4-f
   from: dwarf-chat-f
   swap: beard=rust tunic=amethyst
+dwarf-walk-v4-f
+  from: dwarf-walk-f
+  swap: beard=rust tunic=amethyst
 dwarf-sleep-v4-f
   from: dwarf-sleep-f
   swap: beard=rust tunic=amethyst
-
-# A dwarf dead (D-531): laid on its back, head to the left, grey of skin, its
-# helmet, beard and tunic its own, so that it is known.
-odwarf-lying 2 2
-  tags: layer
-odwarf-lying-f 3 2
-  tags: layer
-dwarf-dead
-  from: odwarf-lying
-  swap: skin=stone
-dwarf-dead-f
-  from: odwarf-lying-f
-  swap: skin=stone
-dwarf-dead-v1
-  from: odwarf-lying
-  swap: skin=stone beard=straw tunic=red
-dwarf-dead-v1-f
-  from: odwarf-lying-f
-  swap: skin=stone beard=straw tunic=red
-dwarf-dead-v2
-  from: odwarf-lying
-  swap: skin=stone beard=coal tunic=green helm=bronze
-dwarf-dead-v2-f
-  from: odwarf-lying-f
-  swap: skin=stone beard=coal tunic=green helm=bronze
-dwarf-dead-v3
-  from: odwarf-lying
-  swap: skin=stone beard=linen tunic=wood
-dwarf-dead-v3-f
-  from: odwarf-lying-f
-  swap: skin=stone beard=linen tunic=wood
-dwarf-dead-v4
-  from: odwarf-lying
-  swap: skin=stone beard=rust tunic=amethyst helm=copper
 dwarf-dead-v4-f
   from: odwarf-lying-f
-  swap: skin=stone beard=rust tunic=amethyst helm=copper
+  swap: skin=stone beard=rust tunic=amethyst

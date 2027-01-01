@@ -1,8 +1,9 @@
 # The colony's shared palette (scripts/art/README.md).
 #
-# A ramp runs from shadow to highlight, step 0 the darkest. Each leans
-# cool (toward blue or purple) in its shadows and warm (toward yellow) in
-# its highlights, so that shading reads as light rather than as grey.
+# A ramp runs from shadow to highlight (D-590). Step 2 is its colour; step 1 the
+# same in shade, which leans to violet; step 3 in the light, which is warm; step 4
+# a glint. Step 0 is its deepest: the line about a thing of it, where the line is not
+# ink, as it is below.
 # A sheet's pixel is a step of a ramp by its colour, so no colour may be
 # in two places; the lint fails any colour that is not here. palette.gpl
 # is this palette for pixel editors: after a change here, run
@@ -13,52 +14,56 @@
 
 light: top-left
 
-# The outline: a warm near-black, not pure black, so that it sits with
-# the browns of the cave.
-color ink: 1a1218
+# The outline below a thing, and what is dark within it: a violet near-black, as
+# all shadows lean to violet.
+color ink: 26182c
 # Pure white for a glint, sparingly.
-color glint: fffbea
+color glint: fff8ea
 
 # ---- The cave -------------------------------------------------------------------
 # Worked stone: masonry, forges, benches of stone; lighter and greyer.
-ramp stone: 2a2630 4a4146 6e6259 958671 c2b398
+ramp stone: 302338 61516e 97929c bab3b0 d9d3cb
 # Rock, whose cap takes the low steps and whose lit face the high ones;
 # flagstones of a middle value between the two; the caves' own floor,
 # cooler and greyer than the flagstones; and water.
-ramp crag: 3a3036 54474a 6e5f5c 94806c bba584
-ramp flags: 4e4040 63524c 77644f 89745b 9c8667
-ramp scree: 474245 5a5455 6e6764 857b73 9c9083
-ramp pool: 1c3264 2a5394 3d78bc 66a4de ace0f8
+ramp crag: 2a2039 382e4d 453a5c 5f5279 7d7098
+ramp flags: 4b4159 5a5068 685e76 746a83 857b94
+ramp scree: 414860 50586f 5e677e 6c768d 808ba1
+ramp pool: 242240 344f90 4c8fd0 89b1d2 bed2dd
+# Grass; and the coats of beasts.
+ramp turf: 2f4a34 4b7344 639150 7ca85c a3c56f
+ramp fleece: 37293b 7f687a c9bfae dbd1bc ebe3d1
+ramp hide: 291936 472b69 6b4a94 9d84aa c9b9c7
 
 # ---- Dwarves --------------------------------------------------------------------
-ramp skin: 6e3434 a85a4a d88a68 f2b78e ffdcb4
-ramp beard: 3e1616 6e2a18 a54a22 d0702e eda050
-ramp helm: 25283a 444b5e 6f7a88 a3adb4 dce3e2
-ramp tunic: 1a1d40 263a72 35589f 4d7ec4 7fadde
-ramp boot: 1e1418 362426 523830
+ramp skin: 3e2a38 9a6d71 f7c9a0 fad8b2 fce7cc
+ramp beard: 3b2025 8c4727 e07f2e eba767 f4cca2
+ramp helm: 2f253b 60587a 96a0af babdbc d9d8d1
+ramp tunic: 221e38 2d3e71 3f6ea0 809cb2 b9c6cc
+ramp boot: 291925 6e4b2c 8b6845
 
 # ---- Materials --------------------------------------------------------------------
-ramp wood: 2c1a1e 512e25 7d4a2e a8703c cf9a56
-ramp iron: 1e2130 393e50 5d6576 8c96a2 c4ccd0
-ramp copper: 3a1820 702e26 a94e2e d87e3e f4b46a
-ramp bronze: 33221e 664226 9a6a30 c8963e ead27a
-ramp gold: 4a2618 8a5418 c88e22 eec23e fff09a
-ramp tin: 2e3040 545a6a 8a90a0 bec2c8 eeeee8
-ramp silver: 2a2c48 545a80 8e98b8 c6d0e2 f4f8ff
-ramp rust: 2e1418 5a2224 8a3a2c b45e3a d88a5a
-ramp malachite: 0e2a2c 145040 1f7f56 3eb072 8ee09a
-ramp coal: 0e0c14 1e1c2a 32323f 50536a 8a90a8
-ramp fire: 5a1418 a8301a e8661e ffaa30 fff08a
+ramp wood: 301e28 633d34 9a6d42 bc9b74 dac6aa
+ramp iron: 2e243a 5b5478 8d9aab b4b9ba d6d6d0
+ramp copper: 381f28 814333 cd7841 dea274 edcaaa
+ramp bronze: 362328 785032 be913f d4b372 e7d3a8
+ramp gold: 3c282c 906440 e6b955 efcd81 f6e1b1
+ramp tin: 34283e 726387 b4b6c2 cecbc9 e4e0d8
+ramp silver: 322a43 6c6b9a a9c4e0 c6d4dd e0e5e3
+ramp rust: 321925 6b2924 a8472a c25f3e dda58c
+ramp malachite: 222532 2d5959 3fa27c 80be9b b9d9bf
+ramp coal: 24182c 332742 4a4358 887f83 beb6b2
+ramp fire: 3d2225 954c29 f08a30 f5ae68 fad0a3
 
 # ---- Cloth, food and drink -----------------------------------------------------------
-ramp red: 2e0e1c 5e1426 922430 c43c3c e8705c
-ramp green: 102222 1c3e2e 2e6236 4e8c3c 88b852
-ramp linen: 5a4c58 8e8088 bcb0a8 e0d8c4 fbf4e2
-ramp straw: 4e3420 86602a b8902e dcbc4e f4e08a
-ramp cap: 3c0c1e 701624 a82a2a d84a36 f47e5a
-ramp stew: 3a1c1c 6a3422 985228 c07a34 e0a856
-ramp ale: 4c2410 8a4a14 c4801c e8b034 fadc78
-ramp foam: 6e6268 9a9090 cec4bc f4eee0 fffcf4
+ramp red: 37192a 7f2939 c9474a d95f55 eaa599
+ramp green: 27222a 3e4c39 5c8a4a 93ae7a c4d0ad
+ramp linen: 3a2b3e 887185 d9d0c0 e6dcc7 f1ead7
+ramp straw: 3b2930 8d6a50 e1c36e ebd491 f4e5ba
+ramp cap: 3a1c2b 88363c d9604f e47058 f0ae9a
+ramp stew: 341e27 743f2f b8703a d09d6f e5c7a7
+ramp ale: 3a2425 885429 d99a30 e6b968 f1d6a3
+ramp foam: 3d2e42 957c95 efe6d8 f4ebd7 f9f2e0
 
 # ---- Things by their looks (D-242) --------------------------------------------------
 # A thing whose content gives it a look is drawn by its shape's sprite,
@@ -69,13 +74,13 @@ ramp foam: 6e6268 9a9090 cec4bc f4eee0 fffcf4
 # (degrees), and changes its saturation (percent); step 2 is the colour
 # itself. So a thing's shading leans as the palette's own ramps do, and
 # its colours are all derived from the content's, never stray.
-derive: light -46 -23 0 30 60, hue -14 -7 0 6 10, saturation 6 3 0 -4 -10, cool 235, warm 50
+derive: light -66 -32 0 34 64, hue -40 -24 0 6 10, saturation 2 -2 0 -4 -6, cool 285, warm 45
 # The ramps the shapes are drawn in, a neutral stand-in for any material.
-ramp main: 3c3a44 66605f 948a80 bdb3a3 e2dacb
-ramp accent: 3a2a40 6a4458 a0606a c8907c ecc8a4
+ramp main: 312438 685471 a39aa0 c2b9b2 ddd6cc
+ramp accent: 342034 74445f b87a86 d0a3a1 e5cac2
 
 # ---- Gems ----------------------------------------------------------------------------
-ramp ruby: 2e0820 66102e a0183a d8344a ff7a7a
-ramp emerald: 08241e 0e4a34 18784a 30ac62 86e49a
-ramp sapphire: 0c1240 16288a 2448c4 4c84ec a8d0ff
-ramp amethyst: 1e0c34 40186a 6a2c9e 9c56cc d49aee
+ramp ruby: 38172b 82213b d0384e de5458 ed9f9a
+ramp emerald: 212631 275d53 35ab72 7ac494 b6dcbb
+ramp sapphire: 221f42 2d4395 3f78d8 80a2d7 b9cae0
+ramp amethyst: 2e1a3c 5d2d80 9050b8 b688c2 d7bbd4

@@ -12595,6 +12595,33 @@ off, too short a memory, spikes passed over, and laws that never changed.
   (`figure/large.rs`), a piece a frame beforehand, so that nothing halts for it. The
   frame is drawn aside and cut by a shader (`slice.wgsl`).
 
+The owner chose a look by a row of drafts, from paper cut-outs in 3D to "the typical
+rpg 32x32 style", with a big head on a small body, and asked for it in the game and
+for the rest of the artwork to follow.
+
+- **D-590: creatures are cut of paper and painted small.** In place of the solid
+  forms of D-559, each piece is a few flat sheets with one sharp fold at the most:
+  leaves, rings of them, ovals and what has corners (`figure/sheet.rs`). All of a
+  creature is laid on one grid, four places across a pixel, and then painted
+  (`figure/paint.rs`): a pixel is of the colour most of it is, in one of four tones
+  made of that colour, its shadows violet and its light warm; none is left alone
+  among others; and the line about it all is the deep tone of what it is about, ink
+  only below. Eyes two pixels wide cannot be left to how a grid falls, so a face is
+  put on last, pixel by pixel (`figure/face.rs`), and shows what one feels by its
+  mood (`bands`). A dwarf's hair, beard and eyes are its own, by its name. The
+  places, movements, tools and clothes are as they were (D-560). A picture takes
+  about half a millisecond, as it did; one close up (D-589) some three, one a frame.
+- **D-591: the artwork is in the same few tones.** The palette's ramps are made as a
+  creature's tones are, their first step the line about a thing, which so takes after
+  it when a look swaps its ramp. Rock, flagstones, the caves' floor, grass and walls
+  are drawn anew as flat slabs, some folded once, violet against the dwarves' warm
+  colours. Trees, the barrel, the chest, tables, seats, cabinets, vases, the torch
+  and the well are drawn of sheets, by the code that draws the creatures, and so are
+  the dwarf and the beasts as tiles. Workshops, things and the interface keep their
+  shapes in the new colours and lines. The lint tells where the light falls by the
+  steps of the ramps and not by how light a pixel is, and lets a small thing differ
+  less from rock, which is nearly as dark as its line.
+
 ## Open questions
 
 - **The license** (D-33).

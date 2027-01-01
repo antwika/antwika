@@ -52,17 +52,18 @@ scripts/art/
 ```
 
 **The palette** (`palette.txt`) is a list of ramps. Each has 3 to 5 steps
-from shadow (step 0) to highlight, leaning cool in the shadow and warm in
-the light, so that shading reads as light and not as grey. There are
+from shadow (step 0) to highlight (D-591): step 2 is its colour, step 1 that in
+shade, which leans to violet, step 3 in the light, which is warm, and step 4 a
+glint. Step 0 is the line about a thing of it. There are
 ramps for the cave (`crag`, the rock; `flags`, the flagstones; `scree`,
-the caves' floor; `pool`, water; and `stone`, worked stone), the dwarf
-(`skin`, `beard`, `helm`, `tunic`, `boot`), materials (`wood`, `iron`,
+the caves' floor; `turf`, grass; `pool`, water; and `stone`, worked stone), the dwarf
+(`skin`, `beard`, `helm`, `tunic`, `boot`), beasts (`fleece`, `hide`), materials (`wood`, `iron`,
 `copper`, `bronze`, `gold`, `tin`, `silver`, `rust`, `malachite`, `coal`,
 `fire`), cloth, food, drink and plants (`red`, `green`, `linen`, `straw`,
 `cap`, `stew`, `ale`, `foam`), gems (`ruby`, `emerald`, `sapphire`,
 `amethyst`), and `main` and `accent`, the neutral stand-ins the shapes of
-things are drawn in (below). There are two single colours: `ink`, the outline, a warm
-near-black; and `glint`. The light comes from the top left in every
+things are drawn in (below). There are two single colours: `ink`, the line below a
+thing and the dark within it, a violet near-black; and `glint`. The light comes from the top left in every
 sprite (`light: top-left`).
 
 **A sheet** is a PNG of cells of one size, 16 or 32 pixels a side, a
@@ -190,8 +191,8 @@ fits its 32 (or 16) tile, as the engine draws them.
   and the caves' floor (`scree`) is cooler and a little lighter. So the
   floor reads as walkable, and things on it still pass the lint's
   contrast check.
-- **Rock** is a calm, grey-violet cap of a few large masses. Where its
-  south neighbour is open, `face-s` (or `face-s-b`) draws a lit front face
+- **Rock** is a calm, violet cap of a few large slabs, some folded once. Where its
+  south neighbour is open, `face-s` (or `face-s-b`) draws a lit front face, pleated,
   over the bottom 14 rows of the same tile, with no overlap onto the floor
   below: the walls read as ledges. `edge-n`, `-e` and `-w` draw a lit rim
   and thin sides. **Ore** is the rock with gold set into it: a cluster or
@@ -199,8 +200,8 @@ fits its 32 (or 16) tile, as the engine draws them.
   left and sunk in a socket shadowed at its bottom right, inside its own
   tile, so that one tile of ore reads as ore; and a few nuggets in its
   face.
-- **Floor** is brown irregular flagstones seen from above, wider than
-  tall, with thin joints that never line up into a grid. It has a soft
+- **Floor** is violet-grey flagstones seen from above, cut by hand, a corner
+  of some folded over a tone lighter. It has a soft
   shadow from rock to its north and west (`shade-n`, `shade-w`), as have
   the caves' floor and the grass.
 - **Water** has a far bank (`bank-n`), a near lip (`lip-s`) and thin
@@ -222,23 +223,25 @@ fits its 32 (or 16) tile, as the engine draws them.
   and tongs rack; the loom's yarn basket). The middle tile's lower half
   and the outer edge are left mostly floor, so that the worker and the
   next workshop read apart.
-- **Dwarves** show the helmet's crown, a short face and body, and stand on
-  a shadow. Their poses face south; walking, a dwarf shows `dwarf-walk-n`,
+- **Dwarves** are pictures of those in the world, which are drawn of folded
+  sheets (`figures.ron`, D-590): a large head on a small body. Their poses face
+  south; walking, a dwarf shows `dwarf-walk-n`,
   `-e` or `-w` by the way it walks (the appearance's `facing`, D-243). A
   dwarf asleep on a bed is drawn in it, `bed-sleeping` (the appearance's
   `over`).
-- **The goat** is lower and wider than a dwarf, side on, facing west, and
-  `goat-e` east as it walks; **the trader** wears a wide hat and a green
-  apron in place of a helm and a tunic.
-- **Trees** are crowns of leaf clumps, a bluer green than the grass, on a
-  trunk, the grown tree filling its tile.
+- **The goat** faces west, and `goat-e` east as it walks; **the trader** wears a
+  wide hat and a green tunic. They and the other beasts are pictures of those in
+  the world.
+- **Trees** are tiers of folded leaves, a bluer green than the grass, on a
+  trunk, the grown tree filling its tile. They and most furniture were drawn of
+  sheets by the code that draws the creatures.
 - **Things** show their tops and sit on a contact shadow.
 - **Shadows** are translucent ink, short, toward the bottom right. The
   lint does not count them as part of a silhouette.
 
-The ground was laid out once by throwaway scripts, using Voronoi
-slabs for the rock and the flagstones, smooth noise for the caves' floor
-and the grass, and shaded ellipses for the round forms. The sheets are
+The ground was laid out once by throwaway scripts, using Voronoi slabs for
+the rock and the caves' floor, squares with their corners moved for the
+flagstones, and folded leaves for the grass. The sheets are
 the source. Nothing needs the scripts to compile, lint or preview the
 art, and running them again would overwrite edits made by hand. The
 sheets of the ground lay each block of sixteen patterns out whole, four
@@ -291,7 +294,7 @@ sprite draws.
    each cell's name under it.
 4. Draw. Keep each sprite inside its cell. Clear is alpha 0. A shadow is
    `ink` at 40% opacity: pick `ink` and set the colour's alpha to 102
-   (Aseprite's alpha slider, or the RGBA field `1a121866`); its pixels
+   (Aseprite's alpha slider, or the RGBA field `26182c66`); its pixels
    are stored as they are, translucent. Don't anti-alias or blend: a
    blended pixel's colour is not the palette's (the pencil, at full
    opacity, keeps to it).
@@ -315,8 +318,8 @@ Any pixel editor that saves 8-bit RGBA PNG and loads a .gpl palette
    a line `NAME COLUMN ROW`, then its `tags` and any other field,
    indented. Its name is the atlas tile it draws: the names are in
    `packages/games/colony/data/appearance.ron` and the atlas's index,
-   `packages/games/colony/data/tilesets/colony.ron`. Draw the outline in
-   `ink` yourself. Light the top and left edges with the high steps and
+   `packages/games/colony/data/tilesets/colony.ron`. Draw the outline
+   yourself, in step 0 of what it is about, and in `ink` below. Light the top and left edges with the high steps and
    shade the bottom and right with the low ones. You can also reuse a
    shape with `from:` and `swap:`, and give the sprite no cell.
 3. Look at it close up, then in place, then against the live atlas's
