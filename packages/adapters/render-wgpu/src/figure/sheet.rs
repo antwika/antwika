@@ -370,9 +370,9 @@ mod tests {
                 cut,
                 fold: 0.5,
             };
-            let [(one, _), (other, _)] = &parts(&leaf)[..] else {
-                panic!("not two");
-            };
+            let halves = parts(&leaf);
+            assert_eq!(halves.len(), 2);
+            let (one, other) = (&halves[0].0, &halves[1].0);
             let widest = |half: &[Place]| half.iter().map(|at| at.0).fold(0.0, f32::max);
             assert!((widest(one) + widest(other) - 2.0 * 0.5_f32.cos()).abs() < 1e-3);
             assert!(one.iter().chain(other).all(|at| at.1 <= 0.0));

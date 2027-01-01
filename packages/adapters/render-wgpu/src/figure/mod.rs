@@ -982,7 +982,12 @@ pub(crate) mod tests {
         };
         assert!(top(&man("sleep")) > top(&man("stand")) + 4);
         // One there is no figure or no movement of is nothing.
-        for none in [man("none"), Stance::default()] {
+        let stone = Stance {
+            figure: "stone".into(),
+            ..man("stand")
+        };
+        // Nor of one with neither pieces nor a face.
+        for none in [man("none"), Stance::default(), stone] {
             assert_eq!(count(&book.drawn(&none, 0, 0), |_| true), 0);
         }
     }
