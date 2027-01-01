@@ -39,9 +39,25 @@ pub struct Options {
     /// How many seconds of the channel to play instead of one screenshot,
     /// and the seconds between its pictures (D-541).
     pub show: Option<(f32, f32)>,
+    /// The game's sound: `off`, `on`, or the program it is played
+    /// through; not given, on in a window that stays open (D-622).
+    pub sound: Option<String>,
 }
 
 impl Options {
+    /// What the game's sound is played through: nothing, if it is turned
+    /// off or, not asked for, in a window that closes by itself; else the
+    /// program named, or none named, which is the machine's own way.
+    #[must_use]
+    pub fn player(&self) -> Option<Option<&str>> {
+        match self.sound.as_deref() {
+            Some("off") => None,
+            None if self.frames.is_some() => None,
+            Some("on") | None => Some(None),
+            player => Some(player),
+        }
+    }
+
     /// Parses arguments, without the program name.
     ///
     /// # Errors
@@ -66,6 +82,7 @@ impl Options {
             density: 1.0,
             load: None,
             show: None,
+            sound: None,
         };
         let mut args = args.iter();
         while let Some(flag) = args.next() {
@@ -94,6 +111,7 @@ impl Options {
                 "--hover" => options.hover = Some(pair(',')?),
                 "--load" => options.load = Some(value.clone()),
                 "--show" => options.show = Some(pair(',')?),
+                "--sound" => options.sound = Some(value.clone()),
                 "--density" => options.density = value.parse().map_err(|_| bad())?,
                 "--size" => {
                     let (width, height) = value.split_once('x').ok_or_else(bad)?;
@@ -154,9 +172,12 @@ mod tests {
             "d",
             "--show",
             "60,10",
+            "--sound",
+            "on",
         ])
         .unwrap();
         assert_eq!(options.density, 3.0);
+        assert_eq!(options.sound.as_deref(), Some("on"));
         assert_eq!(options.load.as_deref(), Some("d"));
         assert_eq!(options.show, Some((60.0, 10.0)));
         assert_eq!((options.level, options.pick), (1, Some((4, 5))));
@@ -171,6 +192,25 @@ mod tests {
         assert_eq!(
             (options.zoom, options.center, options.frames),
             (Some(2.5), Some((1.0, -2.0)), Some(3))
+        );
+    }
+
+    #[test]
+    fn sound_is_on_unless_turned_off_or_in_a_window_that_closes() {
+        let player = |args: &[&str]| {
+            parse(args)
+                .unwrap()
+                .player()
+                .map(|it| it.map(str::to_string))
+        };
+        assert_eq!(player(&[]), Some(None));
+        assert_eq!(player(&["--sound", "on"]), Some(None));
+        assert_eq!(player(&["--sound", "off"]), None);
+        assert_eq!(player(&["--frames", "3"]), None);
+        assert_eq!(player(&["--frames", "3", "--sound", "on"]), Some(None));
+        assert_eq!(
+            player(&["--sound", "aplay -"]),
+            Some(Some("aplay -".into()))
         );
     }
 

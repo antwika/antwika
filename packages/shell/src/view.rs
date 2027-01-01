@@ -1066,6 +1066,11 @@ impl View {
         self.director.as_ref().map_or(1.0, Director::tempo)
     }
 
+    /// The tones of the alerts come since this was last asked (D-622).
+    pub fn fresh_alerts(&mut self) -> Vec<antwika_render_wgpu::appearance::Tone> {
+        self.alerts.fresh()
+    }
+
     /// The channel's director, while it is on.
     #[must_use]
     pub fn director(&self) -> Option<&Director> {

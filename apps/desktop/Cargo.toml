@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 antwika-gui.workspace = true
 antwika-abi.workspace = true
+antwika-audio.workspace = true
 antwika-composition.workspace = true
 antwika-compute-wgpu.workspace = true
 antwika-domain.workspace = true

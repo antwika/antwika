@@ -12771,6 +12771,43 @@ The owner asked that a 3D artist be able to work on the art one day.
   good (`Maimed`), or leave a scar: a patch, a hook, a wooden foot. With one eye it misses
   more, with one hand it works and hits at three quarters, on one foot it limps.
 - **D-621: the dead want nothing.** Nothing is told of what a dead dwarf is at, thinks or feels.
+- **D-622: sound, by slots and cues.** The owner would have sound that is dulled by rock
+  and doors, comes round corners, and rings as the room it is in; and a slot for every
+  sound of the game, what goes in each to be chosen after. A new adapter,
+  `antwika-audio`, reads the world as the renderer does and changes nothing in it.
+  - **Where it is heard.** A flood from the listener over the tiles (`Flood`) tells how
+    far each sound has come, through what, and from which side; rays from a tile
+    (`Probe`), kept till the ground changes, tell its room: how far the walls are and how
+    open it is, for two shared reverbs and the first echoes. The listener is the middle
+    of the screen, on the open tile nearest it.
+  - **What is heard.** A game's sounds file (`data/sounds.ron`, named by the composition
+    as its appearance is) lists its slots and its cues. A slot is one sound: a name, what
+    it is for, the sound made for it till it has recorded ones (`files`, WAV), how loud
+    and how high. A cue is a change in the world that sounds a slot: an entity moved, a
+    field risen, fallen, changed, set or cleared, a component come or gone, or, for a
+    sound that lasts, a component had, a field set or a field rising; with whom it is
+    about (`at`), what picks the slot among several (`by`, `names`), and what must be so
+    (`with`, `without`, `only`, `when`, `onto`). The colony has 291 slots: feet by gait
+    and creature, the pick by what it digs, each workshop's beat and its running, each
+    task kept at, each move and blow of a fight, speech by topic, wounds and their
+    tending, water, fire, what comes to stand, each note of the chronicle, beds by where
+    the listener is, and the player's own doings (`ui.NAME`: pause, boards, levels, the
+    channel, alerts by tone, the BAM of D-603).
+  - **Checked as it loads.** A cue for a slot there is none of, a slot that lasts sounded
+    by what ends, and a component or a field the world has not, are errors; a test holds
+    the file's tables to the game's own (workshops, tasks, species, moves, topics, notes).
+  - **Where it plays.** `antwika-shell`'s `Sound` is the desktop's and the web's alike.
+    The desktop plays on the machine's own device on Windows and macOS (`cpal`), and
+    elsewhere through `paplay`, as the ALSA headers `cpal` needs on Linux are not there
+    to build with; `--sound off`, or the program to play through. The web hands the
+    browser what is mixed a tenth of a second ahead. Sound is on in a window that stays
+    open.
+  - **To choose sounds by.** The viewer's `sounds N [X Y Z]` plays N ticks and counts how
+    often each slot sounded, and lists those that never did; `listen FILE SECONDS X Y Z
+    [X2 Y2]` writes what is heard to a WAV file.
+  - **Not yet:** Ogg files, music that follows what happens, doors open or shut (a door
+    has no such state), what a thing is made of in the sound of handling it, and the
+    Windows and macOS device unheard by anyone.
 
 ## Open questions
 

@@ -39,6 +39,24 @@ struct App {
     touches: crate::touch::Touches,
     /// A scene test played back, told as it plays, if one is.
     showing: Option<Showing>,
+    /// The game's sound and the page's speaker, if there are both (D-622).
+    sound: Option<(antwika_shell::Sound, crate::speaker::Speaker)>,
+}
+
+/// The sound of `session`'s game, for the page's speaker, if it has both.
+fn sound(
+    session: &antwika_shell::Session,
+) -> Option<(antwika_shell::Sound, crate::speaker::Speaker)> {
+    let speaker = crate::speaker::Speaker::new()?;
+    let path = session.manifest().sounds.as_deref();
+    let loaded = antwika_shell::Sound::load(path, &crate::data(), session.world(), speaker.rate());
+    match loaded {
+        Ok(sound) => Some((sound?, speaker)),
+        Err(error) => {
+            log(&error);
+            None
+        }
+    }
 }
 
 /// A scene test played back, and what has been told of it: the tick it
@@ -452,7 +470,9 @@ fn launch(
     let buttons = crate::touch::buttons(&session.manifest().inputs, inspect);
     PAD.with(|pad| *pad.borrow_mut() = buttons);
     let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
+    let sound = sound(&session);
     event_loop.spawn_app(App {
+        sound,
         controls: Controls::new(session),
         assets,
         window: None,
@@ -627,6 +647,9 @@ impl App {
     fn input(&mut self, input: Input) {
         let gpu = self.gpu.borrow();
         if let (Some(view), Some(gpu)) = (self.view.as_mut(), gpu.as_ref()) {
+            if let Some((sound, _)) = self.sound.as_mut() {
+                sound.input(&input);
+            }
             self.controls
                 .handle(input, view, (gpu.config.width, gpu.config.height));
         }
@@ -721,6 +744,10 @@ impl App {
             LIT.with(|kept| *kept.borrow_mut() = lit);
             view.say(self.controls.session.sayings());
             view.pace(self.controls.session.pace());
+            if let Some((sound, speaker)) = self.sound.as_mut() {
+                sound.frame(&self.controls, view);
+                speaker.play(sound);
+            }
             let blend = self.controls.session.blend();
             let status = self.controls.session.status();
             view.draw(

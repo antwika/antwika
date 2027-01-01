@@ -2,8 +2,9 @@
 //! into [`Input`]s for [`Controls`] and frames into
 //! [`Session::advance`] and [`View::draw`].
 
+use antwika_audio::Output;
 use antwika_compute_wgpu::WgpuCompute;
-use antwika_shell::{Assets, Controls, Input, KeyName, Pointer, Session, View};
+use antwika_shell::{Assets, Controls, Input, KeyName, Pointer, Session, Sound, View};
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
@@ -35,6 +36,8 @@ struct App {
     frames_left: Option<u64>,
     error: Option<String>,
     pointer: Pointer,
+    /// The game's sound, and what plays it, if it is to be heard.
+    sound: Option<(Sound, Output)>,
 }
 
 /// Opens the window and runs until it closes.
@@ -42,7 +45,12 @@ struct App {
 /// # Errors
 ///
 /// No display, no GPU, or a tick that fails.
-pub fn run(session: Session, assets: Assets, frames: Option<u64>) -> Result<(), String> {
+pub fn run(
+    session: Session,
+    assets: Assets,
+    frames: Option<u64>,
+    sound: Option<(Sound, Output)>,
+) -> Result<(), String> {
     let event_loop = event_loop()?;
     let mut app = App {
         controls: Controls::new(session),
@@ -53,6 +61,7 @@ pub fn run(session: Session, assets: Assets, frames: Option<u64>) -> Result<(), 
         frames_left: frames,
         error: None,
         pointer: Pointer::default(),
+        sound,
     };
     event_loop
         .run_app(&mut app)
@@ -162,6 +171,9 @@ impl App {
     fn input(&mut self, input: Input, event_loop: &ActiveEventLoop) {
         if let Some(gpu) = self.gpu.as_mut() {
             let screen = (gpu.config.width, gpu.config.height);
+            if let Some((sound, _)) = self.sound.as_mut() {
+                sound.input(&input);
+            }
             if !self.controls.handle(input, &mut gpu.view, screen) {
                 event_loop.exit();
             }
@@ -188,6 +200,9 @@ impl App {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         gpu.view.passed(elapsed);
+        if let Some((sound, _)) = self.sound.as_mut() {
+            sound.frame(&self.controls, &mut gpu.view);
+        }
         gpu.view.foresee(&mut self.controls.session);
         gpu.view.say(self.controls.session.sayings());
         gpu.view.pace(self.controls.session.pace());

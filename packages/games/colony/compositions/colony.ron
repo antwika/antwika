@@ -10,6 +10,7 @@
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates"],
     appearance: Some("../data/appearance.ron"),
+    sounds: Some("../data/sounds.ron"),
     world: "../data/world.ron",
     // A quarter of the other games' pace, to follow what the dwarves do;
     // the speed keys still play it faster (D-155, D-271, D-290).
