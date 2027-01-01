@@ -50,6 +50,24 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     if (over < view.atlas.w) {
         discard;
     }
+    // The dark over a tile (D-592): how near a light each of its corners is, the
+    // one it is darkest at, and how dark that is. In steps of a pixel of the art, a
+    // few of them, each run into the next by a pattern.
+    if (in.glyph != 0xffffffffu && (in.glyph & 0xc0000000u) == 0xc0000000u) {
+        let dark = f32(in.glyph & 0xffu) / 255.0;
+        let pixel = clamp(floor(in.local * 32.0), vec2<f32>(0.0), vec2<f32>(31.0));
+        let at = (pixel + 0.5) / 32.0;
+        let near = mix(mix(in.color.r, in.color.g, at.x), mix(in.color.b, in.color.a, at.x), at.y);
+        let even = vec2<u32>(pixel) & vec2<u32>(1u);
+        let half_ = (vec2<u32>(pixel) >> vec2<u32>(1u)) & vec2<u32>(1u);
+        let rank = f32(((even.x ^ even.y) * 2u + even.y) * 4u + (half_.x ^ half_.y) * 2u + half_.y);
+        let steps = 14.0;
+        let level = clamp(floor(near * steps + (rank + 0.5) / 16.0) / steps, 0.0, 1.0);
+        let black = dark * (1.0 - smoothstep(0.0, 0.55, level));
+        let warm = 0.11 * smoothstep(0.4, 1.0, level);
+        let night = pow(vec3<f32>(0.055, 0.03, 0.12), vec3<f32>(2.2));
+        return vec4<f32>(night * black + vec3<f32>(1.0, 0.42, 0.12) * warm, black);
+    }
     // A tile of the tileset, as the sprites draw it (D-427).
     if (in.glyph != 0xffffffffu && (in.glyph & 0x80000000u) != 0u) {
         let tile = in.glyph & 0x7fffffffu;

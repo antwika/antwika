@@ -12608,7 +12608,10 @@ for the rest of the artwork to follow.
   among others; and the line about it all is the deep tone of what it is about, ink
   only below. Eyes two pixels wide cannot be left to how a grid falls, so a face is
   put on last, pixel by pixel (`figure/face.rs`), and shows what one feels by its
-  mood (`bands`). A dwarf's hair, beard and eyes are its own, by its name. The
+  mood (`bands`). A dwarf's hair, beard and eyes are its own, by its name: six cuts
+  of hair and five of beard. What is nearer casts a shadow two pixels down on what it
+  is before; long hair, a tail and a cloak swing with each step (a clip's `tips`);
+  and one that stands blinks (`blinks`), a frame more of its clip. The
   places, movements, tools and clothes are as they were (D-560). A picture takes
   about half a millisecond, as it did; one close up (D-589) some three, one a frame.
 - **D-591: the artwork is in the same few tones.** The palette's ramps are made as a
@@ -12621,6 +12624,15 @@ for the rest of the artwork to follow.
   shapes in the new colours and lines. The lint tells where the light falls by the
   steps of the ramps and not by how light a pixel is, and lets a small thing differ
   less from rock, which is nearly as dark as its line.
+
+- **D-592: light falls smoothly and is warm.** The dark of D-427 was one box a tile,
+  and fell in squares. Each tile now tells how near a light its four corners are, and
+  the overlay's shader runs from one to the next in fourteen steps of a pixel of the
+  art, each run into the next by a pattern; within half a light's reach it is warm.
+  The dark is violet, as the shadows are. With it the stairs, the soil, a pool's
+  depths and a vase are drawn anew, a mark's corners are thin, and the grass has
+  nothing in it that is known again: its sixteen tiles come back every four, and the
+  atlas is too near the 2,048 pixels a browser is sure to have for more of them.
 
 ## Open questions
 
