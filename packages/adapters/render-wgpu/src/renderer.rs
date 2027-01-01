@@ -5,8 +5,9 @@ use crate::Key;
 use crate::camera::Camera;
 use crate::figure::SIDE;
 use crate::figure::cells::{ACROSS, DOWN, corner};
+use crate::font::Font;
 use crate::mips::{Chunk, Level, chain, chunks, cut};
-use crate::overlay::{CELL, Overlay};
+use crate::overlay::Overlay;
 use crate::scene::{Bounds, Sprite};
 use crate::shadow::{Lit, SHADOW, Stood};
 use crate::tileset::{TileInfo, Tileset};
@@ -294,6 +295,9 @@ pub struct Renderer {
     /// The sprite instances, grown as needed.
     instances: Option<wgpu::Buffer>,
     overlay_pipeline: wgpu::RenderPipeline,
+    /// What text is written in, and the texture its characters are painted into.
+    font: Font,
+    font_squares: wgpu::Texture,
     overlay_seen: [Seen; 3],
     /// What cuts a frame in two (D-589), while one is.
     slicing: Option<Slicing>,
@@ -309,21 +313,35 @@ struct Seen {
     group: wgpu::BindGroup,
 }
 
+/// The texture the characters are painted into (D-605), all clear.
+fn font_squares(device: &wgpu::Device) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("font"),
+        size: wgpu::Extent3d {
+            width: crate::font::TEXTURE.0,
+            height: crate::font::TEXTURE.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::R8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+
 /// The overlay's pipeline, and three to see it by, over the font (D-93): all of it,
 /// and what is on each side of a cut (D-589).
 fn overlay_parts(
     device: &wgpu::Device,
-    queue: &wgpu::Queue,
+    _queue: &wgpu::Queue,
     format: wgpu::TextureFormat,
     atlas: &wgpu::TextureView,
     figures: &wgpu::TextureView,
-) -> (wgpu::RenderPipeline, [Seen; 3]) {
-    let font = texture(
-        device,
-        queue,
-        &crate::overlay::font_image(),
-        wgpu::TextureFormat::Rgba8Unorm,
-    );
+) -> (wgpu::RenderPipeline, [Seen; 3], wgpu::Texture) {
+    let font = font_squares(device);
+    let squares = font.create_view(&wgpu::TextureViewDescriptor::default());
     let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("overlay"),
         entries: &[
@@ -389,7 +407,7 @@ fn overlay_parts(
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&font),
+                    resource: wgpu::BindingResource::TextureView(&squares),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -446,7 +464,7 @@ fn overlay_parts(
         multiview_mask: None,
         cache: None,
     });
-    (pipeline, seen)
+    (pipeline, seen, font)
 }
 
 /// The bytes of one overlay instance: corner, size, glyph and color.
@@ -712,7 +730,7 @@ impl Renderer {
         let pictures = figures.create_view(&wgpu::TextureViewDescriptor::default());
         let (sprite_pipeline, shadow_pipeline, sprite_uniform, sprite_group) =
             sprite_parts(&device, format, &atlas, &colors, &pictures);
-        let (overlay_pipeline, overlay_seen) =
+        let (overlay_pipeline, overlay_seen, font_squares) =
             overlay_parts(&device, &queue, format, &atlas, &pictures);
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
@@ -811,6 +829,8 @@ impl Renderer {
             instances: None,
             overlay_pipeline,
             overlay_seen,
+            font_squares,
+            font: Font::default(),
             slicing: None,
             overlay_instances: None,
             figures,
@@ -1152,8 +1172,32 @@ impl Renderer {
     ) -> [std::ops::Range<u32>; 5] {
         let bytes: Vec<u8> = overlays
             .iter()
-            .flat_map(|overlay| crate::overlay::instances(overlay))
+            .flat_map(|overlay| crate::overlay::instances(overlay, &mut self.font))
             .collect();
+        for (square, texels) in self.font.fresh() {
+            let side = crate::font::SIDE;
+            let (x, y) = (square % crate::font::ACROSS, square / crate::font::ACROSS);
+            let mut to = self.font_squares.as_image_copy();
+            to.origin = wgpu::Origin3d {
+                x: x * side,
+                y: y * side,
+                z: 0,
+            };
+            self.queue.write_texture(
+                to,
+                &texels,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(side),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
         let mut from = 0;
         let ranges = overlays.map(|overlay| {
             let first = from;
@@ -1189,8 +1233,8 @@ impl Renderer {
             let view = [
                 screen.0 as f32,
                 screen.1 as f32,
-                CELL.0,
-                CELL.1,
+                0.0,
+                0.0,
                 self.columns as f32,
                 self.tile_size as f32,
                 turn.unwrap_or(0.0),

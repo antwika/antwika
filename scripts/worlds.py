@@ -1252,7 +1252,7 @@ def colony(scene=None, crowd=None, size=None):
             f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Sex": {{"number": Int({sexes[i]})}}, "Mood": {{}}, "Light": {{"radius": Int({TUNING["lamp_light"]}), "fuel": Int({TUNING["lamp_fuel"]}), "most": Int({TUNING["lamp_fuel"]})}}, {'' if scene else '"Skill": {}, '}'
             f'"Energy": {{"amount": Int({most_energy - h}), "most": Int({most_energy})}}, '
             f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, {age_of(i)}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
-            f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
+            f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(5)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += anatomy(dwarf, True, strength=(natures[i] or {}).get("strength", 100))
         # What shows how it feels: its face, and a heart near a friend (D-83).

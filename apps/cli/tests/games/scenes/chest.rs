@@ -169,8 +169,8 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
         let healer = (1u32 << word("roles", "suturer")) | (1u32 << word("roles", "diagnostician"));
         let scene = chest_as("carpenter")
             .with("dwarf-0", "Role", "held", &format!("Int({healer})"))
-            .work_stack("logs", "log", 40, "workshop-12")
-            .work_stack("pegs", "wooden-peg", 24, "backpack-1")
+            .work_stack("logs", "log", 90, "workshop-12")
+            .work_stack("pegs", "wooden-peg", 60, "backpack-1")
             .chest_lying("chest-a", "timber-chest", (17, 13), owner)
             .chest_lying("chest-b", "timber-chest", (18, 13), owner);
         let lying = [scene.slot("chest-a"), scene.slot("chest-b")];
@@ -180,7 +180,7 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
             // Its packs, chairs and tables first (D-525): by the 7,400th tick,
             // a breath between each (D-558); later, with more to haul for two
             // who are both well (D-571).
-            .play_until(12000, |world| {
+            .play_until(11000, |world| {
                 let as_they_were = lying
                     .iter()
                     .all(|&chest| value(world, "Owner", chest).is_some() == owner.is_some());

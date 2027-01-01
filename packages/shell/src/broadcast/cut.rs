@@ -179,8 +179,11 @@ impl Director {
             (long && from <= last).then_some((run.event, from))
         });
         let ahead = |from: u64| (from - now) as f32 / clock;
+        // While there is a fight, only of what goes on as it does.
+        let most = if self.brawls(eyes) { now } else { u64::MAX };
         let may = here
             .chain(runs)
+            .filter(|(_, from)| *from <= most)
             .filter(|(event, from)| fresh(event) && ahead(*from) + LINGERS <= room.max(LINGERS));
         may.max_by_key(|(event, from)| {
             let skips = (ahead(*from) * SKIPS) as i32;
@@ -234,7 +237,8 @@ impl Director {
             return;
         }
         // With no tape to cut on, it waits there, however long.
-        if words > now && !self.on_tape(from) {
+        // Nor is a fight cut short for it (D-615).
+        if words > now && (!self.on_tape(from) || self.brawls(eyes)) {
             self.stands(eyes, &event);
             self.cue = Some(cue);
             return;

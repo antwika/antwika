@@ -2264,7 +2264,10 @@ mod tests {
         // A topic naming what is not there is an error.
         for (from, to) in [
             (r#"systems: ["society"]"#, r#"systems: ["gone"]"#),
-            (r#"schemas: ["pool", "soaks"]"#, r#"schemas: ["gone"]"#),
+            (
+                r#"schemas: ["pool", "soaks", "grime"]"#,
+                r#"schemas: ["gone"]"#,
+            ),
             (r#"tasks: ["sell""#, r#"tasks: ["gone""#),
             (r#"roles: ["woodcutter"]"#, r#"roles: ["gone"]"#),
         ] {

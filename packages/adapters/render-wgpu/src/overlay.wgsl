@@ -1,8 +1,8 @@
 // What is drawn over the world, in screen pixels (D-93): boxes, and the
-// glyphs of a small font, one quad an instance.
+// glyphs of a font, one quad an instance.
 
 struct View {
-    // Screen size in pixels, then the font's cell size in its texture.
+    // Screen size in pixels, and nothing more.
     screen: vec4<f32>,
     // The tileset atlas's columns and its tiles' size in pixels (D-427); and the
     // way a cut runs, and how far over it must be, in pixels, to be seen (D-589).
@@ -43,8 +43,7 @@ fn vertex(
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     var alpha = in.color.a;
-    // How much of a glyph's cell a pixel covers, in the font's pixels.
-    let covers = max(fwidth(in.local) * view.screen.zw, vec2<f32>(0.0001));
+    let across = fwidth(in.local);
     // Not what is on the other side of a cut.
     let over = dot(in.position.xy, vec2<f32>(-sin(view.atlas.z), cos(view.atlas.z)));
     if (over < view.atlas.w) {
@@ -54,6 +53,14 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     // one it is darkest at, and how dark that is. In steps of a pixel of the art, a
     // few of them, each run into the next by a pattern.
     if (in.glyph != 0xffffffffu && (in.glyph & 0xc0000000u) == 0xc0000000u) {
+        // The dark along the edges of a screen (D-611): none in the middle, and all
+        // of it in the corners.
+        if ((in.glyph & 0x100u) != 0u) {
+            let off = (in.local - 0.5) * 2.0;
+            let far = length(off * vec2<f32>(0.86, 0.94));
+            let much = smoothstep(0.5, 1.2, far) * alpha;
+            return vec4<f32>(pow(in.color.rgb, vec3<f32>(2.2)) * much, much);
+        }
         let dark = f32(in.glyph & 0xffu) / 255.0;
         let pixel = clamp(floor(in.local * 32.0), vec2<f32>(0.0), vec2<f32>(31.0));
         let at = (pixel + 0.5) / 32.0;
@@ -88,22 +95,26 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         return vec4<f32>(color.rgb * color.a, color.a);
     }
     if (in.glyph != 0xffffffffu) {
-        let cell = view.screen.zw;
-        // As much of the pixel as the glyph covers (D-473): at a whole
-        // scale a font's pixel is so many whole ones, as sharp as they
-        // are; at any other, its strokes are all as wide as each other.
+        // Its square of the font's texture, all of it or as much as a narrow one is
+        // wide (D-605); and as much of the pixel as the glyph covers (D-473), from a
+        // texel at the least, which smooths what is drawn larger than it was painted.
+        let side = 56.0;
+        let wide = (in.glyph & 0x20000000u) != 0u;
+        let square = in.glyph & 0x1fffffffu;
+        let cell = vec2<f32>(select(32.0, side, wide), side);
+        let covers = max(across * cell, vec2<f32>(1.0));
+        let corner = vec2<i32>(vec2<u32>(square % 36u, square / 36u) * 56u);
         let low = in.local * cell - covers / 2.0;
         let high = low + covers;
         let first = vec2<i32>(max(floor(low), vec2<f32>(0.0)));
-        let last = min(min(vec2<i32>(ceil(high)), vec2<i32>(cell)), first + vec2<i32>(8));
+        let last = min(min(vec2<i32>(ceil(high)), vec2<i32>(cell)), first + vec2<i32>(10));
         var covered = 0.0;
         for (var y = first.y; y < last.y; y = y + 1) {
             for (var x = first.x; x < last.x; x = x + 1) {
                 let from_ = max(low, vec2<f32>(f32(x), f32(y)));
                 let to = min(high, vec2<f32>(f32(x + 1), f32(y + 1)));
                 let share = max(to - from_, vec2<f32>(0.0));
-                let texel = vec2<i32>(i32(in.glyph * u32(cell.x)) + x, y);
-                covered = covered + share.x * share.y * textureLoad(font, texel, 0).a;
+                covered = covered + share.x * share.y * textureLoad(font, corner + vec2<i32>(x, y), 0).r;
             }
         }
         alpha = alpha * clamp(covered / (covers.x * covers.y), 0.0, 1.0);

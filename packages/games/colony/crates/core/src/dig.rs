@@ -13,6 +13,7 @@ use super::*;
 antwika_abi::reads! {
     /// The components `dig` reads.
     pub struct DigReads {
+        maimed: crate::Maimed,
         dwarf: crate::Mind,
         destination: crate::Destination,
         energy: crate::Energy,

@@ -1011,11 +1011,9 @@ pub struct Broadcast {
     /// under fog: it looks at nothing else (D-575).
     #[serde(default)]
     pub known: Option<String>,
-    /// How grave a story must be to be shown again, slowly, once it is told, and
-    /// how many seconds there are at the least between two such (D-581); none, if
-    /// it says not.
+    /// What is shown again (D-581), if anything is.
     #[serde(default)]
-    pub replays: Option<(i32, u32)>,
+    pub replays: Option<Replays>,
     /// What bursts out over the one shown, by its tone.
     #[serde(default)]
     pub stamps: Vec<(Tone, Vec<String>)>,
@@ -1025,6 +1023,15 @@ pub struct Broadcast {
     /// What a variety show adds to its pictures (D-587).
     #[serde(default)]
     pub variety: VarietyShow,
+}
+
+/// What is shown again once it is told (D-606): only what is plain to see.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Replays {
+    /// The numbers of the notes, each with how many times.
+    pub of: Vec<(u32, u32)>,
+    /// How many seconds there are between one and the next, at the least.
+    pub apart: u32,
 }
 
 /// What bursts out of one something happens to (D-562).
@@ -1073,6 +1080,10 @@ pub struct Deeper {
     /// `{count}` its tiles.
     #[serde(default)]
     pub districts: Option<(String, Vec<Quarter>)>,
+    /// What is written over a part of the place now and then, faint and brief
+    /// (D-617).
+    #[serde(default)]
+    pub zones: Option<Zones>,
     /// The maps it lays over a level, each by its key, and what is said of it.
     #[serde(default)]
     pub maps: Vec<(String, Vec<String>)>,
@@ -1118,6 +1129,16 @@ pub struct Sites {
     pub names: Vec<(u32, String)>,
 }
 
+/// See [`Deeper::zones`]: what each kind of the map of districts is called, in order;
+/// what the ground round some things is, by a component they have; and how many seconds
+/// there are between two.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Zones {
+    pub areas: Vec<String>,
+    pub round: Vec<(String, String)>,
+    pub apart: u32,
+}
+
 /// See [`Deeper::fights`].
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Fights {
@@ -1125,6 +1146,9 @@ pub struct Fights {
     /// Which fight one is in, and on which side.
     pub fight: String,
     pub side: String,
+    /// The one it is at.
+    #[serde(default)]
+    pub foe: String,
     pub over: String,
     pub began: String,
     pub ended: String,
@@ -1298,7 +1322,7 @@ pub struct Analysis {
 
 /// What a variety show adds to its pictures (D-587): the drawings that say what
 /// one feels, by the tone, one lot or another, each `heart`, `sweat`, `vein`,
-/// `star`, `sparkle`, `flame`, `cloud`, `ghost`, `flower`, `note` or `coin`; what
+/// `star`, `sparkle`, `cloud`, `flower`, `note` or `coin`; what
 /// one who saw it has to say to that; and what is said each time it is shown
 /// again.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]

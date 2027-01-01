@@ -246,6 +246,7 @@ dependencies = [
 name = "antwika-render-wgpu"
 version = "0.1.0"
 dependencies = [
+ "ab_glyph",
  "antwika-domain",
  "png",
  "pollster",

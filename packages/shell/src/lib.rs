@@ -23,6 +23,7 @@ mod vary;
 mod versus;
 mod view;
 mod watch;
+mod zones;
 
 pub use antwika_render_wgpu::Image;
 pub use broadcast::{Alert, Alerts, Director, Event, Eyes, Of, Shot, Travel};

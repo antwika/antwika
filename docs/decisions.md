@@ -12726,6 +12726,52 @@ The owner asked that a 3D artist be able to work on the art one day.
   slips or is pushed over sits where it fell a moment, and so does one thrown against a
   wall in a brawl.
 
+- **D-605: letters of a font.** The app's text is drawn of fonts (`ttf`, free ones kept with
+  their licences) instead of a small sheet of letters, each letter put in a texture when
+  first needed: Latin, Greek and Cyrillic letters, kana, kanji and symbols, those of the
+  east twice as wide. The text is a little larger.
+- **D-606: seldom shown again.** Only what is plainly seen is replayed, a fall, a cave-in, a
+  creature's attack or kill, most once, and no two within four minutes of each other. A
+  brawl is not: its first blow is the least of it, and the replay hid the rest.
+- **D-607: nothing that is not known.** The channel neither shows nor tells of what lies under
+  the fog, the colony's own dwarves aside; a tour stops only where it can be seen.
+- **D-608: short in the studio.** Away from the colony one piece of a report is told, another
+  the next time; and a picture is as high as what is in it.
+- **D-609: stained.** What a dwarf does and gets into shows on it: blood, dirt and the dust
+  of rock (`Grime`), ragged blots in three strengths, worn off in time and washed off by water.
+- **D-610: quieter edges.** The light along the edges of the view is still and faint. What is
+  made is held close over the head of its maker, on a seven-pointed star that turns.
+- **D-611: closing in.** While there is a brawl in view its edges darken.
+- **D-612: hurt, it is fit for nothing a while.** After a blow that hurts, and after a fight,
+  the longer the worse its wounds, a dwarf sits down and nurses them before it goes back to
+  work; only what is pressing, or for its life, gets it up.
+- **D-613: blood flies the way of the blow.** What a wound throws goes away from whoever struck,
+  drawn out along its way, on the floor and across a wall, and runs down none. One that
+  bleeds as it walks leaves streaks along its way; standing still, round drips.
+- **D-614: from one movement to the next.** A creature goes over from one pose to another in
+  three steps in between, and does a thing now one way, now another: it laughs, nods or
+  shows how large it was as it talks; stretches, scratches its head, taps its foot. By a
+  brawl one cheers, another stares, another cowers.
+- **D-615: a fight is stayed with.** From twelve seconds before a fight till nine after it the
+  channel tells nothing away from the colony, takes no tour and has no word for the game.
+  It cuts from no fight to what comes later, and goes to one that is on and not shown.
+- **D-616: what is counted is what is seen.** On a tour the number told was that of all levels,
+  with things carried and put away, though one corner was shown. It is now of what is in
+  view there, one a tile.
+- **D-617: what a place is for.** Now and then, when nothing else is going on, a part of the
+  place in view is tinted faintly for three seconds with its name in it: living quarters,
+  workshops, craft halls, kitchens, stores, hospital.
+- **D-618: pictures of rock and wood.** The channel's pictures are slabs of the colony's rock
+  under a beam of its wood, faces in brass frames; bars have eyes, hearts go along the lines
+  between friends and bolts between foes, and somebody small looks over the edge.
+  (They were on light paper for a day: too bright beside the caves.)
+- **D-619: blood by the wound.** A blow throws sparks and dust; blood only if it wounds, by how
+  badly. Brawls are harder in return: fists by a third, fewer blows miss, more of them tell.
+- **D-620: lost for good.** A deep cut or a broken bone may take an eye, a hand or a foot for
+  good (`Maimed`), or leave a scar: a patch, a hook, a wooden foot. With one eye it misses
+  more, with one hand it works and hits at three quarters, on one foot it limps.
+- **D-621: the dead want nothing.** Nothing is told of what a dead dwarf is at, thinks or feels.
+
 ## Open questions
 
 - **The license** (D-33).

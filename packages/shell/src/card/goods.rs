@@ -2,6 +2,7 @@
 //! things lie, what there is more and less of; what one carries, and how its
 //! body fares; what came between two; and all there is to learn to make.
 
+use super::toy::{self, BOX, DIM, GOLD, TRACE};
 use super::{BAD, FAINT, Faces, GOOD, INK, Look, eased_in, face, line, popped, rimmed, wide};
 use antwika_gui::{CELL, Rect};
 use antwika_render_wgpu::overlay::Overlay;
@@ -17,10 +18,6 @@ type Came = (String, String, bool);
 type Office = (String, u32, String);
 type Law = (String, String, i64);
 type Run = (u32, String, Vec<u32>);
-
-const GOLD: [u8; 4] = [230, 205, 130, 255];
-const BOX: [u8; 4] = [52, 46, 62, 255];
-const DIM: [u8; 4] = [30, 30, 44, 255];
 
 /// The colours of the parts of a whole, one after another.
 const PARTS: [[u8; 4]; 6] = [
@@ -66,7 +63,7 @@ pub struct Step {
 /// `text` cut to what fits in `room` pixels.
 fn fit(text: &str, room: f32, scale: f32) -> String {
     let most = (room / (CELL.0 * scale)).floor().max(1.0) as usize;
-    if text.chars().count() <= most {
+    if antwika_gui::cells(text) <= most {
         return text.to_string();
     }
     let cut: String = text.chars().take(most.saturating_sub(1)).collect();
@@ -103,7 +100,7 @@ fn boxed(
     }
     let side = size * pop;
     let corner = (x + (size - side) / 2.0, y + (size - side) / 2.0);
-    overlay.fill(corner, (side, side), BOX);
+    toy::rounded(overlay, corner, (side, side), 2.0 * k, BOX);
     super::pictured(overlay, faces, look, corner, side);
     if count > 1 {
         let told = count.to_string();
@@ -136,11 +133,7 @@ pub(super) fn shelves(
         }
         let y = area.y + at as f32 * row;
         let middle = y + (row - 8.0 * k) / 2.0;
-        overlay.fill(
-            (area.x, y + row - 1.0),
-            (area.w * come, 1.0),
-            [255, 255, 255, 26],
-        );
+        overlay.fill((area.x, y + row - 1.0), (area.w * come, 1.0), TRACE);
         overlay.text((area.x, middle), k, INK, &shelf.name);
         let shown = (shelf.count as f32 * come).round() as i64;
         overlay.text((counts, middle), k, GOLD, &shown.to_string());
@@ -181,13 +174,20 @@ pub(super) fn whole(overlay: &mut Overlay, parts: &[(String, i64)], area: Rect, 
         let color = PARTS[at % PARTS.len()];
         let share = (*count).max(0) as f32 / all;
         let long = area.w * share * grown;
-        overlay.fill((x, area.y), ((long - k).max(0.0), high), color);
+        let size = ((long - k).max(0.0), high);
+        toy::bar(
+            overlay,
+            (x, area.y),
+            size,
+            color,
+            (k, age + at as f32 * 0.7),
+        );
         x += long;
         let y = area.y + high + 8.0 * k + at as f32 * row;
         if age < 0.6 + at as f32 * 0.2 {
             continue;
         }
-        overlay.fill((area.x, y), (8.0 * k, 8.0 * k), color);
+        toy::rounded(overlay, (area.x, y), (8.0 * k, 8.0 * k), 1.5 * k, color);
         let told = format!("{name}: {count}  ({:.0}%)", share * 100.0);
         overlay.text(
             (area.x + 12.0 * k, y),
@@ -236,7 +236,14 @@ pub(super) fn moves(
         } else {
             middle - size / 2.0 - 2.0 * k - long
         };
-        overlay.fill((from, y + row * 0.3), (long, row * 0.4), ink(*change));
+        let thick = (long, row * 0.5);
+        toy::bar(
+            overlay,
+            (from, y + row * 0.2),
+            thick,
+            ink(*change),
+            (k, age),
+        );
         let told = signed(*change);
         let beside = if up {
             from + long + 3.0 * k
@@ -266,7 +273,7 @@ pub(super) fn kit(
 ) {
     let portrait = (area.w * 0.24).min(40.0 * k);
     let at = (area.x + portrait * 0.55, area.y + portrait * 0.55);
-    face(overlay, faces, who, "", at, portrait, k, popped(age, 0.2));
+    face(overlay, faces, who, "", at, portrait, k, (age, 0.2));
     let left = area.x + portrait + 10.0 * k;
     let across = area.x + area.w - left;
     let row = (area.h / bags.len().max(1) as f32).min(34.0 * k);
@@ -331,8 +338,16 @@ pub(super) fn deal(
     let middle = area.x + area.w / 2.0;
     for (nth, (who, name)) in pair.iter().enumerate() {
         let at = (edges[nth], area.y + size * 0.62);
-        let pop = popped(age, 0.2 + nth as f32 * 0.25);
-        face(overlay, faces, *who, name, at, size, k, pop);
+        face(
+            overlay,
+            faces,
+            *who,
+            name,
+            at,
+            size,
+            k,
+            (age, 0.2 + nth as f32 * 0.25),
+        );
     }
     let side = 24.0 * k;
     let (from, to) = (edges[0] + size * 0.75, edges[1] - size * 0.75);
@@ -347,7 +362,7 @@ pub(super) fn deal(
             eased_in(gone, 0.1, 0.7)
         };
         let (start, end) = if nth == 0 { (from, to) } else { (to, from) };
-        let ink = [230, 205, 130, 150];
+        let ink = [GOLD[0], GOLD[1], GOLD[2], 170];
         line(overlay, (start, y), (end, y), 1.4 * k, come, ink);
         let tip = if nth == 0 { -1.0 } else { 1.0 };
         for up in [-1.0, 1.0] {
@@ -379,7 +394,7 @@ pub(super) fn body(
 ) {
     let portrait = (area.w * 0.24).min(40.0 * k);
     let at = (area.x + portrait * 0.55, area.y + portrait * 0.55);
-    face(overlay, faces, who, "", at, portrait, k, popped(age, 0.2));
+    face(overlay, faces, who, "", at, portrait, k, (age, 0.2));
     let left = area.x + portrait + 10.0 * k;
     let across = area.x + area.w - left;
     let rows = needs.len() + parts.len().max(1) + 1;
@@ -431,12 +446,20 @@ pub(super) fn thread(
     age: f32,
     faces: Faces<'_>,
 ) {
-    let size = (area.h * 0.2).min(30.0 * k);
+    let size = (area.h * 0.34).min(30.0 * k);
     let top = area.y + size * 0.55;
     let (left, right) = (area.x + size * 0.7, area.x + area.w - size * 0.7);
     for (at, (x, (who, name))) in [left, right].into_iter().zip(pair).enumerate() {
-        let pop = popped(age, 0.25 + at as f32 * 0.2);
-        face(overlay, faces, *who, name, (x, top), size, k, pop);
+        face(
+            overlay,
+            faces,
+            *who,
+            name,
+            (x, top),
+            size,
+            k,
+            (age, 0.25 + at as f32 * 0.2),
+        );
     }
     for (above, value, from, to) in [
         (-5.0, warmth.0, left + size * 0.8, right - size * 0.8),
@@ -444,7 +467,7 @@ pub(super) fn thread(
     ] {
         let share = eased_in(age, 0.8, 0.6);
         let y = top + above * k;
-        line(overlay, (from, y), (to, y), 2.0 * k, share, ink(value));
+        toy::feeling(overlay, ((from, y), (to, y)), value, (k, age), share);
         let told = value.to_string();
         let middle = f32::midpoint(from, to);
         let y = if above < 0.0 {
@@ -456,8 +479,8 @@ pub(super) fn thread(
             rimmed(overlay, (middle, y), k, ink(value), &told);
         }
     }
-    let from = area.y + size + 20.0 * k;
-    let step = ((area.y + area.h - from) / rows.len().max(1) as f32).min(22.0 * k);
+    let from = area.y + size + 22.0 * k;
+    let step = ((area.y + area.h - from) / rows.len().max(1) as f32).min(26.0 * k);
     let down = eased_in(age, 1.0, 0.25 * rows.len() as f32 + 0.3);
     let long = step * rows.len() as f32;
     overlay.fill((area.x + 3.0 * k, from), (1.5 * k, long * down), FAINT);
@@ -470,7 +493,7 @@ pub(super) fn thread(
         overlay.fill((area.x, y), (7.0 * k, 7.0 * k), color);
         overlay.text((area.x + 12.0 * k, y), k, FAINT, when);
         let what = fit(what, area.w - 12.0 * k, k);
-        overlay.text((area.x + 12.0 * k, y + 9.0 * k), k, INK, &what);
+        overlay.text((area.x + 12.0 * k, y + 10.5 * k), k, INK, &what);
     }
 }
 
@@ -512,7 +535,7 @@ pub(super) fn path(
         };
         place(row, down, left + across * aside)
     };
-    let lit = |known: bool| if known { GOLD } else { [80, 80, 104, 255] };
+    let lit = |known: bool| if known { GOLD } else { [92, 84, 106, 255] };
     let edge = large * 0.5 + 5.0 * k;
     for (at, step) in takes.iter().enumerate() {
         let (x, y) = taken(at);
@@ -552,7 +575,7 @@ pub(super) fn path(
         overlay.fill(corner, (side, side), BOX);
         super::pictured(overlay, faces, step.look, corner, side);
         if !step.known {
-            overlay.fill(corner, (side, side), [18, 18, 30, 150]);
+            overlay.fill(corner, (side, side), [30, 26, 38, 160]);
         }
         let name = fit(&step.name, across * 0.98, scale);
         let ink = if step.known { INK } else { FAINT };
@@ -601,10 +624,23 @@ pub(super) fn laws(
     let across = area.w / offices.len().max(1) as f32;
     for (at, (office, who, name)) in offices.iter().enumerate() {
         let x = area.x + across * (at as f32 + 0.5);
-        let pop = popped(age, 0.25 + at as f32 * 0.25);
         let place = (x, area.y + 10.0 * k + size / 2.0);
-        face(overlay, faces, *who, name, place, size, k, pop);
-        let shown = [GOLD[0], GOLD[1], GOLD[2], (pop.min(1.0) * 255.0) as u8];
+        face(
+            overlay,
+            faces,
+            *who,
+            name,
+            place,
+            size,
+            k,
+            (age, 0.25 + at as f32 * 0.25),
+        );
+        let shown = [
+            GOLD[0],
+            GOLD[1],
+            GOLD[2],
+            (eased_in(age, 0.25 + at as f32 * 0.25, 0.3) * 255.0) as u8,
+        ];
         rimmed(overlay, (x, area.y), k, shown, &office.to_uppercase());
     }
     let top = area.y + size + 26.0 * k;
@@ -616,7 +652,7 @@ pub(super) fn laws(
         }
         let y = top + at as f32 * row;
         let x = area.x + (1.0 - come) * 30.0 * k;
-        overlay.fill((x, y + row - 2.0), (area.w, 1.0), [255, 255, 255, 26]);
+        overlay.fill((x, y + row - 2.0), (area.w, 1.0), TRACE);
         overlay.text((x, y), k, INK, name);
         let right = area.x + area.w - 22.0 * k;
         overlay.text((right - wide(told, k), y), k, GOLD, told);
@@ -640,21 +676,12 @@ pub(super) fn vote(
     faces: Faces<'_>,
 ) {
     let row = (area.h / runs.len().max(1) as f32).min(44.0 * k);
-    let size = (row - 14.0 * k).max(8.0 * k);
+    let size = (row - 18.0 * k).max(8.0 * k);
     for (at, (who, name, voters)) in runs.iter().enumerate() {
         let after = 0.3 + at as f32 * 0.3;
         let y = area.y + at as f32 * row;
         let middle = (area.x + size * 0.7 + 4.0 * k, y + 4.0 * k + size / 2.0);
-        face(
-            overlay,
-            faces,
-            *who,
-            name,
-            middle,
-            size,
-            k,
-            popped(age, after),
-        );
+        face(overlay, faces, *who, name, middle, size, k, (age, after));
         if holder == Some(*who) && age > after + 0.3 {
             let told = "in office";
             let place = (area.x + size * 1.6 + 22.0 * k, y - 2.0 * k);

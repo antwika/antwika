@@ -2,7 +2,7 @@
 
 use colony_core::injury::{
     ACHE, BROKEN, FAILING, Healing, InjuryReads, InjuryWrites, bleeds, chronic, drains, drips,
-    needs_tending, shed, supply_for,
+    maims, needs_tending, shed, supply_for,
 };
 use colony_core::tuning::tuned;
 #[allow(unused_imports)]
@@ -46,6 +46,8 @@ impl CpuKernel for Injure {
         );
         // A cut bleeds till it clots, `clots` ticks (D-484).
         let clots: u32 = tuned(kernel, "clots")?;
+        // How often a bad wound is for good (D-620), in hundredths.
+        let maim_odds: (u32, u32) = (tuned(kernel, "maims_deep")?, tuned(kernel, "maims_broken")?);
         let bleed_every = tuned::<u64>(kernel, "bleed_every")?.max(1);
         // A drop lies `drop_lasts`; each more where blood lies `blood_lasts`
         // longer, up to `pool_lasts` (D-433, D-602).
@@ -107,6 +109,7 @@ impl CpuKernel for Injure {
             blood: bloods,
             lame: lames,
             harm: harms,
+            maimed: maimeds,
             ..
         }) = InjuryWrites::of(kernel)
         else {
@@ -189,9 +192,13 @@ impl CpuKernel for Injure {
                 .and_then(|at| bloodied.get(&at).copied())
                 .and_then(|slot| value_mut(bloods, slot));
             let roll = random_u32(seed, tick, part, 66);
+            // On its way, or where it stands.
+            let goes = reading.walker.get(body).map(Walker::read);
+            let goes = goes.filter(|it| it.wait > 0);
+            let way = goes.map_or((0, 0), |it| (it.step_x, it.step_y));
             if let Some(words) = pooled {
                 let mut blood = Blood::read(words);
-                blood = shed(Some(blood), drips(wound.kind), lasts, roll);
+                blood = shed(Some(blood), drips(wound.kind), lasts, (roll, way));
                 blood.write(words);
             } else if let Some(at) = at {
                 bloodied.insert(at, u32::MAX);
@@ -199,7 +206,7 @@ impl CpuKernel for Injure {
                 commands.push(PluginCommand::Spawn(vec![
                     (
                         InjuryWrites::blood,
-                        shed(None, drips(wound.kind), lasts, roll).to_words(),
+                        shed(None, drips(wound.kind), lasts, (roll, way)).to_words(),
                     ),
                     (InjuryWrites::tile, Tile { x, y, z }.to_words()),
                     (
@@ -250,7 +257,15 @@ impl CpuKernel for Injure {
             // A broken foot is lame till it heals (D-428).
             // And an aching one, till it is eased (D-536).
             let bad = wound.kind == BROKEN || (wound.kind == ACHE && !wound.tended);
-            let lame = bad && wound.left > 0 && reading.foot.get(part).is_some();
+            let foot = reading.foot.get(part).is_some();
+            // Or for good, if it is the one that is lost (D-620): the other is not
+            // lame then.
+            let parts = links.parts_of(body);
+            let other = parts
+                .iter()
+                .any(|it| *it != part && lames.slots.binary_search(it).is_ok());
+            let lost = value_mut(maimeds, body).is_some_and(|words| Maimed::read(words).foot);
+            let lame = foot && ((bad && wound.left > 0) || (lost && !other));
             if lame != lames.slots.binary_search(&part).is_ok() {
                 commands.push(if lame {
                     PluginCommand::Insert {
@@ -341,6 +356,8 @@ impl CpuKernel for Injure {
                 ]
             }));
         }
+        // What is lost for good, this tick, and by whom: one thing at a time (D-620).
+        let mut losing: BTreeSet<u32> = BTreeSet::new();
         // New harm: a wound of its kind, or a worse one in place of a
         // lesser one; the same again, its healing begun again.
         for (part, words) in reading
@@ -363,6 +380,33 @@ impl CpuKernel for Injure {
                 known: same.is_some_and(|had| had.known),
                 dressed: same.is_some_and(|had| had.dressed),
             };
+            let body = links.body(*part).unwrap_or(*part);
+            let bad = maims(kind, maim_odds, random_u32(seed, tick, *part, 67));
+            let fresh = same.is_none() && reading.dwarf.get(body).is_some();
+            if bad && fresh && losing.insert(body) {
+                let had = value_mut(maimeds, body).map(|words| Maimed::read(words));
+                let mut now_is = had.unwrap_or_default();
+                let told = lose(&mut now_is, &reading, *part);
+                match value_mut(maimeds, body) {
+                    Some(words) => now_is.write(words),
+                    None => commands.push(PluginCommand::Insert {
+                        entity: entity(generations, body),
+                        write: InjuryWrites::maimed,
+                        value: now_is.to_words(),
+                    }),
+                }
+                commands.extend(told.map(|what| {
+                    let note = note(entity(generations, body), what, Entity::NONE, now, 0);
+                    PluginCommand::Spawn(vec![(InjuryWrites::note, note.to_words())])
+                }));
+                if told == Some(chronicle::LOST_FOOT) && lames.slots.binary_search(part).is_err() {
+                    commands.push(PluginCommand::Insert {
+                        entity: entity(generations, *part),
+                        write: InjuryWrites::lame,
+                        value: Vec::new(),
+                    });
+                }
+            }
             match value_mut(wounds, *part) {
                 Some(words) if wounded.contains(part) => wound.write(words),
                 _ => commands.push(PluginCommand::Insert {
@@ -375,6 +419,28 @@ impl CpuKernel for Injure {
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
+}
+
+/// Takes from one that `had` so much what was hurt of it, the part `part`, for good: an
+/// eye, a hand or a foot, if it has not lost the like, and what that is told as; of any
+/// other it bears a scar.
+fn lose(had: &mut Maimed, reading: &InjuryReads<'_>, part: u32) -> Option<u32> {
+    let is = |column: ColumnRef<'_>| column.get(part).is_some();
+    let (lost, told) = if is(reading.eye) {
+        (&mut had.eye, chronicle::LOST_EYE)
+    } else if is(reading.hand) {
+        (&mut had.hand, chronicle::LOST_HAND)
+    } else if is(reading.foot) {
+        (&mut had.foot, chronicle::LOST_FOOT)
+    } else {
+        had.scars = had.scars.saturating_add(1);
+        return None;
+    };
+    if std::mem::replace(lost, true) {
+        had.scars = had.scars.saturating_add(1);
+        return None;
+    }
+    Some(told)
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ pub use content::moves;
 antwika_abi::reads! {
     /// The components `melee` reads.
     pub struct MeleeReads {
+        maimed: crate::Maimed,
         dwarf: crate::Mind,
         walker: crate::Walker,
         attached: crate::Attached,

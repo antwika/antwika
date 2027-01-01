@@ -85,6 +85,12 @@ pub const TRADED: u32 = 37;
 /// Saw how much more `other` has than itself, and could not stomach it
 /// (D-578).
 pub const ENVIED: u32 = 38;
+/// Lost an eye to a blow, for good (D-620).
+pub const LOST_EYE: u32 = 39;
+/// Lost a hand.
+pub const LOST_HAND: u32 = 40;
+/// Lost a foot.
+pub const LOST_FOOT: u32 = 41;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

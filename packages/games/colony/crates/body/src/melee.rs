@@ -36,6 +36,9 @@ use colony_core::*;
 /// Each is at it for `lingers` ticks after.
 pub struct Fighting;
 
+/// How many more of a hundred blows one with a single eye lands on nothing (D-620).
+const ONE_EYED: u32 = 20;
+
 /// The settings.
 struct Rules {
     odds: u32,
@@ -533,7 +536,9 @@ impl CpuKernel for Fighting {
                     || {
                         let years = reading.age.get(slot);
                         let years = years.map_or(0, |words| Age::read(words).years);
-                        nature::paced(rules.fists, frailty.vigour(years))
+                        let lost = reading.maimed.get(slot).map(Maimed::read);
+                        let able = colony_core::injury::handed(lost, frailty.vigour(years));
+                        nature::paced(rules.fists, able)
                     },
                     |wild| wild.harm,
                 );
@@ -545,7 +550,7 @@ impl CpuKernel for Fighting {
                     let heavy = u32::try_from(heavy.unwrap_or(0)).unwrap_or(0);
                     // It does not mean to kill whom it brawls with.
                     let of = sharp.max(heavy);
-                    if brawl { of / 3 } else { of }
+                    if brawl { of / 2 } else { of }
                 });
                 blows.push((slot, foe, arm.saturating_add(more), act));
             }
@@ -633,7 +638,7 @@ impl CpuKernel for Fighting {
                 // other's tile.
                 if brawl && far > 1 && still {
                     push(shoves, slot, toward);
-                } else if far == 0 && still && slot > foe {
+                } else if far == 0 && still {
                     let open = |(x, y): (i32, i32)| {
                         let at = (x, y, here.2);
                         floor(at) && !taken.contains(&at)
@@ -687,7 +692,15 @@ impl CpuKernel for Fighting {
             let weaves = sides
                 .get(&victim)
                 .is_some_and(|its| its.2 == moves::WEAVE + 1);
-            if weaves || in_hundred(striker, 41, rules.misses) || !living.lives(victim) {
+            // With one eye it misses more (D-620).
+            let blind = reading.maimed.get(striker).map(Maimed::read);
+            let blind = blind.is_some_and(|lost| lost.eye);
+            let misses = if blind {
+                rules.misses.saturating_add(ONE_EYED)
+            } else {
+                rules.misses
+            };
+            if weaves || in_hundred(striker, 41, misses) || !living.lives(victim) {
                 continue;
             }
             let hard = arm.saturating_mul(act.power) / 100;

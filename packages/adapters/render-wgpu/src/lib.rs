@@ -12,6 +12,7 @@
 pub mod appearance;
 pub mod camera;
 pub mod figure;
+pub mod font;
 pub mod mips;
 pub mod overlay;
 mod renderer;

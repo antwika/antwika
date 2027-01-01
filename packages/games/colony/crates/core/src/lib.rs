@@ -105,6 +105,7 @@ pub mod feel;
 pub mod fittings;
 pub mod fray;
 /// Trees on the surface, growing and sowing (D-153).
+pub mod grime;
 pub mod grove;
 pub mod heed;
 pub mod injury;
@@ -237,12 +238,13 @@ pub use components::{
     Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Beast, Bed, Begun, Blood, Blueprint,
     Branch, Breed, Buried, Calling, Cavern, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Dead,
     Decor, Dent, Digs, District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fighter, Fits,
-    Fitted, Flora, Fond, Footfall, Garb, Grave, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin,
-    Known, Lease, Leisure, Light, Load, Lode, Loss, Mark, Market, Mind, Mood, Musing, Name, Nature,
-    Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity,
-    Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Smell, Soaks, Soil, Sort,
-    Species, Sprouts, Stored, Stows, Strain, Stratum, Temper, Thought, Timber, Toil, Tool, Torch,
-    Trader, Tree, Vein, Venture, Wear, Wears, Witness, Workshop, Worth, Wound, Youth,
+    Fitted, Flora, Fond, Footfall, Garb, Grave, Grime, Habit, Holds, Hollow, Hospital, Intent,
+    Kept, Kin, Known, Lease, Leisure, Light, Load, Lode, Loss, Maimed, Mark, Market, Mind, Mood,
+    Musing, Name, Nature, Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece,
+    Plan, Plants, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Smell,
+    Soaks, Soil, Sort, Species, Sprouts, Stored, Stows, Strain, Stratum, Temper, Thought, Timber,
+    Toil, Tool, Torch, Trader, Tree, Vein, Venture, Wear, Wears, Witness, Workshop, Worth, Wound,
+    Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};

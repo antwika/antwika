@@ -318,7 +318,7 @@ impl Eyes<'_> {
     /// Why `who` is as it is, in a sentence, if it is far from the middle and
     /// there is a reason to be seen for it.
     pub(crate) fn why(&self, who: Entity, lot: usize) -> Option<String> {
-        let fares = self.fares(who.slot)?;
+        let fares = self.fares(who.slot).filter(|_| !self.dead(who))?;
         let says = &self.cast.analysis;
         let (reasons, lines) = match fares {
             ..=-150 => (&self.cast.sorrows, &says.sorry),
@@ -336,6 +336,9 @@ impl Eyes<'_> {
 
     /// What may have moved `who` to what it did, in a sentence.
     pub(crate) fn motive(&self, who: Entity, lot: usize) -> Option<String> {
+        if self.dead(who) {
+            return None;
+        }
         let mut has = self.reasons(&self.cast.sorrows, who);
         has.truncate(2);
         let with = [

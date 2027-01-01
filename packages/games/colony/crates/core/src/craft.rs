@@ -523,6 +523,7 @@ antwika_abi::reads! {
         rest: crate::Rest,
         dead: crate::Dead,
         age: crate::Age,
+        maimed: crate::Maimed,
     }
 }
 

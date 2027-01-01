@@ -77,6 +77,17 @@
             // Its arms, and its hands.
             (on: "body", at: (6.2, 0.0, 10.29), limb: Some((to: "hand-right", thick: (1.36, 2.13), ramp: "$tunic", cut: Petal, end: Some((1.84, "$gloves|skin"))))),
             (on: "body", at: (-6.2, 0.0, 10.29), limb: Some((to: "hand-left", thick: (1.36, 2.13), ramp: "$tunic", cut: Petal, end: Some((1.84, "$gloves|skin"))))),
+            // A foot of wood and a hook, for what it has lost (D-620); a patch over an
+            // eye, its band round the brow; and a scar.
+            (on: "body", at: (2.85, 0.0, 6.2), when: [("peg", ["on"])], limb: Some((to: "foot-right", thick: (1.9, 1.6), ramp: "wood+", cut: Limb, end: Some((2.4, "wood"))))),
+            (on: "body", at: (-6.2, 0.0, 10.29), when: [("hook", ["on"])], limb: Some((to: "hand-left", thick: (1.36, 1.7), ramp: "$tunic", cut: Petal, end: Some((2.6, "steel"))))),
+            (on: "head", drawn: true, over: true, when: [("patch", ["on"])], sheets: [
+                (form: Mesh(points: [(2.2, 6.6, 18.9), (2.2, 6.6, 15.4), (3.1, 6.3, 14.2), (4.7, 5.2, 14.2), (5.4, 4.5, 15.4), (5.4, 4.5, 18.9)], faces: [[5, 4, 3, 2], [5, 2, 1, 0]]), ramp: "dark"),
+                (form: Mesh(points: [(5.4, 4.5, 19.0), (5.4, 4.5, 18.0), (-5.4, 4.6, 20.4), (-5.4, 4.6, 21.4), (0.0, 7.0, 20.4), (0.0, 7.0, 19.4)], faces: [[4, 0, 1, 5], [3, 4, 5, 2]]), ramp: "dark"),
+            ]),
+            (on: "head", drawn: true, over: true, when: [("scar", ["on"])], sheets: [
+                (form: Mesh(points: [(-5.2, 4.6, 20.6), (-4.2, 5.4, 20.6), (-2.2, 6.5, 13.0), (-3.2, 6.2, 13.0)], faces: [[0, 1, 2, 3]]), ramp: "nose-"),
+            ]),
             // What it holds in each hand, or carries in both arms.
             (on: "hand-right", at: (2.4, 0.0, 0.0), tips: "right", shape: "right"),
             (on: "hand-left", at: (-2.4, 0.0, 0.0), tips: "left", shape: "left"),
@@ -87,6 +98,8 @@
                 [("eyes", "shut", "shut"), ("brows", "angry", ""), ("mood", "glad", "glad"), ("mood", "tired", "tired")],
                 [("brows", "angry", "angry"), ("mood", "glad", "smile"), ("mood", "worried", "worried"), ("mood", "tired", "worried")],
             ],
+            // What is not there, as what it was has been lost (D-620).
+            gone: [("peg", "on", "foot-right"), ("hook", "on", "hand-left")],
             // A movement's places and tips at some moments of it, eased between.
             clips: {
             "stand": (lasts: 3.2, frames: 4, blinks: Some((0.9, 0.95)), keys: [(0.0, (places: {"body": (0.0, 0.0, 0.0)}, tips: {"right": 0.5, "left": 0.5})), (0.5, (places: {"body": (0.0, 0.0, 0.9)})), (0.25, (shapes: {"look-left": 0.0})), (0.5, (shapes: {"look-left": 1.0})), (0.75, (shapes: {"look-left": 0.0}))]),
@@ -128,6 +141,24 @@
             "throw": (lasts: 0.8, frames: 4, keys: [(0.0, (places: {"hand-right": (5.3, 6.4, 11.8), "hand-left": (-9.4, 7.6, 12.6), "body": (0.0, 0.4, -0.6), "foot-right": (3.68, -2.0, 1.9), "foot-left": (-3.68, 2.4, 1.9)}, tips: {"right": 0.3})), (0.3, (places: {"hand-right": (9.4, -5.0, 18.5), "body": (0.0, -2.0, 0.0), "hand-left": (-5.4, 9.0, 14.0)}, tips: {"right": -0.4})), (0.52, (places: {"hand-right": (2.7, 13.0, 15.0), "body": (0.0, 3.4, -0.6), "hand-left": (-8.48, 0.0, 9.0)}, tips: {"right": 1.0}))]),
             "weave": (lasts: 0.5, frames: 3, keys: [(0.0, (places: {"hand-right": (5.3, 6.4, 11.8), "hand-left": (-9.4, 7.6, 12.6), "body": (0.0, 0.4, -0.6), "foot-right": (3.68, -2.0, 1.9), "foot-left": (-3.68, 2.4, 1.9)}, tips: {"right": 0.3})), (0.5, (places: {"body": (3.4, -1.6, -3.6), "head": (1.4, -0.4, -1.6), "hand-right": (9.4, 5.0, 14.0), "hand-left": (-9.4, 6.0, 14.6)}))]),
             "reel": (lasts: 0.4, frames: 3, keys: [(0.0, (places: {"body": (0.0, -2.6, -0.8), "head": (0.0, -2.6, 0.8), "hand-right": (11.0, -1.0, 15.0), "hand-left": (-11.0, 0.0, 13.0), "foot-right": (4.23, 3.0, 3.0), "foot-left": (-3.68, -2.0, 1.9)})), (0.6, (places: {"body": (0.0, -1.0, -1.6), "head": (0.8, -1.0, -0.6), "hand-right": (9.54, 2.0, 10.0), "hand-left": (-9.54, 3.0, 9.0)}))]),
+            // Other ways to do a thing (D-614), nursing what hurts (D-612), and by a fight.
+            "nurse": (lasts: 2.4, frames: 6, keys: [(0.0, (places: {"body": (0.0, -1.2, -5.2), "foot-right": (8.8, 5.0, 2.0), "foot-left": (-8.8, 5.0, 2.0), "hand-right": (1.2, 7.4, 8.6), "hand-left": (-5.4, 6.6, 7.2), "head": (-0.6, 1.4, -1.4)}, tips: {"right": 1.3, "left": 0.9}, shapes: {"worried": 1.0})), (0.5, (places: {"body": (0.0, -0.2, -5.4), "hand-right": (-1.4, 7.8, 8.2), "head": (0.6, 1.8, -2.0)}))]),
+            "nurse~1": (lasts: 1.6, frames: 6, keys: [(0.0, (places: {"body": (0.0, -1.6, -4.9), "foot-right": (8.8, 5.0, 2.0), "foot-left": (-8.8, 5.0, 2.0), "hand-right": (2.6, 8.0, 20.5), "hand-left": (-7.6, -1.0, 3.4), "head": (1.0, 0.8, -1.0)}, tips: {"right": 1.2, "left": 0.9}, shapes: {"shut": 1.0, "worried": 1.0})), (0.5, (places: {"hand-right": (4.4, 7.4, 22.0), "head": (-0.6, 1.0, -1.5)}))]),
+            "nurse~2": (lasts: 1.3, frames: 6, keys: [(0.0, (places: {"body": (0.0, -1.6, -4.9), "foot-right": (8.8, 5.0, 2.0), "foot-left": (-8.8, 5.0, 2.0), "hand-right": (5.4, 7.2, 4.4), "hand-left": (8.2, 8.2, 5.6), "head": (1.6, 1.6, -1.6)}, tips: {"right": 1.3, "left": 1.0}, shapes: {"worried": 1.0})), (0.5, (places: {"hand-right": (5.8, 6.8, 4.6), "hand-left": (3.2, 9.4, 7.8)}))]),
+            "watch": (lasts: 1.5, frames: 6, keys: [(0.0, (places: {"hand-right": (5.2, 7.4, 13.6), "hand-left": (-5.2, 7.4, 13.6), "body": (-0.8, 0.6, -0.4)}, tips: {"right": 1.2, "left": 1.2}, shapes: {"worried": 1.0})), (0.5, (places: {"body": (0.8, 1.2, 0.2), "head": (0.6, 0.6, 0.0), "hand-right": (4.4, 8.0, 14.6), "hand-left": (-4.4, 8.0, 14.6)}))]),
+            "cower": (lasts: 0.5, frames: 4, keys: [(0.0, (places: {"hand-right": (4.6, 6.0, 19.0), "hand-left": (-4.6, 6.0, 19.0), "body": (-0.5, -1.4, -2.6), "head": (0.0, 0.8, -1.8)}, tips: {"right": 1.2, "left": 1.2}, shapes: {"shut": 1.0, "worried": 1.0})), (0.5, (places: {"body": (0.5, -1.4, -2.8)}))]),
+            "cheer": (lasts: 0.62, frames: 6, keys: [(0.0, (places: {"hand-right": (9.4, 3.0, 15.0), "hand-left": (-9.4, 3.0, 15.0), "body": (0.0, 0.0, -1.4)}, tips: {"right": 0.2, "left": 0.2}, shapes: {"smile": 1.0})), (0.45, (places: {"hand-right": (10.4, 2.0, 25.0), "hand-left": (-10.4, 2.0, 25.0), "body": (0.0, 0.0, 4.6), "foot-right": (4.4, -0.6, 5.6), "foot-left": (-4.4, -0.6, 5.6)})), (0.9, (places: {"foot-right": (3.31, 0.0, 1.9), "foot-left": (-3.31, 0.0, 1.9)}))]),
+            "cheer~1": (lasts: 0.8, frames: 6, keys: [(0.0, (places: {"hand-right": (9.4, 5.0, 20.0), "hand-left": (-8.0, 2.5, 5.6), "body": (-0.8, 0.8, 0.0)}, tips: {"right": 0.2}, shapes: {"smile": 1.0, "shut": 0.0})), (0.5, (places: {"hand-right": (6.4, 9.6, 24.0), "body": (1.0, 1.8, 0.8), "head": (0.4, 0.6, 0.3)}))]),
+            "talk~1": (lasts: 0.9, frames: 6, keys: [(0.0, (places: {"hand-right": (4.4, 7.6, 7.4), "hand-left": (-4.4, 7.6, 7.4), "body": (0.0, -0.8, -0.6), "head": (0.0, -1.0, 0.4)}, tips: {"right": 1.0, "left": 1.0}, shapes: {"smile": 1.0, "shut": 1.0})), (0.5, (places: {"body": (0.0, -0.4, 0.9), "head": (0.0, -1.6, 1.0)}))]),
+            "talk~2": (lasts: 2.0, frames: 8, keys: [(0.0, (places: {"hand-right": (5.0, 8.4, 11.0), "hand-left": (-5.0, 8.4, 11.0), "body": (0.0, 0.4, 0.0)}, tips: {"right": 0.4, "left": 0.4})), (0.4, (places: {"hand-right": (12.0, 4.4, 14.5), "hand-left": (-12.0, 4.4, 14.5), "body": (0.0, -0.2, 0.9), "head": (0.0, 0.0, 0.5)})), (0.7, (places: {"hand-right": (12.0, 4.4, 13.6), "hand-left": (-12.0, 4.4, 13.6)}))]),
+            "talk~3": (lasts: 1.5, frames: 8, keys: [(0.0, (places: {"hand-right": (8.0, 2.4, 7.2), "hand-left": (-8.0, 2.4, 7.2), "head": (0.0, 0.0, 0.0), "body": (0.0, 0.0, 0.0)}, tips: {"right": 0.5, "left": 0.5})), (0.25, (places: {"head": (0.0, 1.2, -1.5)})), (0.5, (places: {"head": (0.0, 0.0, 0.2), "body": (0.5, 0.3, 0.3)})), (0.75, (places: {"head": (0.0, 1.2, -1.5)}))]),
+            "stand~1": (lasts: 3.4, frames: 8, keys: [(0.0, (places: {"hand-right": (9.12, 1.5, 6.6), "hand-left": (-9.12, 1.5, 6.6), "body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0)}, tips: {"right": 0.5, "left": 0.5}, shapes: {"shut": 0.0})), (0.4, (places: {"hand-right": (8.4, -1.0, 24.0), "hand-left": (-8.4, -1.0, 24.0), "body": (0.0, -0.8, 1.8), "head": (0.0, -1.2, 0.8)}, shapes: {"shut": 1.0})), (0.66, (places: {"hand-right": (9.6, -1.0, 23.4), "hand-left": (-9.6, -1.0, 23.4), "body": (0.8, -0.8, 1.6)}, shapes: {"shut": 1.0}))]),
+            "stand~2": (lasts: 1.2, frames: 6, keys: [(0.0, (places: {"hand-right": (7.4, 1.4, 22.5), "hand-left": (-8.0, 2.4, 6.8), "head": (-0.8, 0.0, -0.3)}, tips: {"right": 0.3, "left": 0.5})), (0.5, (places: {"hand-right": (5.6, 2.4, 24.0), "head": (-0.4, 0.2, 0.0)}))]),
+            "stand~3": (lasts: 1.8, frames: 8, keys: [(0.0, (places: {"hand-right": (7.8, 2.4, 7.2), "hand-left": (-7.8, 2.4, 7.2), "body": (-1.1, 0.0, 0.0), "foot-right": (3.9, 1.4, 1.9)}, tips: {"right": 0.5, "left": 0.5}, shapes: {"look-left": 0.0})), (0.25, (places: {"foot-right": (3.9, 1.6, 3.6)})), (0.5, (places: {"foot-right": (3.9, 1.4, 1.9), "body": (-0.5, 0.0, 0.5)}, shapes: {"look-left": 1.0})), (0.75, (places: {"foot-right": (3.9, 1.6, 3.6)}))]),
+            "craft~1": (lasts: 2.0, frames: 8, keys: [(0.0, (places: {"hand-right": (4.45, 7.6, 9.6), "hand-left": (-4.45, 7.4, 9.4), "body": (0.0, 0.4, 0.0), "head": (0.0, 0.5, -0.4)}, tips: {"right": 1.2, "left": 1.1})), (0.3, (places: {"hand-right": (4.6, 9.4, 14.5), "hand-left": (-3.0, 8.6, 12.6), "head": (1.0, 0.9, -0.6), "body": (0.6, 0.8, 0.3)})), (0.65, (places: {"hand-right": (3.6, 9.6, 15.4), "head": (-0.8, 0.9, -0.4), "body": (-0.5, 0.8, 0.3)}))]),
+            "work~1": (lasts: 1.1, frames: 8, keys: [(0.0, (places: {"hand-right": (4.88, 8.4, 8.6), "hand-left": (-4.66, 8.0, 8.4), "body": (0.0, 0.8, 0.0)}, tips: {"right": 1.4, "left": 1.2})), (0.3, (places: {"hand-left": (-9.4, 6.6, 14.2), "body": (-0.5, 0.5, 0.5)}, tips: {"left": 0.4})), (0.45, (places: {"hand-left": (-4.66, 8.6, 8.2), "body": (0.0, 1.2, -0.3)}, tips: {"left": 1.4})), (0.75, (places: {"hand-right": (9.4, 6.6, 14.2), "body": (0.5, 0.5, 0.5)}, tips: {"right": 0.4})), (0.92, (places: {"hand-right": (4.88, 8.6, 8.2), "body": (0.0, 1.2, -0.3)}, tips: {"right": 1.4}))]),
+            "give~1": (lasts: 1.3, frames: 6, keys: [(0.0, (places: {"hand-right": (5.3, 8.0, 9.0), "hand-left": (-7.6, 2.4, 7.2), "body": (0.0, 0.4, 0.0), "head": (0.0, 0.0, 0.0)}, tips: {"right": 0.6})), (0.5, (places: {"hand-right": (2.6, 11.4, 11.4), "body": (0.0, 1.6, -0.3), "head": (0.0, 1.0, -0.6)}, shapes: {"smile": 1.0}))]),
+            "eat~1": (lasts: 1.0, frames: 6, keys: [(0.0, (places: {"hand-right": (3.0, 8.8, 13.4), "hand-left": (-3.0, 8.8, 13.0), "head": (-0.5, 0.4, -0.3)}, tips: {"right": 0.4}, shapes: {"shut": 1.0, "smile": 1.0})), (0.5, (places: {"hand-right": (2.2, 8.8, 14.4), "hand-left": (-2.2, 8.8, 14.0), "head": (0.5, 0.6, -0.8), "body": (0.0, 0.0, 0.5)}))]),
             "dead": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 14.0, 5.6))), keys: [(0.0, (places: {"hand-right": (10.4, 0.6, 13.0), "hand-left": (-10.18, 1.0, 5.0), "foot-right": (4.23, 0.4, 1.9), "foot-left": (-3.13, -0.4, 2.4)}))]),
             },
             shadow: (10.2, 4.2),
@@ -144,12 +175,18 @@
             // How it feels, in its face: its eyes shut with joy, or its brows up.
             bands: [
                 ("mood", "Mood", "shown", [(950, "glad"), (-299, "calm"), (-699, "worried"), (-100000, "tired")]),
+                // What is on it (D-609).
+                ("blood", "Grime", "blood", [(650, "3"), (300, "2"), (90, "1")]),
+                ("dirt", "Grime", "dirt", [(650, "3"), (300, "2"), (90, "1")]),
+                ("dust", "Grime", "dust", [(650, "3"), (300, "2"), (90, "1")]),
+                // What it has lost for good (D-620).
+                ("patch", "Maimed", "eye", [(1, "on")]), ("hook", "Maimed", "hand", [(1, "on")]), ("peg", "Maimed", "foot", [(1, "on")]), ("scar", "Maimed", "scars", [(1, "on")]),
             ],
             // By its task's number.
             acts: Some(("Mind", "task", ["dig", "drink", "eat", "sleep", "give", "talk", "craft", "stand", "work", "forage", "work", "craft", "stand", "stand", "stand", "talk", "stand", "talk", "strike", "give", "give", "give", "forage", "talk", "give", "sweep", "work", "stand", "sleep", "give", "stand", "work", "work", "give", "give", "sleep", "sweep", "forage", "give", "work", "give", "give", "stand", "stand", "stand", "stand", "strike", "walk", "stand", "dead"])),
             there: "working",
             sleeps: Some(("Rest", "asleep")),
-            gaits: Some(("Stride", "how", ["walk", "run", "skip", "sit"])),
+            gaits: Some(("Stride", "how", ["walk", "run", "skip", "sit", "nurse"])),
             falls: "Dead",
             minds: Some(("Mind", "aid")),
             // It looks at whom or what it minds, or at the tile it works.
@@ -230,6 +267,24 @@
             "throw": (lasts: 0.8, frames: 4, keys: [(0.0, (places: {"hand-right": (2.72, 4.35, 8.02), "hand-left": (-6.39, 5.17, 8.57), "body": (0.0, 0.272, -0.408), "foot-right": (1.96, -1.36, 1.29), "foot-left": (-1.96, 1.63, 1.29)}, tips: {"right": 0.3})), (0.3, (places: {"hand-right": (6.39, -3.4, 12.58), "body": (0.0, -1.36, 0.0), "hand-left": (-3.67, 6.12, 9.52)}, tips: {"right": -0.4})), (0.52, (places: {"hand-right": (1.84, 8.84, 10.2), "body": (0.0, 2.312, -0.408), "hand-left": (-4.35, 0.0, 6.12)}, tips: {"right": 1.0}))]),
             "weave": (lasts: 0.5, frames: 3, keys: [(0.0, (places: {"hand-right": (2.72, 4.35, 8.02), "hand-left": (-6.39, 5.17, 8.57), "body": (0.0, 0.272, -0.408), "foot-right": (1.96, -1.36, 1.29), "foot-left": (-1.96, 1.63, 1.29)}, tips: {"right": 0.3})), (0.5, (places: {"body": (2.312, -1.088, -2.448), "head": (0.952, -0.272, -1.088), "hand-right": (6.39, 3.4, 9.52), "hand-left": (-6.39, 4.08, 9.93)}))]),
             "reel": (lasts: 0.4, frames: 3, keys: [(0.0, (places: {"body": (0.0, -1.768, -0.544), "head": (0.0, -1.768, 0.544), "hand-right": (7.48, -0.68, 10.2), "hand-left": (-7.48, 0.0, 8.84), "foot-right": (2.25, 2.04, 2.04), "foot-left": (-1.96, -1.36, 1.29)})), (0.6, (places: {"body": (0.0, -0.68, -1.088), "head": (0.544, -0.68, -0.408), "hand-right": (4.9, 1.36, 6.8), "hand-left": (-4.9, 2.04, 6.12)}))]),
+            // Other ways to do a thing (D-614), nursing what hurts (D-612), and by a fight.
+            "nurse": (lasts: 2.4, frames: 6, keys: [(0.0, (places: {"body": (0.0, -0.82, -3.54), "foot-right": (5.28, 3.25, 1.35), "foot-left": (-5.28, 3.25, 1.35), "hand-right": (0.82, 5.03, 5.85), "hand-left": (-3.67, 4.49, 4.9), "head": (-0.41, 0.95, -0.95)}, tips: {"right": 1.3, "left": 0.9}, shapes: {"worried": 1.0})), (0.5, (places: {"body": (0.0, -0.14, -3.67), "hand-right": (-0.95, 5.3, 5.58), "head": (0.41, 1.22, -1.36)}))]),
+            "nurse~1": (lasts: 1.6, frames: 6, keys: [(0.0, (places: {"body": (0.0, -1.09, -3.33), "foot-right": (5.28, 3.25, 1.35), "foot-left": (-5.28, 3.25, 1.35), "hand-right": (1.77, 5.44, 13.94), "hand-left": (-5.17, -0.68, 2.31), "head": (0.68, 0.54, -0.68)}, tips: {"right": 1.2, "left": 0.9}, shapes: {"shut": 1.0, "worried": 1.0})), (0.5, (places: {"hand-right": (2.99, 5.03, 14.96), "head": (-0.41, 0.68, -1.02)}))]),
+            "nurse~2": (lasts: 1.3, frames: 6, keys: [(0.0, (places: {"body": (0.0, -1.09, -3.33), "foot-right": (5.28, 3.25, 1.35), "foot-left": (-5.28, 3.25, 1.35), "hand-right": (3.67, 4.9, 2.99), "hand-left": (5.58, 5.58, 3.81), "head": (1.09, 1.09, -1.09)}, tips: {"right": 1.3, "left": 1.0}, shapes: {"worried": 1.0})), (0.5, (places: {"hand-right": (3.94, 4.62, 3.13), "hand-left": (2.18, 6.39, 5.3)}))]),
+            "watch": (lasts: 1.5, frames: 6, keys: [(0.0, (places: {"hand-right": (3.54, 5.03, 9.25), "hand-left": (-3.54, 5.03, 9.25), "body": (-0.54, 0.41, -0.27)}, tips: {"right": 1.2, "left": 1.2}, shapes: {"worried": 1.0})), (0.5, (places: {"body": (0.54, 0.82, 0.14), "head": (0.41, 0.41, 0.0), "hand-right": (2.99, 5.44, 9.93), "hand-left": (-2.99, 5.44, 9.93)}))]),
+            "cower": (lasts: 0.5, frames: 4, keys: [(0.0, (places: {"hand-right": (3.13, 4.08, 12.92), "hand-left": (-3.13, 4.08, 12.92), "body": (-0.34, -0.95, -1.77), "head": (0.0, 0.54, -1.22)}, tips: {"right": 1.2, "left": 1.2}, shapes: {"shut": 1.0, "worried": 1.0})), (0.5, (places: {"body": (0.34, -0.95, -1.9)}))]),
+            "cheer": (lasts: 0.62, frames: 6, keys: [(0.0, (places: {"hand-right": (6.39, 2.04, 10.2), "hand-left": (-6.39, 2.04, 10.2), "body": (0.0, 0.0, -0.95)}, tips: {"right": 0.2, "left": 0.2}, shapes: {"smile": 1.0})), (0.45, (places: {"hand-right": (7.07, 1.36, 17.0), "hand-left": (-7.07, 1.36, 17.0), "body": (0.0, 0.0, 3.13), "foot-right": (2.64, -0.39, 3.69), "foot-left": (-2.64, -0.39, 3.69)})), (0.9, (places: {"foot-right": (1.82, 0.0, 1.29), "foot-left": (-1.82, 0.0, 1.29)}))]),
+            "cheer~1": (lasts: 0.8, frames: 6, keys: [(0.0, (places: {"hand-right": (6.39, 3.4, 13.6), "hand-left": (-5.44, 1.7, 3.81), "body": (-0.54, 0.54, 0.0)}, tips: {"right": 0.2}, shapes: {"smile": 1.0, "shut": 0.0})), (0.5, (places: {"hand-right": (4.35, 6.53, 16.32), "body": (0.68, 1.22, 0.54), "head": (0.27, 0.41, 0.2)}))]),
+            "talk~1": (lasts: 0.9, frames: 6, keys: [(0.0, (places: {"hand-right": (2.99, 5.17, 5.03), "hand-left": (-2.99, 5.17, 5.03), "body": (0.0, -0.54, -0.41), "head": (0.0, -0.68, 0.27)}, tips: {"right": 1.0, "left": 1.0}, shapes: {"smile": 1.0, "shut": 1.0})), (0.5, (places: {"body": (0.0, -0.27, 0.61), "head": (0.0, -1.09, 0.68)}))]),
+            "talk~2": (lasts: 2.0, frames: 8, keys: [(0.0, (places: {"hand-right": (3.4, 5.71, 7.48), "hand-left": (-3.4, 5.71, 7.48), "body": (0.0, 0.27, 0.0)}, tips: {"right": 0.4, "left": 0.4})), (0.4, (places: {"hand-right": (8.16, 2.99, 9.86), "hand-left": (-8.16, 2.99, 9.86), "body": (0.0, -0.14, 0.61), "head": (0.0, 0.0, 0.34)})), (0.7, (places: {"hand-right": (8.16, 2.99, 9.25), "hand-left": (-8.16, 2.99, 9.25)}))]),
+            "talk~3": (lasts: 1.5, frames: 8, keys: [(0.0, (places: {"hand-right": (5.44, 1.63, 4.9), "hand-left": (-5.44, 1.63, 4.9), "head": (0.0, 0.0, 0.0), "body": (0.0, 0.0, 0.0)}, tips: {"right": 0.5, "left": 0.5})), (0.25, (places: {"head": (0.0, 0.82, -1.02)})), (0.5, (places: {"head": (0.0, 0.0, 0.14), "body": (0.34, 0.2, 0.2)})), (0.75, (places: {"head": (0.0, 0.82, -1.02)}))]),
+            "stand~1": (lasts: 3.4, frames: 8, keys: [(0.0, (places: {"hand-right": (6.2, 1.02, 4.49), "hand-left": (-6.2, 1.02, 4.49), "body": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0)}, tips: {"right": 0.5, "left": 0.5}, shapes: {"shut": 0.0})), (0.4, (places: {"hand-right": (5.71, -0.68, 16.32), "hand-left": (-5.71, -0.68, 16.32), "body": (0.0, -0.54, 1.22), "head": (0.0, -0.82, 0.54)}, shapes: {"shut": 1.0})), (0.66, (places: {"hand-right": (6.53, -0.68, 15.91), "hand-left": (-6.53, -0.68, 15.91), "body": (0.54, -0.54, 1.09)}, shapes: {"shut": 1.0}))]),
+            "stand~2": (lasts: 1.2, frames: 6, keys: [(0.0, (places: {"hand-right": (5.03, 0.95, 15.3), "hand-left": (-5.44, 1.63, 4.62), "head": (-0.54, 0.0, -0.2)}, tips: {"right": 0.3, "left": 0.5})), (0.5, (places: {"hand-right": (3.81, 1.63, 16.32), "head": (-0.27, 0.14, 0.0)}))]),
+            "stand~3": (lasts: 1.8, frames: 8, keys: [(0.0, (places: {"hand-right": (5.3, 1.63, 4.9), "hand-left": (-5.3, 1.63, 4.9), "body": (-0.75, 0.0, 0.0), "foot-right": (2.15, 0.84, 1.29)}, tips: {"right": 0.5, "left": 0.5}, shapes: {"look-left": 0.0})), (0.25, (places: {"foot-right": (2.34, 1.04, 2.4)})), (0.5, (places: {"foot-right": (2.15, 0.84, 1.29), "body": (-0.34, 0.0, 0.34)}, shapes: {"look-left": 1.0})), (0.75, (places: {"foot-right": (2.34, 1.04, 2.4)}))]),
+            "craft~1": (lasts: 2.0, frames: 8, keys: [(0.0, (places: {"hand-right": (3.03, 5.17, 6.53), "hand-left": (-3.03, 5.03, 6.39), "body": (0.0, 0.27, 0.0), "head": (0.0, 0.34, -0.27)}, tips: {"right": 1.2, "left": 1.1})), (0.3, (places: {"hand-right": (3.13, 6.39, 9.86), "hand-left": (-2.04, 5.85, 8.57), "head": (0.68, 0.61, -0.41), "body": (0.41, 0.54, 0.2)})), (0.65, (places: {"hand-right": (2.45, 6.53, 10.47), "head": (-0.54, 0.61, -0.27), "body": (-0.34, 0.54, 0.2)}))]),
+            "work~1": (lasts: 1.1, frames: 8, keys: [(0.0, (places: {"hand-right": (3.32, 5.71, 5.85), "hand-left": (-3.17, 5.44, 5.71), "body": (0.0, 0.54, 0.0)}, tips: {"right": 1.4, "left": 1.2})), (0.3, (places: {"hand-left": (-6.39, 4.49, 9.66), "body": (-0.34, 0.34, 0.34)}, tips: {"left": 0.4})), (0.45, (places: {"hand-left": (-3.17, 5.85, 5.58), "body": (0.0, 0.82, -0.2)}, tips: {"left": 1.4})), (0.75, (places: {"hand-right": (6.39, 4.49, 9.66), "body": (0.34, 0.34, 0.34)}, tips: {"right": 0.4})), (0.92, (places: {"hand-right": (3.32, 5.85, 5.58), "body": (0.0, 0.82, -0.2)}, tips: {"right": 1.4}))]),
+            "give~1": (lasts: 1.3, frames: 6, keys: [(0.0, (places: {"hand-right": (3.6, 5.44, 6.12), "hand-left": (-5.17, 1.63, 4.9), "body": (0.0, 0.27, 0.0), "head": (0.0, 0.0, 0.0)}, tips: {"right": 0.6})), (0.5, (places: {"hand-right": (1.77, 7.75, 7.75), "body": (0.0, 1.09, -0.2), "head": (0.0, 0.68, -0.41)}, shapes: {"smile": 1.0}))]),
+            "eat~1": (lasts: 1.0, frames: 6, keys: [(0.0, (places: {"hand-right": (2.04, 5.98, 9.11), "hand-left": (-2.04, 5.98, 8.84), "head": (-0.34, 0.27, -0.2)}, tips: {"right": 0.4}, shapes: {"shut": 1.0, "smile": 1.0})), (0.5, (places: {"hand-right": (1.5, 5.98, 9.79), "hand-left": (-1.5, 5.98, 9.52), "head": (0.34, 0.41, -0.54), "body": (0.0, 0.0, 0.34)}))]),
             "dead": (lasts: 1.0, frames: 1, lies: Some((-1.5708, (0.0, 9.52, 3.808))), keys: [(0.0, (places: {"hand-right": (7.07, 0.41, 8.84), "hand-left": (-5.22, 0.68, 3.4), "foot-right": (2.25, 0.27, 1.29), "foot-left": (-1.66, -0.27, 1.63)}))]),
             },
             shadow: (5.44, 2.312),
@@ -246,12 +301,16 @@
             // How it feels, in its face: its eyes shut with joy, or its brows up.
             bands: [
                 ("mood", "Mood", "shown", [(950, "glad"), (-299, "calm"), (-699, "worried"), (-100000, "tired")]),
+                // What is on it (D-609).
+                ("blood", "Grime", "blood", [(650, "3"), (300, "2"), (90, "1")]),
+                ("dirt", "Grime", "dirt", [(650, "3"), (300, "2"), (90, "1")]),
+                ("dust", "Grime", "dust", [(650, "3"), (300, "2"), (90, "1")]),
             ],
             // By its task's number.
             acts: Some(("Mind", "task", ["dig", "drink", "eat", "sleep", "give", "talk", "craft", "stand", "work", "forage", "work", "craft", "stand", "stand", "stand", "talk", "stand", "talk", "strike", "give", "give", "give", "forage", "talk", "give", "sweep", "work", "stand", "sleep", "give", "stand", "work", "work", "give", "give", "sleep", "sweep", "forage", "give", "work", "give", "give", "stand", "stand", "stand", "stand", "strike", "walk", "stand", "dead"])),
             there: "working",
             sleeps: Some(("Rest", "asleep")),
-            gaits: Some(("Stride", "how", ["walk", "run", "skip", "sit"])),
+            gaits: Some(("Stride", "how", ["walk", "run", "skip", "sit", "nurse"])),
             falls: "Dead",
             minds: Some(("Mind", "aid")),
             // It looks at whom or what it minds, or at the tile it works.
@@ -444,7 +503,7 @@
             ("reel", -0.36, 0.0), ("sit", -0.3, 0.0), ("lunge", 0.66, 0.0), ("guard", 0.0, 0.0),
         ],
         throws: 7,
-        by: Some(("Witness", "of", "does", ["", "", "", "talk"])),
+        by: Some(("Witness", "of", "does", ["", "watch", "cower", "cheer"])),
     )),
     gear: Some((
         links: ("Attached", "to", "how"),

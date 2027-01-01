@@ -808,7 +808,7 @@ fn labels(
             .split('\n')
             .flat_map(|line| antwika_gui::wrap(line, SAID_COLUMNS))
             .collect();
-        let wide = |line: &String| line.chars().count() as f32 * cell;
+        let wide = |line: &String| antwika_gui::cells(line) as f32 * cell;
         let w = lines.iter().map(wide).fold(0.0, f32::max) + margin * 2.0;
         let h = lines.len() as f32 * row + margin * 2.0;
         let middle = (x + 0.5 - camera.center.0) * camera.zoom + screen.0 / 2.0;
@@ -1060,7 +1060,7 @@ fn inventory_laid(places: &[crate::Carrier], drawn: Boxes) -> InventoryLaid {
     for place in places {
         let boxes = usize::try_from(place.room).unwrap_or(0) + 1;
         // As wide as its label, if that is wider than its boxes.
-        let named = (place.label.chars().count() as f32 * glyph / step).ceil() as usize;
+        let named = (antwika_gui::cells(&place.label) as f32 * glyph / step).ceil() as usize;
         let wide = boxes.max(named).min(fit);
         if rows > 0 && x + step * wide as f32 > across - gap {
             y += label + rows as f32 * step + gap;
@@ -1566,7 +1566,7 @@ mod tests {
                 .count(),
             1 + 2 * 10
         );
-        assert!(quads.iter().any(|quad| quad.glyph == Some(b'3')));
+        assert!(quads.iter().any(|quad| quad.glyph == Some('3')));
         assert!(
             width > BOX * BOXES_A_ROW as f32 && height > BOX * 3.0,
             "{width} {height}"
@@ -1628,7 +1628,7 @@ mod tests {
             inventory_told(&mut overlay, &places, drawn, pointer, screen, tell);
             overlay.quads().to_vec()
         };
-        assert!(told(10.0).iter().any(|quad| quad.glyph == Some(b'1')));
+        assert!(told(10.0).iter().any(|quad| quad.glyph == Some('1')));
         assert!(told(-40.0).is_empty());
     }
 
@@ -1700,7 +1700,7 @@ mod tests {
                 1
             );
         }
-        for glyph in *b"26>" {
+        for glyph in "26>".chars() {
             assert!(
                 quads.iter().any(|quad| quad.glyph == Some(glyph)),
                 "{glyph}"
@@ -1739,7 +1739,7 @@ mod tests {
             let told = [vec!["2x3".to_string()], vec!["6x9".to_string()]];
             making_told(&mut overlay, &making, drawn, (x, 46.0), screen, &told);
             let glyphs = overlay.quads().iter().filter_map(|quad| quad.glyph);
-            String::from_utf8(glyphs.collect()).unwrap()
+            glyphs.collect::<String>()
         };
         assert_eq!((told(230.0), told(310.0)), ("2x3".into(), "6x9".into()));
         assert_eq!((told(270.0), told(100.0)), (String::new(), String::new()));
@@ -1766,20 +1766,17 @@ mod tests {
         assert_eq!(fills(&overlay), fills(&bare) + 1);
         // D-467: its title says what is made, as much of a long name as
         // the panel is wide: no letter past its right edge.
-        let letters = |overlay: &Overlay| -> Vec<(u8, f32)> {
+        let letters = |overlay: &Overlay| -> Vec<(char, f32)> {
             let glyphs = overlay.quads().iter().filter(|quad| quad.glyph.is_some());
             glyphs
-                .map(|quad| (quad.glyph.unwrap_or(0), quad.at.0 + quad.size.0))
+                .map(|quad| (quad.glyph.unwrap_or(' '), quad.at.0 + quad.size.0))
                 .collect()
         };
-        assert!(letters(&overlay).iter().any(|&(glyph, _)| glyph == b'm'));
-        assert!(
-            letters(&bare).iter().any(|&(glyph, _)| glyph == b'f'),
-            "far"
-        );
+        assert!(letters(&overlay).iter().any(|&(glyph, _)| glyph == 'm'));
+        assert!(letters(&bare).iter().any(|&(glyph, _)| glyph == 'f'), "far");
         assert!(letters(&bare).iter().all(|&(_, right)| right <= 500.0));
         assert!(
-            !letters(&bare).iter().any(|&(glyph, _)| glyph == b'x'),
+            !letters(&bare).iter().any(|&(glyph, _)| glyph == 'x'),
             "boxes"
         );
         // Three in and three out, the most a recipe has: every box within

@@ -62,7 +62,8 @@ impl CpuKernel for Craft {
                 .age
                 .get(slot)
                 .map_or(0, |words| Age::read(words).years);
-            frailty.vigour(years)
+            let lost = reading.maimed.get(slot).map(Maimed::read);
+            colony_core::injury::handed(lost, frailty.vigour(years))
         };
         // A dwarf's pace at the trade of `role`, as its nature has it, at
         // `plain` (D-162).

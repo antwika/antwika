@@ -269,6 +269,7 @@ antwika_abi::reads! {
         crafting: crate::Crafting,
         blood: crate::Blood,
         witness: crate::Witness,
+        fighter: crate::Fighter,
         account: crate::Account,
         worth: crate::Worth,
         room: crate::Room,
@@ -301,7 +302,7 @@ pub fn stride(hurries: bool, level: i32, child: bool, roll: u32) -> Stride {
         level >= 700 && roll % 10 < 3
     };
     let (how, share) = match (hurries, skips) {
-        (true, _) => (1, 55),
+        (true, _) => (1, 70),
         (_, true) => (2, 80),
         _ => (0, 100),
     };
@@ -314,6 +315,25 @@ pub fn stride(hurries: bool, level: i32, child: bool, roll: u32) -> Stride {
 
 /// How one that sits on the ground is (D-604).
 pub const SITS: u32 = 3;
+
+/// How one that nurses what hurts is, on the ground (D-612).
+pub const NURSES: u32 = 4;
+
+/// For how many ticks one nurses what hurts, of a blow of `harm` just now, or of a
+/// fight that is over, by its `wounds`, a deep one three: long enough to be seen, and
+/// the longer the worse it is. None, for next to nothing.
+#[must_use]
+pub fn nurses(harm: u32, fought: bool, wounds: u32, roll: u32) -> Option<u32> {
+    let more = roll % 40;
+    if fought {
+        let long = 130_u32.saturating_add(wounds.saturating_mul(45));
+        return Some(long.min(600).saturating_add(more));
+    }
+    (harm >= 4).then(|| {
+        let long = 40_u32.saturating_add(harm.saturating_mul(10));
+        long.min(260).saturating_add(more)
+    })
+}
 
 /// For how many ticks one sits down now: one that fell or was pushed over, a moment;
 /// one with nothing at hand that is weary, or by the draw `roll`, for a breather.
@@ -643,6 +663,15 @@ mod tests {
         assert_eq!(how(false, 300, false), BTreeSet::from([0]));
         assert_eq!(how(false, 300, true), BTreeSet::from([0, 2]));
         assert!(stride(true, 0, false, 0).share < stride(false, 900, false, 0).share);
+    }
+
+    #[test]
+    fn one_hurt_nurses_it_the_longer_the_worse_it_is() {
+        assert_eq!(nurses(2, false, 0, 5), None);
+        assert!(nurses(5, false, 0, 5) < nurses(20, false, 0, 5));
+        assert!(nurses(5, false, 0, 5) < nurses(0, true, 0, 5));
+        assert!(nurses(0, true, 1, 5) < nurses(0, true, 6, 5));
+        assert!(nurses(900, true, 99, 39).unwrap() < 700);
     }
 
     #[test]

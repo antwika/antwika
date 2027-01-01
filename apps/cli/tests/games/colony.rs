@@ -418,7 +418,7 @@ fn two_dwarves_fond_of_each_other_have_a_child_who_plays_and_grows_up() {
     // and grow fond later (D-153); two-handed picks, set aside for other
     // work, later still (D-343): born at the 170th look, where it was
     // within the 120th.
-    for _ in 0..240 {
+    for _ in 0..360 {
         world = run(world, &schedule, vec![], 60);
         if let Some((slot, _)) = values(&world, "Youth").into_iter().next() {
             child = Some(slot);
