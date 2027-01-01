@@ -230,10 +230,26 @@ struct Floor {
     period: usize,
 }
 
+/// The corners of a mask: the bit of each, those of the two sides at it, and where
+/// the tile beyond it is.
+const CORNERS: [(usize, usize, (i64, i64)); 4] = [
+    (16, 3, (1, -1)),
+    (32, 6, (1, 1)),
+    (64, 12, (-1, 1)),
+    (128, 9, (-1, -1)),
+];
+
 /// The tiles of a neighbour-aware rule, `{name}-{mask}-{variant}`, by
-/// mask then variant (D-147).
+/// mask then variant (D-147). Of a family with corners, its tile for every
+/// mask of four sides and four corners (D-599), a corner that lacks one of its
+/// sides not counted.
 fn autotiles(tileset: &Tileset, name: &str, period: usize) -> Result<Vec<u16>, SceneError> {
-    (0..16)
+    let corners = tileset.index(&format!("{name}-255-0")).is_some();
+    (0..if corners { 256 } else { 16 })
+        .map(|mask| {
+            let lacks = CORNERS.iter().filter(|it| mask & it.1 != it.1);
+            lacks.fold(mask, |mask, it| mask & !it.0)
+        })
         .flat_map(|mask| {
             (0..period * period).map(move |variant| format!("{name}-{mask}-{variant}"))
         })
@@ -1942,8 +1958,8 @@ impl Scene {
     }
 
     /// The tile of `tiles` for the tile at `(x, y)` within the bounds, by
-    /// which of its neighbours `joined` sets, past the edge set, and its
-    /// place in a square of `period` (D-147).
+    /// which of its neighbours `joined` sets, past the edge set, those at its
+    /// corners too if the family has such tiles, and its place in a square of `period` (D-147).
     fn by_neighbours(
         &self,
         tiles: &[u16],
@@ -1961,6 +1977,11 @@ impl Scene {
             | usize::from(set(x + 1, y)) << 1
             | usize::from(set(x, y + 1)) << 2
             | usize::from(set(x - 1, y)) << 3;
+        let corners = CORNERS
+            .iter()
+            .filter(|_| tiles.len() > 16 * period * period)
+            .filter(|(.., (dx, dy))| set(x + dx, y + dy));
+        let mask = corners.fold(mask, |mask, it| mask | it.0);
         let wrap = |at: i64| {
             usize::try_from(at.rem_euclid(i64::try_from(period).unwrap_or(1))).unwrap_or(0)
         };
@@ -2606,6 +2627,7 @@ mod tests {
                     name: name.clone(),
                     color: (0, 0, 0, 0),
                     bounds: None,
+                    stands: false,
                 })
                 .collect(),
             ..tileset()
@@ -2739,6 +2761,7 @@ mod tests {
                     name: (*name).to_string(),
                     color: (0, 0, 0, 0),
                     bounds: None,
+                    stands: false,
                 })
                 .collect(),
             ..tileset()
@@ -2884,6 +2907,7 @@ mod tests {
                     name: (*name).to_string(),
                     color: (0, 0, 0, 0),
                     bounds: None,
+                    stands: false,
                 })
                 .collect(),
             ..tileset()
@@ -3097,6 +3121,7 @@ mod tests {
             name: name.to_string(),
             color: (0, 0, 0, 0),
             bounds,
+            stands: false,
         };
         let tiles = Tileset {
             tiles: vec![
@@ -4418,6 +4443,7 @@ mod tests {
                     name: name.clone(),
                     color: (0, 0, 0, 0),
                     bounds: None,
+                    stands: false,
                 })
                 .collect(),
             ..tileset()
@@ -4532,6 +4558,7 @@ mod tests {
             name: name.to_string(),
             color: (0, 0, 0, 0),
             bounds: None,
+            stands: false,
         };
         let names = ["empty", "table", "seat", "seat-n", "seat-e", "seat-w"];
         let tiles = Tileset {
@@ -4592,6 +4619,7 @@ mod tests {
             name,
             color: (0, 0, 0, 0),
             bounds: None,
+            stands: false,
         };
         let doors = (0..16).map(|mask| format!("door-{mask}-0"));
         let tiles = Tileset {

@@ -1,13 +1,15 @@
 // A thing that walks the grid: its tile and level, and a step every
-// `period` ticks, `wait` ticks from now. The walk system moves it toward
+// `period` ticks, longer when diagonal, limping or tired, `wait` ticks
+// from now, of the `pace` its last one takes (D-598). The walk system moves it toward
 // its Destination round whatever blocks the way, and notes the last
 // step it took, each of `step_x` and `step_y` -1, 0 or 1, so that it can
 // be drawn walking from the tile it left (D-74, D-84), and whether it
 // `moved` onto its tile this tick, for what a step does read the tick
 // after: soaks its feet, leaves a wet print, slips (D-218).
-(name: "Walker", version: 4, fields: [
+(name: "Walker", version: 5, fields: [
     (name: "x", kind: I32), (name: "y", kind: I32),
     (name: "period", kind: U32), (name: "wait", kind: U32),
     (name: "step_x", kind: I32), (name: "step_y", kind: I32),
     (name: "z", kind: I32), (name: "moved", kind: Bool),
+    (name: "pace", kind: U32),
 ])

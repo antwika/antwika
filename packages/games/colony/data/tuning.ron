@@ -334,6 +334,8 @@
     // Each blood on the floor a dwarf sees, a tick, of as many as
     // `blood_seen`, every `blood_every` ticks (D-433, D-435).
     "saw_blood": -1, "blood_seen": 2, "blood_every": 8,
+    // A brawl one is by, as often (D-600).
+    "saw_brawl": -3,
     // Awake on the surface, at work or idle, what it sinks a dwarf every
     // `outdoors_every` (D-463), a little faster than a mood ebbs back, a point
     // every eight ticks: a dwarf dislikes the surface, and is the

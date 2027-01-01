@@ -50,7 +50,7 @@ use common_components::kinds::Kinds;
 use common_components::rules::{entity, value_mut};
 use common_components::terrain::{SIDE, Spot, chunk_of};
 use common_components::{
-    Attached, Container, Deed, Grip, Hand, Lock, Position, Stack, Tile, Walker,
+    Attached, Container, Deed, Grip, Hand, Knock, Lock, Position, Stack, Tile, Walker,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -383,6 +383,7 @@ antwika_abi::reads! {
         rest: crate::Rest,
         air: crate::Air,
         vital: crate::Vital,
+        knock: crate::Knock,
     }
 }
 
@@ -428,6 +429,17 @@ impl CpuKernel for Grasp {
             .map(|(slot, words)| (slot, Tile::read(words)))
             .collect();
         let links = Links::new(attached.slots, attached.values, generations);
+        // What was knocked about (D-601) is there before any hand takes it.
+        for &slot in reading.knock.slots {
+            let to = reading.knock.get(slot).map(Knock::read);
+            let to = to.filter(|_| links.of(slot).is_some_and(|link| link.how == LOOSE));
+            let to = to.map(|Knock { x, y, z }| Tile { x, y, z });
+            let moved = to.zip(value_mut(tiles, slot)).map(|(tile, words)| {
+                tile.write(words);
+                (slot, tile)
+            });
+            placed.extend(moved);
+        }
         let living = Living::shared(frame, &links, healths, reading.vital);
         let mut scene = Scene {
             links,

@@ -62,13 +62,13 @@ use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
     Air, Attached, Basin, Body, Brawn, Chunk, Container, Deed, Destination, Drain, Drink, Ear,
     Earth, Energy, Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard,
-    Heart, Held, Hide, Kind, Lame, Leaves, Lie, Lift, Limb, Lock, Mouth, Note, Number, Pipe,
+    Heart, Held, Hide, Kind, Knock, Lame, Leaves, Lie, Lift, Limb, Lock, Mouth, Note, Number, Pipe,
     Position, Pour, Puddle, Pump, Readout, Recall, Rest, Rots, Route, Scrolls, Seep, Shove, Size,
-    Sole, Solid, Sown, Stack, Stair, Stiff, Stomach, Sweat, Tile, Upkeep, Utterance, Valve, View,
-    Vital, Vivid, Walker, Wary, Water, Wing,
+    Sole, Solid, Sown, Stack, Stair, Stiff, Stomach, Stride, Sweat, Tile, Upkeep, Utterance, Valve,
+    View, Vital, Vivid, Walker, Wary, Water, Wing,
 };
 
-static SCHEMAS: [SchemaEntry; 72] = [
+static SCHEMAS: [SchemaEntry; 74] = [
     Note::SCHEMA,
     Shove::SCHEMA,
     Vital::SCHEMA,
@@ -112,6 +112,7 @@ static SCHEMAS: [SchemaEntry; 72] = [
     Vivid::SCHEMA,
     Stack::SCHEMA,
     Kind::SCHEMA,
+    Knock::SCHEMA,
     Rots::SCHEMA,
     Brawn::SCHEMA,
     Energy::SCHEMA,
@@ -133,6 +134,7 @@ static SCHEMAS: [SchemaEntry; 72] = [
     Lie::SCHEMA,
     Lame::SCHEMA,
     Stiff::SCHEMA,
+    Stride::SCHEMA,
     Sown::SCHEMA,
     Basin::SCHEMA,
     Drain::SCHEMA,

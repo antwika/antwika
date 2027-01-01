@@ -57,6 +57,7 @@ ramp fire: 3d2225 954c29 f08a30 f5ae68 fad0a3
 
 # ---- Cloth, food and drink -----------------------------------------------------------
 ramp red: 37192a 7f2939 c9474a d95f55 eaa599
+ramp blood: 3a0f1c 7c1522 b3212b d4474a eda196
 ramp green: 27222a 3e4c39 5c8a4a 93ae7a c4d0ad
 ramp linen: 3a2b3e 887185 d9d0c0 e6dcc7 f1ead7
 ramp straw: 3b2930 8d6a50 e1c36e ebd491 f4e5ba

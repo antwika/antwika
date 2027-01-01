@@ -1,8 +1,8 @@
 //! The `injury` system.
 
 use colony_core::injury::{
-    ACHE, BROKEN, FAILING, Healing, InjuryReads, InjuryWrites, bleeds, chronic, drains,
-    needs_tending, supply_for,
+    ACHE, BROKEN, FAILING, Healing, InjuryReads, InjuryWrites, bleeds, chronic, drains, drips,
+    needs_tending, shed, supply_for,
 };
 use colony_core::tuning::tuned;
 #[allow(unused_imports)]
@@ -47,11 +47,12 @@ impl CpuKernel for Injure {
         // A cut bleeds till it clots, `clots` ticks (D-484).
         let clots: u32 = tuned(kernel, "clots")?;
         let bleed_every = tuned::<u64>(kernel, "bleed_every")?.max(1);
-        // A drop lies `drop_lasts`; blood shed again where blood lies
-        // pools, `blood_lasts` more, up to `pool_lasts` (D-433).
+        // A drop lies `drop_lasts`; each more where blood lies `blood_lasts`
+        // longer, up to `pool_lasts` (D-433, D-602).
         let blood_lasts: u32 = tuned(kernel, "blood_lasts")?;
         let drop_lasts: u32 = tuned(kernel, "drop_lasts")?;
         let pool_lasts: u32 = tuned(kernel, "pool_lasts")?;
+        let lasts = (drop_lasts, blood_lasts, pool_lasts);
         let (tick, generations, frame) = (kernel.tick(), kernel.generations(), kernel.frame());
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         // Where each body stands, and whether it sleeps in a bed.
@@ -175,9 +176,9 @@ impl CpuKernel for Injure {
             if heals {
                 wound.left = wound.left.saturating_sub(pace);
             }
-            // Bleeding, now and then, where it stands: a drop, soon dry,
-            // where none lies; where blood lies, a pool that grows and
-            // lasts, as a body that stays bleeds there again (D-433).
+            // Bleeding, now and then, where it is: drops, soon dry, one
+            // after another as it walks, a trail (D-602); more of it where
+            // it stays, and of a deep cut a pool (D-433).
             let due = tick
                 .wrapping_add(u64::from(part))
                 .is_multiple_of(bleed_every);
@@ -187,15 +188,19 @@ impl CpuKernel for Injure {
             let pooled = at
                 .and_then(|at| bloodied.get(&at).copied())
                 .and_then(|slot| value_mut(bloods, slot));
+            let roll = random_u32(seed, tick, part, 66);
             if let Some(words) = pooled {
                 let mut blood = Blood::read(words);
-                blood.left = blood.left.saturating_add(blood_lasts).min(pool_lasts);
+                blood = shed(Some(blood), drips(wound.kind), lasts, roll);
                 blood.write(words);
             } else if let Some(at) = at {
                 bloodied.insert(at, u32::MAX);
                 let (x, y, z) = at;
                 commands.push(PluginCommand::Spawn(vec![
-                    (InjuryWrites::blood, Blood { left: drop_lasts }.to_words()),
+                    (
+                        InjuryWrites::blood,
+                        shed(None, drips(wound.kind), lasts, roll).to_words(),
+                    ),
                     (InjuryWrites::tile, Tile { x, y, z }.to_words()),
                     (
                         InjuryWrites::position,

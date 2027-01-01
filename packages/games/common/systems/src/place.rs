@@ -34,10 +34,12 @@ fn middle(body: &Body) -> ((i32, i32), (Fx, Fx)) {
 
 /// A walker's tile, and how far back toward the tile it left it is
 /// drawn: all the way when it has just stepped, none when its wait is
-/// over.
+/// over, by how long that step takes. By the walker's period, one going
+/// diagonally, limping or tired, whose steps take longer, stood still at
+/// first and then slid a whole tile (D-598).
 fn walking(walker: &Walker) -> ((i32, i32), (Fx, Fx)) {
-    let left = Fx::from_int(i32::try_from(walker.wait.min(walker.period)).unwrap_or(0))
-        .checked_div(Fx::from_int(i32::try_from(walker.period).unwrap_or(0)))
+    let left = Fx::from_int(i32::try_from(walker.wait.min(walker.pace)).unwrap_or(0))
+        .checked_div(Fx::from_int(i32::try_from(walker.pace).unwrap_or(0)))
         .unwrap_or(Fx::ZERO);
     let back = |step: i32| {
         left.saturating_mul(Fx::from_int(step.clamp(-1, 1)))
@@ -151,7 +153,8 @@ mod tests {
         let walker = Walker {
             x: 5,
             y: 6,
-            period: 4,
+            period: 3,
+            pace: 4,
             wait: 1,
             step_x: 1,
             step_y: 1,
@@ -202,6 +205,31 @@ mod tests {
         let mut reads = reads;
         reads[4] = column(View::WORDS as u32, &[]);
         run_system(system.as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
+    }
+
+    /// However long it takes, diagonal, limping or stiff (D-598).
+    #[test]
+    fn draws_each_tick_of_a_step_as_far_as_any_other() {
+        for pace in [4, 5, 8, 11] {
+            let back = |wait| {
+                let walker = Walker {
+                    period: 4,
+                    pace,
+                    wait,
+                    step_x: 1,
+                    step_y: 1,
+                    ..Walker::default()
+                };
+                let (_, (dx, dy)) = walking(&walker);
+                assert_eq!(dx, dy);
+                dx.to_bits()
+            };
+            assert_eq!((back(pace), back(0)), (-(1 << 16), 0));
+            let even = (1 << 16) / i32::try_from(pace).unwrap();
+            for wait in 0..pace {
+                assert!((back(wait) - back(wait + 1) - even).abs() <= 1);
+            }
+        }
     }
 
     #[test]

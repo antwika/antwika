@@ -1,7 +1,10 @@
 //! The `melee` system.
 
 use colony_core::fray::lands;
-use colony_core::melee::{Body, MeleeReads, MeleeWrites, Move, begins, moves, numbered};
+use colony_core::melee::{
+    Body, Bystander, CHEERS, LEAVES, MeleeReads, MeleeWrites, Move, begins, moves, numbered, round,
+    step,
+};
 #[allow(unused_imports)]
 use colony_core::*;
 
@@ -22,7 +25,15 @@ use colony_core::*;
 /// it one more. Of a hundred blows, `misses` land on nothing; one in `tells`
 /// where it cannot be lived without, of a dwarf's against the wild one in
 /// `wild_tells`, and of a creature's one in `beast_tells`. One struck staggers
-/// `staggers` times in a hundred, and loses what it was about to do.
+/// `staggers` times in a hundred, and loses what it was about to do; always, if it
+/// is thrown back against what it cannot pass, which hurts half as much again; and
+/// what lies light where it stood or goes is knocked about (D-601).
+///
+/// Whoever sees a brawl within `watch_near` lets its work be (D-600): `leaves` of a
+/// hundred get away from it, fewer of the bold, children, the hurt and animals
+/// always; the others stand about it and watch, out of its way, or cheer, at one
+/// they cannot stand, and may go for that one too, half as often as a friend does.
+/// Each is at it for `lingers` ticks after.
 pub struct Fighting;
 
 /// The settings.
@@ -43,6 +54,11 @@ struct Rules {
     tells: [u32; 3],
     staggers: u32,
     fond: i32,
+    watch_near: u32,
+    leaves: u32,
+    lingers: u32,
+    bold: u32,
+    bounds: (i32, i32),
 }
 
 /// How far off those on one side still are in the fight, in tiles.
@@ -50,6 +66,8 @@ const NEAR: u32 = 7;
 /// The ticks a thing thrown takes for each tile, and how light and how heavy a
 /// thing is that one takes up to fight with, in grams.
 const FLIES: u32 = 2;
+/// The most that what lies about weighs to be knocked about, in grams.
+const KNOCKED: u64 = 8000;
 const HANDY: (u64, u64) = (150, 3000);
 
 impl CpuKernel for Fighting {
@@ -77,12 +95,17 @@ impl CpuKernel for Fighting {
             ],
             staggers: tuned(kernel, "staggers")?,
             fond: tuned(kernel, "fond")?,
+            watch_near: tuned(kernel, "watch_near")?,
+            leaves: tuned(kernel, "leaves")?,
+            lingers: tuned(kernel, "lingers")?,
+            bold: tuned(kernel, "bold")?,
+            bounds: (tuned(kernel, "width")?, tuned(kernel, "height")?),
         };
         let frailty = colony_core::aging::Frailty::of(|key| tuned(kernel, key))?;
         let reading = MeleeReads::of(kernel);
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-        let generations = kernel.generations();
+        let (generations, frame) = (kernel.generations(), kernel.frame());
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let living = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
@@ -141,6 +164,8 @@ impl CpuKernel for Fighting {
         let beast = |slot: u32| reading.beast.get(slot).map(Beast::read);
         let Some(MeleeWrites {
             fighter: fighters,
+            witness: witnesses,
+            knock: knocks,
             harm: harms,
             shove: shoves,
             ..
@@ -154,6 +179,13 @@ impl CpuKernel for Fighting {
             .collect();
         let had: BTreeSet<u32> = all.keys().copied().collect();
         let mut commands: Vec<PluginCommand> = Vec::new();
+        // What was knocked about last tick is where it came to lie.
+        for &slot in knocks.slots {
+            commands.push(PluginCommand::Remove {
+                entity: thing(slot),
+                write: MeleeWrites::knock,
+            });
+        }
         let on = |it: &Fighter| it.ended == 0;
 
         // Something of the wild that is at one, and one that fights it off: they
@@ -235,33 +267,65 @@ impl CpuKernel for Fighting {
             )]));
         }
 
-        // Friends of those who brawl take their side, once a second.
+        let mut by_it: BTreeMap<u32, Witness> = witnesses
+            .entries()
+            .map(|(slot, words)| (slot, Witness::read(words)))
+            .collect();
+        let gaped: BTreeSet<u32> = by_it.keys().copied().collect();
+
+        // Friends of those who brawl take their side, once a second; and some of
+        // those who cheer go for the one they cannot stand.
         if tick.is_multiple_of(15) {
             let brawls = all
                 .iter()
                 .filter(|(_, it)| on(it) && it.over != chronicle::ATTACKED);
             let brawls: Vec<(u32, Fighter)> = brawls.map(|(&slot, &it)| (slot, it)).collect();
+            let fonder = |who: u32, friend: u32, of: &Fighter| {
+                let foes = brawls
+                    .iter()
+                    .filter(|(_, it)| it.fight == of.fight && it.side != of.side);
+                let foes = foes.map(|(foe, _)| warmth(who, *foe)).max().unwrap_or(0);
+                warmth(who, friend).saturating_sub(foes.max(0))
+            };
             let by = entries(reading.name).map(|(slot, _)| slot);
             let by: Vec<u32> = by
                 .filter(|&slot| able(slot) && !all.contains_key(&slot))
+                // Not one that gets away from it.
+                .filter(|slot| by_it.get(slot).is_none_or(|it| it.does != LEAVES))
                 .collect();
             for who in by {
                 let dear = brawls.iter().filter(|(friend, _)| {
                     apart(who, *friend).is_some_and(|it| it <= rules.joins_near)
                 });
-                let dear = dear.map(|(friend, it)| (warmth(who, *friend), *friend, *it));
+                // By how much fonder it is of that one than of any it fights.
+                let dear = dear.map(|(friend, it)| (fonder(who, *friend, it), *friend, *it));
                 let dear = dear.max_by_key(|&(warm, friend, _)| (warm, friend));
                 let Some((warm, _, of)) = dear else { continue };
-                if warm < rules.fond || !in_hundred(who, 56, rules.joins) {
+                let other = |of: &Fighter| {
+                    let mut all = brawls.iter();
+                    all.find(|(_, it)| it.fight == of.fight && it.side != of.side)
+                        .copied()
+                };
+                let cheers = by_it.get(&who).is_some_and(|it| it.does == CHEERS);
+                let sick = brawls.iter().filter(|(foe, _)| {
+                    let near = apart(who, *foe).is_some_and(|it| it <= rules.joins_near);
+                    near && warmth(who, *foe) <= rules.hates
+                });
+                // With the side of the one against that one.
+                let sick = sick.filter_map(|foe| Some((other(&foe.1)?.1, *foe))).next();
+                let (of, foe) = if warm >= rules.fond && in_hundred(who, 56, rules.joins) {
+                    (of, other(&of))
+                } else if let Some((of, foe)) =
+                    sick.filter(|_| cheers && in_hundred(who, 62, rules.joins / 2))
+                {
+                    (of, Some(foe))
+                } else {
                     continue;
-                }
-                let foe = brawls
-                    .iter()
-                    .find(|(_, it)| it.fight == of.fight && it.side != of.side);
+                };
                 all.insert(
                     who,
                     Fighter {
-                        foe: foe.map_or(Entity::NONE, |&(foe, _)| thing(foe)),
+                        foe: foe.map_or(Entity::NONE, |(foe, _)| thing(foe)),
                         act: 0,
                         what: Entity::NONE,
                         ready: now.wrapping_add(6),
@@ -308,6 +372,110 @@ impl CpuKernel for Fighting {
             (it.ended, it.act) = (now.max(1), 0);
         }
 
+        let push = |shoves: &mut WriteColumn<'_>, slot: u32, by: (i32, i32)| {
+            let words = value_mut(shoves, slot);
+            words.into_iter().for_each(|words| {
+                let had = Shove::read(words);
+                let (dx, dy) = (had.dx.saturating_add(by.0), had.dy.saturating_add(by.1));
+                Shove { dx, dy }.write(words);
+            });
+        };
+
+        // Those by a brawl (D-600).
+        let brawls = all
+            .iter()
+            .filter(|(_, it)| on(it) && it.over != chronicle::ATTACKED);
+        let brawls: Vec<(u32, u32, Spot)> = brawls
+            .filter_map(|(&slot, it)| Some((slot, it.fight, stands(slot)?)))
+            .collect();
+        // Where there is a floor to step on, and nobody on it.
+        let fights = all.values().any(on);
+        let sight = fights.then(|| {
+            let (chunks, solids, tiles) = (reading.chunk, reading.solid, reading.tile);
+            let ground = (chunks, solids, tiles, reading.size, reading.air);
+            colony_core::feel::Sight::new(frame, ground, rules.bounds, rules.watch_near)
+        });
+        let place = |slot: u32| -> Option<Spot> {
+            let at = Tile::read(reading.tile.get(slot)?);
+            Some((at.x, at.y, at.z))
+        };
+        let bodies = entries(reading.walker).map(|(_, words)| Walker::read(words));
+        let taken: BTreeSet<Spot> = bodies
+            .filter(|_| fights)
+            .map(|it| (it.x, it.y, it.z))
+            .collect();
+        let floor = |at: Spot| sight.as_ref().is_some_and(|sight| sight.floor(at));
+        if let Some(sight) = sight.as_ref().filter(|_| !brawls.is_empty()) {
+            for (who, _) in entries(reading.dwarf) {
+                let fights = all.get(&who).is_some_and(on);
+                let fierce = beast(who).is_some_and(|it| it.fierce);
+                if fights || fierce || !living.lives(who) || asleep(who) {
+                    by_it.remove(&who);
+                    continue;
+                }
+                let Some(here) = stands(who) else { continue };
+                let near = brawls.iter().filter(|(.., at)| sight.sees(here, *at));
+                let near = near.filter_map(|&(foe, fight, _)| Some((apart(who, foe)?, foe, fight)));
+                let Some((far, foe, fight)) = near.min() else {
+                    continue;
+                };
+                let had = by_it.get(&who).filter(|it| it.fight == fight);
+                let does = had.map_or_else(
+                    || {
+                        let temper = reading.temper.get(who).map(Temper::read);
+                        let by = Bystander {
+                            frail: reading.name.get(who).is_none()
+                                || reading.youth.get(who).is_some()
+                                || reading.species.get(who).is_some()
+                                || done_in(who),
+                            bold: temper
+                                .is_some_and(|it| it.work.saturating_add(it.care) >= rules.bold),
+                            dear: {
+                                let warm = brawls.iter().filter(|it| it.1 == fight);
+                                let warm = warm.map(|it| warmth(who, it.0));
+                                let (least, most) =
+                                    warm.fold((i32::MAX, 0), |(a, b), it| (a.min(it), b.max(it)));
+                                most.saturating_sub(least.max(0)) >= rules.fond
+                            },
+                            hates: brawls
+                                .iter()
+                                .any(|it| it.1 == fight && warmth(who, it.0) <= rules.hates),
+                        };
+                        by.does(draw(who, 63), rules.leaves)
+                    },
+                    |had| had.does,
+                );
+                let it = Witness {
+                    fight,
+                    does,
+                    of: thing(foe),
+                    until: now.wrapping_add(rules.lingers),
+                };
+                by_it.insert(who, it);
+                let still = reading
+                    .walker
+                    .get(who)
+                    .is_some_and(|words| Walker::read(words).wait == 0);
+                let leaves = does == LEAVES;
+                // Out of its way; or a little nearer, to see.
+                let nearer = !leaves && far > 3 && draw(who, 64) % 4 == 0;
+                if still && (leaves || far < 2 || nearer) {
+                    let open = |(x, y): (i32, i32)| {
+                        let at = (x, y, here.2);
+                        sight.floor(at) && !taken.contains(&at)
+                    };
+                    let from: Vec<(i32, i32)> = brawls
+                        .iter()
+                        .filter(|(.., at)| at.2 == here.2)
+                        .map(|(.., at)| (at.0, at.1))
+                        .collect();
+                    let way = step((here.0, here.1), &from, nearer, &open);
+                    way.into_iter().for_each(|way| push(shoves, who, way));
+                }
+            }
+        }
+        by_it.retain(|_, it| it.until.wrapping_sub(now) < u32::MAX / 2 && it.until != now);
+
         // Each does what it is at, and then takes up something else.
         let slots: Vec<(u32, Fighter)> = all
             .iter()
@@ -319,14 +487,6 @@ impl CpuKernel for Fighting {
             .filter(|(_, it)| on(it))
             .map(|(&slot, it)| (slot, (it.fight, it.side, it.act)))
             .collect();
-        let push = |shoves: &mut WriteColumn<'_>, slot: u32, by: (i32, i32)| {
-            let words = value_mut(shoves, slot);
-            words.into_iter().for_each(|words| {
-                let had = Shove::read(words);
-                let (dx, dy) = (had.dx.saturating_add(by.0), had.dy.saturating_add(by.1));
-                Shove { dx, dy }.write(words);
-            });
-        };
         // Each blow that lands: on whom, by whom, how hard, and with what.
         let mut blows: Vec<(u32, u32, u32, Move)> = Vec::new();
         for (slot, mut it) in slots {
@@ -421,10 +581,9 @@ impl CpuKernel for Fighting {
                     loose && may && (HANDY.0..=HANDY.1).contains(&one)
                 });
                 by.filter(|&item| {
-                    let at = reading.tile.get(item).map(Tile::read);
-                    at.is_some_and(|at| {
-                        let near = at.x.abs_diff(here.0).max(at.y.abs_diff(here.1)) <= 1;
-                        near && at.z == here.2
+                    place(item).is_some_and(|at| {
+                        let near = at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)) <= 1;
+                        near && at.2 == here.2
                     })
                 })
                 .min()
@@ -442,6 +601,10 @@ impl CpuKernel for Fighting {
                     .iter()
                     .any(|&part| column.get(part).is_some() && whole(part))
             };
+            let still = reading
+                .walker
+                .get(slot)
+                .is_none_or(|words| Walker::read(words).wait == 0);
             let body = Body {
                 hands: u32::try_from(hands.len()).unwrap_or(0),
                 free: held.is_none(),
@@ -452,21 +615,32 @@ impl CpuKernel for Fighting {
                 finds: finds.is_some(),
                 apart: far,
                 ready: now.wrapping_sub(it.ready) < u32::MAX / 2,
+                steps: brawl && still,
             };
             // A breath between one thing and the next, on its guard; the longer
             // while it is not ready to strike.
-            let breath = if body.ready { 2 } else { 8 };
+            let breath = match (body.ready, brawl) {
+                (true, true) => 1,
+                (false, true) => 3,
+                (true, _) => 2,
+                _ => 8,
+            };
             let next = body.picks(draw(slot, 57));
             let next = next.filter(|_| draw(slot, 58).is_multiple_of(breath));
-            let still = reading
-                .walker
-                .get(slot)
-                .is_none_or(|words| Walker::read(words).wait == 0);
             let Some(next) = next else {
                 it.act = 0;
-                // Too far off to do anything, one who brawls goes nearer.
+                // Too far off to do anything, one who brawls goes nearer; and off the
+                // other's tile.
                 if brawl && far > 1 && still {
                     push(shoves, slot, toward);
+                } else if far == 0 && still && slot > foe {
+                    let open = |(x, y): (i32, i32)| {
+                        let at = (x, y, here.2);
+                        floor(at) && !taken.contains(&at)
+                    };
+                    let about = (there.0, there.1);
+                    let way = round((here.0, here.1), about, draw(slot, 61), &open);
+                    way.into_iter().for_each(|way| push(shoves, slot, way));
                 }
                 all.insert(slot, it);
                 continue;
@@ -492,13 +666,17 @@ impl CpuKernel for Fighting {
             if next.number == moves::LUNGE + 1 && far == 2 && still {
                 push(shoves, slot, toward);
             }
-            if next.number == moves::WEAVE + 1 && still && draw(slot, 59) % 3 == 0 {
-                let aside = if draw(slot, 61) % 2 == 0 {
-                    (toward.1, toward.0.saturating_neg())
-                } else {
-                    (toward.1.saturating_neg(), toward.0)
+            let steps = next.number == moves::CIRCLE + 1
+                || next.number == moves::WEAVE + 1
+                    && draw(slot, 59) % 3 < if brawl { 2 } else { 1 };
+            if steps && still {
+                let open = |(x, y): (i32, i32)| {
+                    let at = (x, y, here.2);
+                    floor(at) && !taken.contains(&at)
                 };
-                push(shoves, slot, aside);
+                let about = (there.0, there.1);
+                let way = round((here.0, here.1), about, draw(slot, 61), &open);
+                way.into_iter().for_each(|way| push(shoves, slot, way));
             }
             all.insert(slot, it);
         }
@@ -514,6 +692,23 @@ impl CpuKernel for Fighting {
             }
             let hard = arm.saturating_mul(act.power) / 100;
             let hard = hard.saturating_mul((draw(striker, 43) % 101).saturating_add(50)) / 100;
+            // Into what is behind it, if it is thrown back and cannot go (D-601).
+            let thrown = in_hundred(victim, 45, act.push);
+            let back = stands(striker).zip(stands(victim)).filter(|_| thrown);
+            let back = back.map(|(from, to)| {
+                let away = |to: i32, from: i32| to.saturating_sub(from).signum();
+                (to, (away(to.0, from.0), away(to.1, from.1)))
+            });
+            let behind = back.map(|(at, by)| {
+                let (x, y) = (at.0.saturating_add(by.0), at.1.saturating_add(by.1));
+                (x, y, at.2)
+            });
+            let thuds = behind.is_some_and(|at| !floor(at));
+            let hard = if thuds {
+                hard.saturating_mul(3) / 2
+            } else {
+                hard
+            };
             let hard = hard.max(1);
             let parts = sound(victim);
             let vital = parts.iter().copied();
@@ -537,17 +732,48 @@ impl CpuKernel for Fighting {
             it.harm = it.harm.saturating_add(hard);
             let it = all.entry(victim).or_default();
             it.hit = now.max(1);
-            if on(it) && in_hundred(victim, 44, rules.staggers) {
-                let reels = numbered(moves::REEL + 1).map_or(0, |reel| reel.after);
-                it.act = moves::REEL + 1;
+            if on(it) && (thuds || in_hundred(victim, 44, rules.staggers)) {
+                let falls = if thuds {
+                    moves::FLOORED + 1
+                } else {
+                    moves::REEL + 1
+                };
+                let reels = numbered(falls).map_or(0, |reel| reel.after);
+                it.act = falls;
                 (it.since, it.lands, it.what) = (now, now, Entity::NONE);
                 it.until = now.wrapping_add(reels);
             }
-            if in_hundred(victim, 45, act.push)
-                && let Some((from, to)) = stands(striker).zip(stands(victim))
-            {
-                let away = |to: i32, from: i32| to.saturating_sub(from).signum();
-                push(shoves, victim, (away(to.0, from.0), away(to.1, from.1)));
+            if let Some((_, by)) = back {
+                push(shoves, victim, by);
+            }
+            // What lies where it stood, and where it goes, is knocked about.
+            let items = reading.stack.slots.iter().copied();
+            for item in items.filter(|_| back.is_some()) {
+                let at = place(item);
+                let Some(at) = at
+                    .filter(|&at| back.is_some_and(|(stood, _)| stood == at) || behind == Some(at))
+                else {
+                    continue;
+                };
+                let loose = links.of(item).is_some_and(|link| link.how == LOOSE);
+                if !loose || catalogue.weight(item) > KNOCKED {
+                    continue;
+                }
+                // Somewhere near that it can come to lie.
+                let ways = (-2..=2_i32).flat_map(|x| (-2..=2_i32).map(move |y| (x, y)));
+                let to = ways.filter(|&way| way != (0, 0));
+                let to = to.map(|(x, y)| (at.0.saturating_add(x), at.1.saturating_add(y), at.2));
+                let to = to.filter(|&to| {
+                    floor(to) && sight.as_ref().is_some_and(|sight| sight.sees(at, to))
+                });
+                let to: Vec<Spot> = to.collect();
+                let roll = usize::try_from(draw(item, 65)).unwrap_or(0);
+                let to = roll.checked_rem(to.len()).and_then(|nth| to.get(nth));
+                commands.extend(to.map(|&(x, y, z)| PluginCommand::Insert {
+                    entity: thing(item),
+                    write: MeleeWrites::knock,
+                    value: Knock { x, y, z }.to_words(),
+                }));
             }
             // The first bite in a while is told of.
             if wild {
@@ -555,6 +781,25 @@ impl CpuKernel for Fighting {
                 let before = chronicle::known(reading.note, &told, 1800);
                 let told = (!before).then(|| vec![(MeleeWrites::note, told.to_words())]);
                 commands.extend(told.map(PluginCommand::Spawn));
+            }
+        }
+
+        for &slot in gaped.iter().filter(|slot| !by_it.contains_key(slot)) {
+            commands.push(PluginCommand::Remove {
+                entity: thing(slot),
+                write: MeleeWrites::witness,
+            });
+        }
+        for (&slot, it) in &by_it {
+            if gaped.contains(&slot) {
+                let words = value_mut(witnesses, slot);
+                words.into_iter().for_each(|words| it.write(words));
+            } else {
+                commands.push(PluginCommand::Insert {
+                    entity: thing(slot),
+                    write: MeleeWrites::witness,
+                    value: it.to_words(),
+                });
             }
         }
 

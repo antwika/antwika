@@ -1,0 +1,6 @@
+// Something lying loose knocked to another tile (D-601), as by a fight over it:
+// where to. `grasp` moves it there, and whatever knocked it takes this off it the
+// tick after.
+(name: "Knock", version: 1, fields: [
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+])

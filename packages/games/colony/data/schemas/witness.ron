@@ -1,0 +1,8 @@
+// One by a brawl it is not in (D-600), and what it does about it: which `fight`,
+// as the `Fighter`s of it have it; what it `does`, 1 watches, 2 gets away from it,
+// 3 cheers, at one in it it cannot stand; the one of those at it nearest, `of`; and
+// the tick it is over it, `until`, while after which it goes back to its own.
+(name: "Witness", version: 1, fields: [
+    (name: "fight", kind: U32), (name: "does", kind: U32),
+    (name: "of", kind: Entity), (name: "until", kind: U32),
+])

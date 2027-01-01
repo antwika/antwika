@@ -6,6 +6,7 @@
 pub(crate) mod letters;
 
 use crate::card::{Faces, Look, popped};
+use crate::vary::mixed;
 use antwika_render_wgpu::appearance::Tone;
 use antwika_render_wgpu::overlay::Overlay;
 use letters::Inks;
@@ -493,6 +494,113 @@ pub(crate) fn mole(overlay: &mut Overlay, at: (f32, f32), size: f32, tone: Tone,
     );
 }
 
+/// A frame of lace about what is calm and sweet (D-603): half rounds along all four
+/// sides, in the soft colours of its tone, which sway a little.
+pub(crate) fn lace(overlay: &mut Overlay, tone: Tone, (age, k): (f32, f32), size: (f32, f32)) {
+    let share = (age / 0.6).clamp(0.0, 1.0) * 0.85;
+    let (one, two) = match tone {
+        Tone::Warm => ([255, 196, 214], [255, 236, 242]),
+        Tone::Funny => ([255, 226, 150], [255, 246, 214]),
+        Tone::Grand => ([255, 214, 120], [255, 244, 200]),
+        _ => ([178, 224, 236], [226, 246, 250]),
+    };
+    let wide = 22.0 * k;
+    let (across, down) = ((size.0 / wide).ceil(), (size.1 / wide).ceil());
+    // Within the bars above and below.
+    let bar = 18.0 * k;
+    let mut round = |at: (f32, f32), nth: u32| {
+        let ink = if nth.is_multiple_of(2) { one } else { two };
+        let grown = 1.0 + 0.08 * (age * 2.0 + nth as f32 * 0.9).sin();
+        // A round of bars, to the pixel.
+        for row in -3..=3_i8 {
+            let row = f32::from(row);
+            let half = (12.5 - row * row).max(0.0).sqrt() * 3.0 * k * grown;
+            let y = at.1 + (row - 0.5) * 3.0 * k;
+            let color = [ink[0], ink[1], ink[2], (share * 255.0) as u8];
+            overlay.fill((at.0 - half, y), (half * 2.0, 3.0 * k), color);
+        }
+    };
+    for nth in 0..=across as u32 {
+        let x = nth as f32 * size.0 / across;
+        round((x, bar), nth);
+        round((x, size.1 - bar), nth + 1);
+    }
+    for nth in 1..down as u32 {
+        let y = nth as f32 * size.1 / down;
+        round((0.0, y), nth);
+        round((size.0, y), nth + 1);
+    }
+}
+
+/// How long what hit the glass is on it, in seconds.
+const RUNS_DOWN: f32 = 4.5;
+
+/// A white flash, and blood on the glass of the camera, `gore` of it: splats that run
+/// down, and are wiped by and by (D-603).
+pub(crate) fn splatter(overlay: &mut Overlay, gore: f32, (age, k): (f32, f32), size: (f32, f32)) {
+    if !(0.0..RUNS_DOWN).contains(&age) {
+        return;
+    }
+    let flash = (1.0 - age / 0.14).max(0.0);
+    overlay.fill((0.0, 0.0), size, [255, 255, 255, (flash * 235.0) as u8]);
+    let red = (1.0 - age / 0.9).max(0.0) * 0.34 * gore.min(1.0);
+    overlay.fill((0.0, 0.0), size, [170, 10, 20, (red * 255.0) as u8]);
+    let gone = ((RUNS_DOWN - age) / 1.2).min(1.0);
+    let drawn = |nth: u32, salt: u32| (mixed(nth * 31 + salt) % 1000) as f32 / 999.0;
+    let px = 3.0 * k;
+    let inks = [[124, 21, 34], [179, 33, 43]];
+    for nth in 0..(4.0 + gore.min(1.5) * 14.0) as u32 {
+        // One after another, and about the edges more than in the middle.
+        let since = age - drawn(nth, 1) * 0.16;
+        if since < 0.0 {
+            continue;
+        }
+        let turn = drawn(nth, 2) * std::f32::consts::TAU;
+        let far = 0.3 + drawn(nth, 3) * 0.26;
+        let at = (
+            size.0 * (0.5 + turn.cos() * far),
+            size.1 * (0.5 + turn.sin() * far),
+        );
+        let large = 2.5 + drawn(nth, 4) * drawn(nth, 4) * 8.0;
+        let grown = large * (since / 0.07).min(1.0);
+        let ran = (since * (0.4 + drawn(nth, 5)) * large * 1.6).min(large * 6.0);
+        // One round, others half in it, and drops thrown out of it, long the way
+        // they went.
+        let mut rounds = vec![((0.0, 0.0), grown)];
+        for bit in 0..9_u32 {
+            let lot = nth * 131 + bit;
+            let way = (bit as f32 + drawn(lot, 6)) / 9.0 * std::f32::consts::TAU;
+            let out = if bit % 3 == 0 { 1.5 } else { 0.85 } + drawn(lot, 7) * 0.3;
+            let size = if bit % 3 == 0 { 0.16 } else { 0.42 } + drawn(lot, 8) * 0.16;
+            rounds.push((
+                (way.cos() * out * grown, way.sin() * out * grown),
+                size * grown,
+            ));
+        }
+        for (edge, [r, g, b]) in [1.0, 0.0].into_iter().zip(inks) {
+            let ink = [r, g, b, (gone * 255.0) as u8];
+            for &((east, south), reach) in &rounds {
+                let reach = reach + edge;
+                let rows = reach.ceil() as i32;
+                for row in -rows..=rows {
+                    let high = row as f32;
+                    let half = (reach * reach - high * high).max(0.0).sqrt().round();
+                    if half > 0.0 {
+                        let (x, y) = ((east - half).round(), south.round() + high);
+                        let place = (at.0 + x * px, at.1 + y * px);
+                        overlay.fill(place, (half * 2.0 * px, px), ink);
+                    }
+                }
+            }
+            if large > 4.0 {
+                let wide = 2.0 + edge * 2.0;
+                let place = (at.0 - wide * px / 2.0, at.1);
+                overlay.fill(place, (wide * px, (ran + edge) * px), ink);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -509,6 +617,37 @@ mod tests {
         Tone::Warm,
         Tone::Grand,
     ];
+
+    #[test]
+    fn lace_is_about_what_is_sweet_and_blood_on_the_glass_runs_and_goes() {
+        let size = (320.0, 240.0);
+        for tone in TONES {
+            let mut overlay = Overlay::default();
+            lace(&mut overlay, tone, (1.0, 1.0), size);
+            let about = |at: (f32, f32)| {
+                at.0 < 30.0 || at.1 < 30.0 || at.0 > size.0 - 30.0 || at.1 > size.1 - 40.0
+            };
+            assert!(!overlay.quads().is_empty());
+            assert!(
+                overlay.quads().iter().all(|quad| about(quad.at)),
+                "{tone:?}"
+            );
+        }
+        let blood = |gore: f32, age: f32| {
+            let mut overlay = Overlay::default();
+            splatter(&mut overlay, gore, (age, 1.0), size);
+            overlay.quads().to_vec()
+        };
+        assert!(blood(1.0, -0.1).is_empty() && blood(1.0, RUNS_DOWN).is_empty());
+        // It is white at first; then there is the more blood, the more there was.
+        assert!(blood(1.0, 0.0)[0].color[3] > 200 && blood(1.0, 1.0)[0].color[3] == 0);
+        assert!(blood(1.0, 1.0).len() > blood(0.2, 1.0).len());
+        let low = |age: f32| {
+            let quads = blood(1.0, age).into_iter().skip(2);
+            quads.map(|quad| quad.size.1).fold(0.0, f32::max)
+        };
+        assert!(low(2.0) > low(0.5));
+    }
 
     #[test]
     fn every_drawing_is_made_of_colours_there_are_and_moves_and_goes() {

@@ -12676,6 +12676,55 @@ The owner asked that a 3D artist be able to work on the art one day.
   key, the ground slanting, walls as blocks and shadows from the torches. The owner
   would have the normal view only, so it was taken out again, all of it. It is in the
   history, in v1.55.0, if it is ever wanted.
+- **D-598: a step is drawn evenly, however long it takes.** A diagonal step takes 1.4
+  times a straight one, and one limping, tired, stiff or squeezing past twice or more,
+  but where a walker is drawn was told by its period alone: it stood still for the rest
+  and then slid a whole tile, stop and go, which the channel's camera showed most.
+  The walker now keeps the `pace` of its last step, and is drawn by that. The `Walker`
+  schema is at version 5: snapshots from before do not load.
+- **D-599: shadows, and blood that joins.** What stands, a creature or a thing, throws
+  a shadow over the floor: from the two lights nearest it, away from each, or from the
+  sun on the surface. It is the thing's own picture taken as solid, a slice at each
+  height moved the farther the higher it is, lighter with distance; laid down flat as
+  a picture it looked cut out. No light goes through rock or walls: behind them there
+  is but what is thrown back. A pool of blood joins the blood beside it at its corners
+  too (`nesw+` in `autotiles.txt`), and its edge is made for the whole shape, so that
+  there is none where two tiles meet. Drops thrown in a fight are to the same pixel
+  and of the same reds, and those that touch make one. Walking, a body rises and falls
+  three pixels at two steps a tile; it was one pixel at four, and seemed to slide.
+- **D-600: a brawl is everybody's business.** Whoever sees one within 8 tiles lets its
+  work be (`Witness`), but for a need that cannot wait or somebody to help. Most stand
+  about it, out of its way, and look; some get away, children, the hurt and animals
+  always, the bold seldom; one that cannot stand one of them cheers, and may go for
+  that one. A friend takes a side only if it is clearly fonder of it than of the other:
+  before, founders all alike fond of each other joined whoever was nearest. It sinks
+  the mood of those who watch, twice as much of those who leave.
+- **D-601: brawls use the room there is.** Those who fight go round each other and back,
+  lunge in, and slam each other: thrown back against what it cannot pass, one is hurt
+  half as much again and staggers. What lies light where they stand is knocked about
+  (`Knock`, done by `grasp`, as only one system may move things). Blows are quicker,
+  and go farther toward the other. Two no longer fight on one tile.
+- **D-602: blood by how much there is.** A wound that bleeds drips every 12 ticks,
+  wherever its owner is, so that even one lightly cut leaves a trail. What lies on a
+  tile is a drop, spots, a splash or a pool by how much has fallen there; a lesser cut
+  makes no more than spots. Drops dry in a minute, and nobody minds
+  them or mops them up: of a splash and a pool they do.
+- **D-603: sweet, and then BAM.** The owner would have a strong contrast between what
+  is calm and what is extreme, as in Happy Tree Friends. What Deep TV and the dwarves
+  say is short, a beat a line, cute till it is not; a report has four lines at the
+  most, and a line stays on for less long. What is sweet has lace about it. What draws
+  much blood (`bursts`, 30 drops and more) has a white flash, blood on the glass of the
+  camera that runs down, words of its own (`gory`), and pieces (`Gibs`) among the more
+  blood there is.
+
+- **D-604: walking, running, skipping.** A dwarf runs, nearly twice as fast, when what it
+  is at cannot wait, and a very happy one skips along for a spell of twenty seconds now
+  and then, a fifth faster; a glad child does so more often than not (`Stride`). The
+  faster it goes, the more a step tires it, and one weak or limping walks. What one has
+  in a hand it bears before it, and no longer out to its side. Now and then one with
+  nothing at hand sits on the ground for a breather, oftener if it is weary; one that
+  slips or is pushed over sits where it fell a moment, and so does one thrown against a
+  wall in a brawl.
 
 ## Open questions
 

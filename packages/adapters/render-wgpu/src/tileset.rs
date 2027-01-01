@@ -18,6 +18,9 @@ pub struct TileInfo {
     /// last column and row of pixels not clear (D-375).
     #[serde(default)]
     pub bounds: Option<(u8, u8, u8, u8)>,
+    /// Whether it stands up from the floor, and throws a shadow (D-599).
+    #[serde(default)]
+    pub stands: bool,
 }
 
 /// A tileset: a PNG atlas `columns` tiles wide, and its tiles in index

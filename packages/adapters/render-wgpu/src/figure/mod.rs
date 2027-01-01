@@ -117,6 +117,10 @@ pub struct Fights {
     pub moves: Vec<(String, f32, f32)>,
     /// The number of the move that lets the thing fly.
     pub throws: u32,
+    /// Those by it (D-600): a component, its field of whom each looks at, that of
+    /// what it does, and the clip of each, by its number; none, that it stands.
+    #[serde(default)]
+    pub by: Option<(String, String, String, Vec<String>)>,
 }
 
 /// What something is from so much up, the most first.
@@ -155,6 +159,9 @@ pub struct Figure {
     pub there: String,
     /// The component and field that say it sleeps.
     pub sleeps: Option<(String, String)>,
+    /// How it goes about (D-604): a component, its field of that, and the clip of
+    /// each way by its number, walking first.
+    pub gaits: Option<(String, String, Vec<String>)>,
     /// The component of one that is dead.
     pub falls: String,
     /// The tile it works: a component, its fields across and down, and the
@@ -926,6 +933,7 @@ pub(crate) mod tests {
             since: "since", lands: "lands", until: "until", what: "what",
             moves: [("guard", 0.0, 0.0), ("punch", 0.4, 0.0), ("throw", 0.0, 0.0), ("weave", 0.0, 0.5)],
             throws: 2,
+            by: Some(("Watch", "of", "does", ["", "punch"])),
         )),
         wounds: Some(("Wound", "kind", 2, "gore")),
         gear: Some((

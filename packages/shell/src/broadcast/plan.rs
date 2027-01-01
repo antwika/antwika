@@ -393,6 +393,7 @@ impl Director {
             tiles: WALKS,
             weight: 48,
             shake: 0.0,
+            gore: 0.0,
             age: 0.0,
             lasts,
         });
@@ -756,6 +757,7 @@ impl Director {
             tiles: TILES,
             weight: 20,
             shake: 0.0,
+            gore: 0.0,
             age: 0.0,
             lasts,
         });

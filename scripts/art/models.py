@@ -502,23 +502,29 @@ class Tiles(Compiler):
         return found
 
 
-def sheeted(folder=MODELS, palette=f"{DATA}/art/palette.txt", figures=FIGURES):
-    """The sprites of every sheet there is a model of, as the game's painter reads
-    them."""
+def sheets(folder=MODELS, palette=f"{DATA}/art/palette.txt", figures=FIGURES):
+    """The sprites of every sheet there is a model of, each by its name as the game's
+    painter reads it."""
     with open(palette) as file:
         ramps = re.findall(r"(?m)^ramp (\w+):", file.read())
     with open(figures) as file:
         _, creatures = game(file.read())
-    made = ""
+    made = {}
     for name in sorted(os.listdir(folder)):
         stem = name[:-4]
         if not name.endswith(".glb") or stem == TOOLS or stem in creatures:
             continue
         try:
-            sprites = Tiles(ramps + ["ink", "glint"]).sprites(*read(os.path.join(folder, name)))
+            made[stem] = Tiles(ramps + ["ink", "glint"]).sprites(*read(os.path.join(folder, name)))
         except ModelError as error:
             raise ModelError(f"{folder}/{name}: {error}") from None
-        made += f"{quoted(stem)}: {{\n{''.join(text for _, text in sorted(sprites.items()))}}},\n"
+    return made
+
+
+def sheeted(*where):
+    """`sheets` as one text."""
+    made = "".join(f"{quoted(stem)}: {{\n{''.join(text for _, text in sorted(sprites.items()))}}},\n"
+                   for stem, sprites in sheets(*where).items())
     return f"{{\n{made}}}\n"
 
 

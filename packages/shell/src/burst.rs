@@ -30,9 +30,14 @@ const SOUNDS: [&str; 8] = [
     "POW!", "BAM!", "CRACK!", "OOF!", "THUD!", "SMACK!", "KRAK!", "WHAM!",
 ];
 
+/// The red of blood, as it lies in the world's own pools, and that of its edge.
+const BLOOD: [u8; 3] = [179, 33, 43];
+const EDGE: [u8; 3] = [124, 21, 34];
+
 fn colours(burst: Burst) -> [[u8; 3]; 3] {
     match burst {
-        Burst::Blood => [[196, 24, 32], [150, 12, 24], [226, 58, 52]],
+        Burst::Blood => [BLOOD, BLOOD, [212, 71, 74]],
+        Burst::Gibs => [[206, 74, 84], [240, 226, 206], [150, 30, 44]],
         Burst::Dust => [[176, 160, 140], [140, 126, 112], [206, 194, 172]],
         Burst::Chips => [[120, 110, 106], [84, 78, 80], [160, 150, 140]],
         Burst::Sparks => [[255, 226, 120], [255, 170, 60], [255, 250, 210]],
@@ -43,7 +48,7 @@ fn colours(burst: Burst) -> [[u8; 3]; 3] {
 
 fn lasts(burst: Burst) -> f32 {
     match burst {
-        Burst::Blood | Burst::Teeth | Burst::Hair => LIES,
+        Burst::Blood | Burst::Gibs | Burst::Teeth | Burst::Hair => LIES,
         _ => LASTS,
     }
 }
@@ -169,6 +174,41 @@ impl Sight<'_> {
         )
     }
 
+    /// The blood of `splash` that has come to lie on the floor: flat drops to the
+    /// pixel of the art, larger where more fell, those that touch one pool with
+    /// one edge about it (D-599).
+    fn pool(&self, overlay: &mut Overlay, splash: &Splash, share: f32) {
+        let pixel = self.camera.zoom / 32.0;
+        let drops = splash.bits.iter().filter(|bit| !bit.wall).map(|bit| {
+            let off = (bit.to.0 - splash.from.0).hypot((bit.to.1 - splash.from.1) * 1.8);
+            let wide = 1.0 + (drawn(bit.seed, 4) * 5.0 + 3.5 * (1.0 - off).max(0.0)).round();
+            let high = (wide * 0.62).ceil();
+            let whole = |at: f32, size: f32| (at * 32.0 - size / 2.0).round();
+            ((whole(bit.to.0, wide), whole(bit.to.1, high)), (wide, high))
+        });
+        let drops: Vec<_> = drops.collect();
+        // A bar across and a higher, narrower one, so that a drop is round.
+        let mut lay = |edge: f32, [r, g, b]: [u8; 3]| {
+            let ink = [r, g, b, (share * 255.0) as u8];
+            for &((x, y), (wide, high)) in &drops {
+                let round = f32::from(u8::from(high > 2.0));
+                // The least are all one colour.
+                if edge > 0.0 && round == 0.0 {
+                    continue;
+                }
+                let bars = [(0.0, round), (1.0, 0.0)];
+                for (aside, over) in bars.into_iter().take(1 + usize::from(round > 0.0)) {
+                    let at = (x + aside - edge, y + over - edge);
+                    let size = (wide + 2.0 * (edge - aside), high + 2.0 * (edge - over));
+                    let at = self.pixel((at.0 / 32.0, at.1 / 32.0));
+                    overlay.fill(at, (size.0 * pixel, size.1 * pixel), ink);
+                }
+            }
+        };
+        lay(1.0, EDGE);
+        lay(0.0, BLOOD);
+    }
+
     /// `splash` as it is `age` seconds after it was thrown.
     ///
     /// What still flies goes over all, on `layers.1`; what has come to lie is
@@ -181,7 +221,12 @@ impl Sight<'_> {
         let left = ((lasts(burst) - age) / 0.8).clamp(0.0, 1.0);
         let lies = age >= FLIES && lasts(burst) > LASTS;
         let overlay = if lies { &mut layers.0 } else { &mut layers.1 };
-        for bit in &splash.bits {
+        // Blood on the floor is drawn all at once.
+        let pools = lies && burst == Burst::Blood;
+        if pools {
+            self.pool(overlay, splash, left);
+        }
+        for bit in splash.bits.iter().filter(|bit| bit.wall || !pools) {
             let [r, g, b] = inks[bit.seed as usize % inks.len()];
             let mut fill = |at: (f32, f32), size: (f32, f32), share: f32| {
                 let (x, y) = self.pixel(at);
@@ -210,7 +255,8 @@ impl Sight<'_> {
             let flown = age.min(FLIES);
             let lift = (up * flown - FALLS * flown * flown / 2.0).max(0.0);
             let lift = if gone < 1.0 { lift } else { 0.0 };
-            let size = 0.03 + drawn(bit.seed, 4) * 0.055;
+            let least = if burst == Burst::Gibs { 0.07 } else { 0.03 };
+            let size = least + drawn(bit.seed, 4) * 0.055;
             let at = on(gone);
             let blood = burst == Burst::Blood;
             match (gone >= 1.0, bit.wall) {
@@ -222,8 +268,6 @@ impl Sight<'_> {
                     let run = (at.0, at.1 + long / 2.0);
                     fill(run, (size * 0.55, long), left * 0.85);
                 }
-                // On the floor it is flatter and wider: a splash.
-                (true, _) if blood => fill(at, (size * 1.6, size * 0.9), left),
                 _ => fill((at.0, at.1 - lift), (size, size), left),
             }
         }
@@ -327,7 +371,7 @@ fn hits(eyes: &Eyes<'_>) -> Vec<(Entity, u64)> {
 /// always much; and a tooth now and then, or a tuft of beard.
 fn thrown_by(own: u32) -> Vec<(Burst, u32)> {
     let mut all = vec![(Burst::Sparks, 4), (Burst::Dust, 3)];
-    all.push((Burst::Blood, [0, 4, 9, 16][own as usize % 4]));
+    all.push((Burst::Blood, [3, 9, 18, 34][own as usize % 4]));
     let torn = [(Burst::Teeth, 1), (Burst::Hair, 3), (Burst::Teeth, 2)];
     all.extend(torn.get(own as usize / 7 % 9));
     all
@@ -372,6 +416,7 @@ mod tests {
         };
         let all = [
             Burst::Blood,
+            Burst::Gibs,
             Burst::Dust,
             Burst::Chips,
             Burst::Sparks,
@@ -414,9 +459,13 @@ mod tests {
         let floor = splash.bits.iter().filter(|bit| !bit.wall);
         assert!(floor.clone().all(|bit| bit.to.1.floor() == 5.0));
         assert!(floor.count() > 3);
+        let walls = Splash {
+            bits: on_wall.iter().map(|bit| **bit).collect(),
+            ..splash.clone()
+        };
         let long = |age: f32| {
             let mut layers = <(Overlay, Overlay)>::default();
-            sight.draw(&mut layers, &splash, age);
+            sight.draw(&mut layers, &walls, age);
             let sizes = layers.0.quads().iter().map(|quad| quad.size.1);
             sizes.fold(0.0, f32::max)
         };

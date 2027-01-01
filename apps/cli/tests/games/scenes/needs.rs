@@ -1238,7 +1238,7 @@ fn blood_where_a_bleeder_stays_pools_seen_it_sinks_a_dwarf_and_one_scrubs_it_up(
     assert_eq!(pools.len(), 1, "one pool where it stands");
     assert!(pools[0].1[0] > 1200, "longer than a drop: {:?}", pools);
     // Blood in sight sinks a dwarf's mood; with none, it holds.
-    let blood = r#"(id: "blood", at: (17, 13), components: {"Blood": {"left": Int(20000)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let blood = r#"(id: "blood", at: (17, 13), components: {"Blood": {"left": Int(20000), "much": Int(40), "size": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
     let bloody = Scene::new("carry-pair").work_add(blood);
     let mood = |scene: &Scene| {
         let dwarf = scene.slot("dwarf-1");
@@ -1269,11 +1269,11 @@ fn blood_where_a_bleeder_stays_pools_seen_it_sinks_a_dwarf_and_one_scrubs_it_up(
     let (_, scrubbed) = caring.play_until(1500, |world| values(world, "Blood").is_empty());
     assert!(scrubbed, "scrubbed up");
     // A drop, soon dry of itself, it leaves be (D-443).
-    let drop = Scene(
-        caring
-            .0
-            .replacen(r#""left": Int(20000)"#, r#""left": Int(1100)"#, 1),
-    );
+    let drop = Scene(caring.0.replacen(
+        r#""left": Int(20000), "much": Int(40), "size": Int(3)"#,
+        r#""left": Int(1100), "much": Int(1), "size": Int(0)"#,
+        1,
+    ));
     let (_, scrubbed) = drop.play_until(900, |world| values(world, "Blood").is_empty());
     assert!(!scrubbed, "a drop left to dry");
 }

@@ -106,7 +106,8 @@ impl CpuKernel for Desire {
                 .filter_map(|&slot| place(slot))
                 .collect()
         };
-        let (blood, wet) = (on(reading.blood), on(reading.puddle));
+        let blood = colony_core::injury::messes(reading.blood).filter_map(place);
+        let (blood, wet): (Vec<Spot>, _) = (blood.collect(), on(reading.puddle));
         let lights = torchlight((reading.torch, reading.light, reading.tile));
         let many = |count: usize| i64::try_from(count).unwrap_or(i64::MAX);
         let felt = |from: Spot| -> i64 {

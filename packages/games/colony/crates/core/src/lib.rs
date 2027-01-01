@@ -228,9 +228,10 @@ pub use common_components::terrain::{SIDE, Spot, Terrain, chunk_of, set_rock};
 pub use common_components::{
     Air, Attached, Basin, Brawn, Chunk, Container, Deed, Destination, Drain, Drink, Ear, Earth,
     Energy, Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart,
-    Hide, Kind, Lame, Leaves, Lie, Lift, Limb, Lock, Mouth, Note, Number, Pipe, Position, Pour,
-    Puddle, Pump, Recall, Rest, Rots, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair, Stiff,
-    Stomach, Sweat, Tile, Upkeep, Utterance, Valve, Vital, Vivid, Walker, Wall, Wary, Water,
+    Hide, Kind, Knock, Lame, Leaves, Lie, Lift, Limb, Lock, Mouth, Note, Number, Pipe, Position,
+    Pour, Puddle, Pump, Recall, Rest, Rots, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair,
+    Stiff, Stomach, Stride, Sweat, Tile, Upkeep, Utterance, Valve, Vital, Vivid, Walker, Wall,
+    Wary, Water,
 };
 pub use components::{
     Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Beast, Bed, Begun, Blood, Blueprint,
@@ -241,7 +242,7 @@ pub use components::{
     Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity,
     Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Smell, Soaks, Soil, Sort,
     Species, Sprouts, Stored, Stows, Strain, Stratum, Temper, Thought, Timber, Toil, Tool, Torch,
-    Trader, Tree, Vein, Venture, Wear, Wears, Workshop, Worth, Wound, Youth,
+    Trader, Tree, Vein, Venture, Wear, Wears, Witness, Workshop, Worth, Wound, Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};

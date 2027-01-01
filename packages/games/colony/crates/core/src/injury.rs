@@ -123,6 +123,56 @@ pub fn bleeds(kind: u32, tended: bool, (age, clots): (u32, u32)) -> bool {
     !tended && (kind == DEEP_CUT || (kind == CUT && age < clots))
 }
 
+/// How much a wound of `kind` that bleeds drips at once, in drops, and how much it
+/// makes of one place at the most (D-602): a deep cut a pool, a lesser spots.
+#[must_use]
+pub fn drips(kind: u32) -> (u32, u32) {
+    if kind == DEEP_CUT { (3, 60) } else { (1, 7) }
+}
+
+/// Of what size so `much` blood is: a drop, spots, a splash or a pool.
+#[must_use]
+pub fn size(much: u32) -> u32 {
+    match much {
+        0..=2 => 0,
+        3..=7 => 1,
+        8..=19 => 2,
+        _ => 3,
+    }
+}
+
+/// Where blood lies of the column `bloods` that anybody minds, more than a few drops
+/// (D-602).
+pub fn messes(bloods: antwika_abi::kernel::ColumnRef<'_>) -> impl Iterator<Item = u32> + '_ {
+    let all = bloods.slots.iter().copied();
+    let all = all.zip(bloods.values.chunks(Blood::WORDS).map(Blood::read));
+    all.filter(|(_, it)| it.size > 1).map(|(slot, _)| slot)
+}
+
+/// The blood that lies where `had` did once `drips` more have fallen there, of `most`
+/// at the most: a drop `drop_lasts`, each more `each` longer, up to `pool_lasts`;
+/// it looks as it did, or, larger, as `roll` draws it.
+#[must_use]
+pub fn shed(
+    had: Option<Blood>,
+    (drips, most): (u32, u32),
+    (drop_lasts, each, pool_lasts): (u32, u32, u32),
+    roll: u32,
+) -> Blood {
+    let old = had.unwrap_or_default();
+    let much = old.much.max(old.much.saturating_add(drips).min(most));
+    let lasts = drop_lasts.saturating_add(much.saturating_sub(1).saturating_mul(each));
+    let size = size(much);
+    let grew = had.is_none() || size != old.size;
+    let look = size.saturating_mul(4).saturating_add(roll % 4);
+    Blood {
+        left: lasts.min(pool_lasts).max(old.left),
+        much,
+        size,
+        look: if grew { look } else { old.look },
+    }
+}
+
 /// How many ticks a wound that is `bleeding` takes to drain a point of what its
 /// body cannot live without (D-571), each wound of its own: a deep cut to
 /// `vital`, itself such a part, or not, a hand or a foot; and a lesser cut, till
@@ -178,5 +228,39 @@ antwika_abi::writes! {
         tile: crate::Tile,
         position: crate::Position,
         note: crate::Note,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blood_is_a_drop_then_spots_and_of_a_deep_cut_a_splash_then_a_pool() {
+        let lasts = (900, 500, 27000);
+        let drop = shed(None, drips(CUT), lasts, 6);
+        assert_eq!((drop.left, drop.much, drop.size, drop.look), (900, 1, 0, 2));
+        let sizes = |kind: u32| -> Vec<u32> {
+            let mut blood = None;
+            let grown = (0..30).map(|roll| {
+                let more = shed(blood, drips(kind), lasts, roll);
+                blood = Some(more);
+                more.size
+            });
+            let mut all: Vec<u32> = grown.collect();
+            all.dedup();
+            all
+        };
+        assert_eq!(sizes(CUT), [0, 1]);
+        assert_eq!(sizes(DEEP_CUT), [1, 2, 3]);
+        // No larger, it looks as it did; and a cut dries up no pool.
+        let pool = Blood {
+            left: 20000,
+            much: 40,
+            size: 3,
+            look: 13,
+        };
+        let more = shed(Some(pool), drips(CUT), lasts, 2);
+        assert_eq!((more.look, more.much), (13, 40));
     }
 }

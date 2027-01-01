@@ -348,6 +348,13 @@ fn about(
             (at.1 + down - camera.center.1) * camera.zoom + size.1 / 2.0,
         )
     };
+    // All is sweet, till it is not (D-603).
+    let flat = shot.card.is_none() && !shot.studio;
+    if shot.gore >= 0.3 {
+        variety::splatter(overlay, shot.gore, (since - HITS, k), size);
+    } else if flat && !matches!(shot.tone, Tone::Tense | Tone::Sad) {
+        variety::lace(overlay, shot.tone, (since, k), size);
+    }
     for (name, at) in shot.names.iter().filter(|_| share > 0.0) {
         let (x, y) = on_screen(*at, 1.08);
         let w = wide(name, k) + 6.0 * k;
@@ -1110,7 +1117,9 @@ mod tests {
             assert!(drawn(Tone::Warm, &[], Some("OH MY!"), "Look.").len() > plain);
             // The one it is at odds with is vexed, and no sign hides either.
             let tense = drawn(Tone::Tense, &["sweat"], None, "Look.").len();
-            assert!(tense > plain);
+            assert!(tense > drawn(Tone::Sad, &[], None, "Look.").len());
+            // Lace about what is sweet, and none about what is not (D-603).
+            assert!(plain > tense);
             // With nothing it feels, the sign says that something is up.
             let sign = drawn(Tone::Tense, &[], None, "Look.");
             assert!(sign.iter().any(|quad| quad.color == [255, 208, 64, 255]));
@@ -1201,8 +1210,10 @@ mod tests {
             overlay.quads().len()
         };
         let who = antwika_domain::entity::Entity::new(3, 0);
+        let gore = std::cell::Cell::new(0.0);
         let shot = |card: Option<card::Card>| {
-            let mut shot = Shot::of(Tone::Warm, &["\"Hm.\""], 4.0);
+            let mut shot = Shot::of(Tone::Sad, &["\"Hm.\""], 4.0);
+            shot.gore = gore.get();
             shot.event.who = who;
             shot.card = card;
             shot
@@ -1234,6 +1245,10 @@ mod tests {
         assert!(small < drawn((1280.0, 720.0), shot(None), Some(way(0, 5, 0.9))));
         for size in [(1280.0, 720.0), (360.0, 640.0)] {
             let bare = drawn(size, shot(None), None);
+            // Blood on the glass (D-603).
+            gore.set(1.0);
+            assert!(drawn(size, shot(None), None) > bare);
+            gore.set(0.0);
             for card in [&own, &list] {
                 assert!(drawn(size, shot(Some(card.clone())), None) > bare);
             }

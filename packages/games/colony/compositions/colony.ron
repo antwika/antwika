@@ -162,7 +162,7 @@
         // minutes. Against the wild a dwarf strikes every three seconds, a
         // pick's blow a sixth of its speed harder than its fists, and one in three
         // of them tells, of a creature's one in fourteen.
-        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 120, "spent": 35, "rests": 9000, "brawl_every": 9, "strike_every": 45, "fists": 6, "pick_share": 6, "heft": 400, "misses": 32, "tells": 9, "wild_tells": 3, "beast_tells": 14, "staggers": 35}),
+        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 120, "spent": 35, "rests": 9000, "brawl_every": 7, "strike_every": 45, "fists": 6, "pick_share": 6, "heft": 400, "misses": 32, "tells": 9, "wild_tells": 3, "beast_tells": 14, "staggers": 35, "watch_near": 8, "leaves": 35, "lingers": 45}),
         // Who knows of the dead, who misses them, and how grief wears off
         // (D-531 to D-533): one nothing to a dwarf weighs `stranger` on it,
         // kin `kin_grief` more. One that never came back is missed after
@@ -208,9 +208,10 @@
         // `deep_at` cuts deep, of `broken_at` breaks a bone, less bruises;
         // each heals in its time, a deep cut and a broken bone once
         // tended; a cut bleeds till it clots, `clots` ticks (D-484), a
-        // deep one till it is tended, every `bleed_every` ticks: a
-        // drop lies `drop_lasts`, blood shed again on blood `blood_lasts`
-        // more, a pool at most `pool_lasts` (D-433).
+        // deep one till it is tended, every `bleed_every` ticks, a
+        // drop or a few, a trail as it walks (D-602): a drop lies `drop_lasts`,
+        // each more on it `blood_lasts` longer, a pool at most `pool_lasts`
+        // (D-433).
         (name: "injury", config: {"bruise_at": 2, "cut_at": 8, "deep_at": 15, "broken_at": 25,
             "bruise_heal": 1800, "cut_heal": 3600, "deep_heal": 9000, "broken_heal": 18000,
             "clots": 900,
@@ -223,7 +224,7 @@
             // The ailments of old age (D-536): a chance once a year, of 1.2 in a
             // hundred for each year past its prime; eased for ten minutes by a
             // healer; an organ nobody eases fails for good in some twenty.
-            "ail_every": 3000, "ail_odds": 12, "ail_eases": 9000, "fails_every": 19, "bleed_every": 90, "drop_lasts": 1200, "blood_lasts": 9000, "pool_lasts": 27000}),
+            "ail_every": 3000, "ail_odds": 12, "ail_eases": 9000, "fails_every": 19, "bleed_every": 12, "drop_lasts": 900, "blood_lasts": 450, "pool_lasts": 27000}),
         // A step onto wet floor, or with wet feet, may slip (D-217): the
         // odds, in millionths, a point of water on the floor and on the
         // feet, and the thousandths more a kilogram carried; boots grip as
