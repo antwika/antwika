@@ -91,6 +91,10 @@ pub const LOST_EYE: u32 = 39;
 pub const LOST_HAND: u32 = 40;
 /// Lost a foot.
 pub const LOST_FOOT: u32 = 41;
+/// Punished `other`, who stole from it, with a blow or a few (D-657).
+pub const PUNISHED: u32 = 42;
+/// Was comforted by `other`, a friend, after a fight that shook it (D-658).
+pub const COMFORTED: u32 = 43;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

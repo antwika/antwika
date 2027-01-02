@@ -348,9 +348,12 @@ fn composed(edits: &[(&str, &str)]) -> (World, antwika_use_cases::wiring::Schedu
 /// How newcomers come (D-145): every ten seconds, at once, however the
 /// colony does, one more at once for each `group` of its renown, and
 /// children only to dwarves fond past `bond`.
-fn welcoming(bond: &str, group: &str) -> (World, antwika_use_cases::wiring::Schedule) {
+fn welcoming(odds: u32, bond: &str, group: &str) -> (World, antwika_use_cases::wiring::Schedule) {
     composed(&[
-        (r#""migrant_odds": 20"#, r#""migrant_odds": 1"#),
+        (
+            r#""migrant_odds": 20"#,
+            &format!(r#""migrant_odds": {odds}"#),
+        ),
         (
             r#""group_renown": 2000"#,
             &format!(r#""group_renown": {group}"#),
@@ -364,9 +367,47 @@ fn welcoming(bond: &str, group: &str) -> (World, antwika_use_cases::wiring::Sche
 }
 
 #[test]
+fn each_seed_has_founders_of_its_own_and_the_same_seed_the_same() {
+    // D-647: drawn as the colony begins, whole within a second.
+    let founded = |seed: u64| {
+        let (world, schedule) = seeded(seed, true);
+        assert!(values(&world, "Name").is_empty(), "none before it begins");
+        let world = run(world, &schedule, vec![], 12);
+        assert!(values(&world, "Founder").is_empty() && values(&world, "Arrival").is_empty());
+        let of = |component: &str| -> Vec<Vec<u32>> {
+            let all = values(&world, component).into_iter();
+            all.map(|(_, words)| words).collect()
+        };
+        // Each feels something for each other, and they are no news.
+        assert_eq!(
+            (of("Mind").len() - 2, of("Regard").len()),
+            (5, 20),
+            "and two goats"
+        );
+        assert!(of("Note").iter().all(|note| note[2] != 13), "nor news");
+        let sexes: std::collections::BTreeSet<u32> = of("Sex").iter().map(|it| it[0]).collect();
+        assert_eq!(sexes.len(), 2, "so that it may live on");
+        let names: std::collections::BTreeSet<u32> = of("Name").iter().map(|it| it[0]).collect();
+        assert_eq!(names.len(), 5, "no name twice");
+        let held: Vec<u32> = of("Role").iter().map(|it| it[0]).collect();
+        let many = |role: &str| {
+            let bit = 1 << word("roles", role);
+            held.iter().filter(|held| **held & bit != 0).count()
+        };
+        assert!(many("architect") >= 1 && many("miner") >= 2 && many("mason") >= 1);
+        ["Name", "Sex", "Age", "Temper", "Nature", "Skill", "Regard"].map(of)
+    };
+    let (one, other) = (founded(1), founded(2));
+    assert_eq!(one, founded(1));
+    for (one, other) in one.iter().zip(&other) {
+        assert_ne!(one, other);
+    }
+}
+
+#[test]
 fn a_migrant_comes_to_a_colony_that_does_well_whole_with_an_empty_purse() {
     // The colony as newcomers come at once (D-145), none born.
-    let (world, schedule) = welcoming("100000", "100");
+    let (world, schedule) = welcoming(1, "100000", "100");
     let start = coins(&world);
     let world = run(world, &schedule, vec![], 700);
     let dwarves: Vec<u32> = values(&world, "Mind")
@@ -411,14 +452,15 @@ fn two_dwarves_fond_of_each_other_have_a_child_who_plays_and_grows_up() {
     // The colony as newcomers come at once, any two dwarves with a regard
     // for each other parents (D-145).
     // One at a time (D-426): with more at once, the beds fell short of
-    // the newcomers, and none was born.
-    let (mut world, schedule) = welcoming("-100000", "1000");
+    // the newcomers, and none was born; and seldom (D-651), as a colony in a
+    // better mood drew one at every look, and had never a bed for each.
+    let (mut world, schedule) = welcoming(20, "-100000", "1000");
     let mut child = None;
     // Within four minutes: dwarves felling trees see less of each other,
     // and grow fond later (D-153); two-handed picks, set aside for other
     // work, later still (D-343): born at the 170th look, where it was
-    // within the 120th.
-    for _ in 0..360 {
+    // within the 120th; fewer hurt at heart, and washing (D-644), at the 431st.
+    for _ in 0..600 {
         world = run(world, &schedule, vec![], 60);
         if let Some((slot, _)) = values(&world, "Youth").into_iter().next() {
             child = Some(slot);

@@ -425,8 +425,10 @@
             when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most && fuel * lamp_low_parts > lamp_most",
             score: "lamp_want - away - climb"),
         (name: "tend a wound", task: "heal", places: "wounded",
-            when: "has_worker && treats && known && free",
-            score: "work + eager + role_bonus + wound_want + care - away - climb"),
+            // One cut in the heart or the head anyone may see to, but not itself
+            // (D-645).
+            when: "has_worker && treats && known && free && (not_me || !grave)",
+            score: "work + eager + role_bonus + wound_want + grave * grave_want + care - away - climb"),
         // The diagnostician's: a wound not yet looked at (D-428).
         (name: "examine a wound", task: "diagnose", places: "wounded",
             when: "has_worker && diagnoses && !known && free",
@@ -443,6 +445,13 @@
         // Rock dug that it drew for itself (D-504), by a miner or not.
         (name: "dig for itself", task: "mine", places: "nowhere", when: "own_rock",
             score: "work + eager + own_want"),
+        // Stained enough, it washes at the nearest water, till it is clean
+        // (D-644); below most work, as it can wait. It drinks none and so pays
+        // none: what runs off it runs back. At it, it weighs as much to the last of
+        // it. Last, as those before it.
+        (name: "wash", task: "wash", places: "pools",
+            when: "has_worker && water >= wet && (stains >= wash_from || (washing && stains > 0))",
+            score: "max(stains, washing * 1000) * wash_want / 1000 - away - climb"),
     ],
     habits: [
         // The axe it felled with, put away (D-577).

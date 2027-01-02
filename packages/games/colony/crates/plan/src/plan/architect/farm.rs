@@ -51,7 +51,9 @@ impl Survey {
             return Vec::new();
         };
         let level = self.table.2;
-        let bare = |at: Spot| at.2 == level && self.free(at) && !self.strewn.contains(&at);
+        let bare = |at: Spot| {
+            at.2 == level && self.free(at) && !self.strewn.contains(&at) && !self.kept_clear(at)
+        };
         let beside: BTreeSet<Spot> = its
             .soils
             .iter()

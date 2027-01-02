@@ -843,10 +843,10 @@ fn a_deep_cut_bleeds_till_it_is_looked_at_and_sewn_up() {
 
 #[test]
 fn a_deep_cut_nobody_sews_bleeds_its_dwarf_to_death_the_sooner_in_the_heart() {
-    // D-571: a deep cut to the hand, or to the heart, of one alone with one
-    // who is no healer; and a lesser cut, which closes.
+    // D-571: a deep cut to the hand, or to the heart, of one alone; and a lesser
+    // cut, which closes, but for one to the heart or the head (D-645).
     let died = |part: &str, harm: u32, tended: u32| {
-        let scene = Scene::new("carry-pair");
+        let scene = Scene::new("carry-pair").needs_without_dwarf(1);
         let id = format!("dwarf-0-{part}");
         let (kind, left) = if harm >= 15 { (3, 9_000) } else { (2, 3_600) };
         let scene = scene.with_wound(&id, kind, left, tended);
@@ -864,10 +864,22 @@ fn a_deep_cut_nobody_sews_bleeds_its_dwarf_to_death_the_sooner_in_the_heart() {
     };
     let (limb, heart) = (died("hand-0", 20, 0), died("heart", 20, 0));
     assert_eq!((limb.0, limb.1, heart.0, heart.1), (true, 1, true, 1));
-    assert!(heart.2 < 2500, "in two minutes: {}", heart.2);
+    assert!((700..1200).contains(&heart.2), "in a minute: {}", heart.2);
+    let nick = died("head", 10, 0);
+    assert!(nick.0 && (3000..3600).contains(&nick.2), "{}", nick.2);
     assert!((3000..6000).contains(&limb.2), "in some four: {}", limb.2);
     // Sewn, neither dies of it; nor of a cut that closes.
     assert!(!died("heart", 20, 1).0);
+    assert!(!died("head", 10, 1).0);
+    // With another by, who is no healer, it does not: who can sees to it at once,
+    // and it is not one's own to do.
+    let scene = Scene::new("carry-pair").with_wound("dwarf-0-heart", 3, 9_000, 0);
+    let (world, seen_to) = scene.play_until(200, |world| {
+        value(world, "Wound", scene.slot("dwarf-0-heart")).is_some_and(|it| it[2] == 1)
+    });
+    assert!(seen_to);
+    let helper = value(&world, "Mind", scene.slot("dwarf-1")).unwrap();
+    assert_eq!(helper[0], word("tasks", "heal"));
     assert!(!died("hand-0", 10, 0).0);
 }
 
@@ -999,6 +1011,34 @@ fn what_one_does_and_gets_into_stains_it_and_water_washes_it_off() {
         grime(world, who).first().is_some_and(|&blood| blood > 90)
     });
     assert!(bloody, "by its own blood");
+}
+
+#[test]
+fn one_stained_all_over_washes_at_a_pool_till_it_is_clean_and_one_a_little_does_not() {
+    // D-644: by a pool, with nothing else to do; the water there is as it was.
+    let soiled = |blood: u32| {
+        let scene = Scene::new("minds-pool");
+        let line = scene.line("dwarf-0").to_string();
+        let grime = format!(r#"components: {{"Grime": {{"blood": Int({blood})}}, "#);
+        Scene(
+            scene
+                .0
+                .replacen(&line, &line.replacen("components: {", &grime, 1), 1),
+        )
+    };
+    let wash = word("tasks", "wash");
+    let scene = soiled(900);
+    let who = scene.slot("dwarf-0");
+    let washes = |world: &World| value(world, "Mind", who).is_some_and(|mind| mind[0] == wash);
+    let (_, washed) = scene.play_until(600, washes);
+    assert!(washed);
+    let (world, clean) = scene.play_until(1200, |world| {
+        value(world, "Grime", who).is_some_and(|grime| grime[0] == 0)
+    });
+    assert!(clean, "{:?}", value(&world, "Grime", who));
+    let world = scene.play(u64::from(u32::try_from(world.tick()).unwrap()) + 60);
+    assert!(!washes(&world), "and then it lets it be");
+    assert!(!soiled(200).play_until(600, washes).1);
 }
 
 #[test]

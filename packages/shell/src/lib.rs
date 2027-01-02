@@ -23,11 +23,12 @@ mod vary;
 mod versus;
 mod view;
 mod watch;
+mod works;
 mod zones;
 
 pub use antwika_render_wgpu::Image;
 pub use broadcast::{Alert, Alerts, Director, Event, Eyes, Of, Shot, Travel};
-pub use card::{Bag, Card, Look, Shelf, Step};
+pub use card::{Bag, Card, KEPT, Look, Settings, Shelf, Step};
 pub use controls::{Controls, Input, KeyName, Pointer};
 pub use insight::{About, Almanac, Insight};
 pub use session::{Action, PACES, Pace, RuntimeLoader, SPEEDS, Session};

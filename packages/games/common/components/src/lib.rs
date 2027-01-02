@@ -33,6 +33,7 @@ impl Destination {
             set: true,
             z: 0,
             hold: 0,
+            aside: false,
         }
     }
 }

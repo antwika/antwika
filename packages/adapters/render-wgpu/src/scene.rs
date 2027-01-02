@@ -11,6 +11,7 @@ use crate::appearance::Appearance;
 use crate::figure::Book;
 use crate::figure::cast::{Cast, Stage};
 use crate::figure::cells::FIGURE;
+use crate::stroll::{Open, Stroll};
 use crate::tileset::Tileset;
 use crate::{Key, key};
 use antwika_domain::entity::Entity;
@@ -316,6 +317,9 @@ pub struct Sprite {
     /// How far through a hop it was at the tick before, and is now
     /// (D-474), of all of it: none, both nothing.
     pub hop: (f32, f32),
+    /// Whether it neither steps nor hops with what it is over (D-622): one of
+    /// pieces steps in its own way, and what is said over it is read.
+    pub still: bool,
 }
 
 impl Sprite {
@@ -337,6 +341,9 @@ impl Sprite {
     /// either diagonal.
     #[must_use]
     pub fn bob(&self, blend: f32) -> f32 {
+        if self.still {
+            return 0.0;
+        }
         // Hopping, it stands where it is, and rises and falls once.
         if self.hop.1 > 0.0 {
             let along = self.hop.0 + (self.hop.1 - self.hop.0) * blend.clamp(0.0, 1.0);
@@ -388,6 +395,26 @@ struct Fog {
     period: usize,
 }
 
+/// How those that walk are drawn off the tiles they go by, resolved (D-670): the
+/// component that says where to, and its words of across, down, the level and
+/// whether it does; the bits of ground that is none; and what stands in the way.
+#[derive(Clone, Debug)]
+struct Strolling {
+    way: u32,
+    to: [usize; 4],
+    ground: Vec<Bits>,
+    stands: Vec<Stands>,
+}
+
+/// What stands in the way: a component, and how many tiles of what has it are so,
+/// across and down, from where off its own.
+#[derive(Clone, Copy, Debug)]
+struct Stands {
+    component: u32,
+    size: (i32, i32),
+    from: (i32, i32),
+}
+
 /// A signal source and every wire tile it lights, once per wire.
 #[derive(Clone, Debug)]
 struct Source {
@@ -427,6 +454,10 @@ pub struct Scene {
     /// Those hopping: how far through it each was when looked at before,
     /// and is now, and the tick it began.
     hops: BTreeMap<Entity, ((f32, f32), u64)>,
+    /// How those that walk are drawn off the tiles they go by (D-670), and each
+    /// that does, by its slot.
+    strolls: Option<Strolling>,
+    strolling: BTreeMap<u32, Stroll>,
     /// The component by which one entity is carried by another, and the
     /// field that names it: what a hopping dwarf holds hops with it.
     carried: Option<(u32, usize)>,
@@ -1030,6 +1061,8 @@ impl Scene {
             before: BTreeMap::new(),
             minded: BTreeMap::new(),
             hops: BTreeMap::new(),
+            strolls: None,
+            strolling: BTreeMap::new(),
             carried,
             sprites: vec![Vec::new(); layers],
             cast: None,
@@ -1084,8 +1117,111 @@ impl Scene {
                 .map(|name| (name.clone(), tileset.index(name).unwrap_or(0)))
                 .collect()
         };
+        let strolls = book.file.strolls.as_ref().map(|by| {
+            let field = |field: &str| field_index(world, &by.way, field);
+            let (x, y, z) = (field(&by.to.0)?, field(&by.to.1)?, field(&by.to.2)?);
+            let ground = by.ground.iter().map(|component| bits(world, component));
+            let stands = by.stands.iter().map(|component| {
+                let id = world.component_id(component);
+                let id = id.ok_or_else(|| SceneError::UnknownComponent(component.clone()))?;
+                let rule = self.rules.iter().find(|rule| rule.component == id);
+                let (size, from) = rule.map_or(((1, 1), (0, 0)), |rule| (rule.size, rule.shift));
+                let size = (size.0.cast_signed(), size.1.cast_signed());
+                Ok(Stands {
+                    component: id,
+                    size,
+                    from: (from.0 as i32, from.1 as i32),
+                })
+            });
+            Ok::<_, SceneError>(Strolling {
+                way: x.0,
+                to: [x.1, y.1, z.1, field(&by.set)?.1],
+                ground: ground.collect::<Result<_, _>>()?,
+                stands: stands.collect::<Result<_, SceneError>>()?,
+            })
+        });
+        self.strolls = strolls.transpose()?;
         self.cast = Some(Cast::new(world, book, self.position, kinds)?);
         Ok(self)
+    }
+
+    /// How each creature of pieces on the level shown is drawn off where it is,
+    /// `ticks` after that was last asked (D-670, D-672).
+    fn stroll(&self, world: &World, ticks: u64) -> BTreeMap<u32, Stroll> {
+        let (id, x, y) = self.position;
+        let word = |component: u32, slot: u32, at: usize| {
+            let words = world.set(component)?.get(slot)?;
+            words.get(at).map(|word| word.cast_signed())
+        };
+        let level = |slot: u32| self.level_at.and_then(|z| word(id, slot, z));
+        let here = |slot: &u32| level(*slot).is_none_or(|level| level == self.level);
+        let mut open = Open {
+            bounds: self.bounds,
+            closed: vec![false; self.top.len()],
+        };
+        for bits in self.strolls.iter().flat_map(|by| &by.ground) {
+            let set = self.set_bits(world, *bits).into_iter();
+            let all = open.closed.iter_mut().zip(set);
+            all.for_each(|(closed, set)| *closed |= set);
+        }
+        for stands in self.strolls.iter().flat_map(|by| &by.stands) {
+            let ((w, h), (dx, dy)) = (stands.size, stands.from);
+            let component = stands.component;
+            let slots = world.set(component).map_or(&[][..], |set| set.slots());
+            for slot in slots.iter().copied().filter(|slot| here(slot)) {
+                let at = word(id, slot, x).zip(word(id, slot, y));
+                for ((x, y), nth) in at
+                    .into_iter()
+                    .flat_map(|at| (0..w * h).map(move |n| (at, n)))
+                {
+                    open.close((x + dx + nth % w, y + dy + nth / w));
+                }
+            }
+        }
+        let mut now = BTreeMap::new();
+        let rules = self.rules.iter().enumerate();
+        for (index, rule) in rules.filter(|rule| !rule.1.figures.is_empty()) {
+            let slots = world.set(rule.component).map_or(&[][..], |set| set.slots());
+            for slot in slots.iter().copied().filter(|slot| here(slot)) {
+                let at = world.set(id).and_then(|set| set.get(slot));
+                let Some((figure, at)) = self.figure(world, index, slot).zip(at) else {
+                    continue;
+                };
+                let whole = (at[x].cast_signed() as f32, at[y].cast_signed() as f32);
+                let more = self.nudge.map_or((0.0, 0.0), |(dx, dy)| {
+                    let fraction = |at: u32| at.cast_signed() as f32 / 65536.0;
+                    (fraction(at[dx]), fraction(at[dy]))
+                });
+                let place = (whole.0 + more.0, whole.1 + more.1);
+                // To where its way leads straight, or to the tile it is coming to.
+                let to = self.strolls.as_ref().and_then(|by| {
+                    let [x, y, z, set] = by.to.map(|at| word(by.way, slot, at));
+                    let on = set? != 0 && level(slot).is_none_or(|level| z == Some(level));
+                    on.then_some((x? as f32, y? as f32))
+                });
+                let cast = self.cast.as_ref();
+                let nearer = cast.and_then(|cast| cast.nearer(world, figure, slot));
+                let was = self.strolling.get(&slot).cloned();
+                let was = was.unwrap_or_else(|| Stroll::new(place));
+                let own = was.next(
+                    place,
+                    to.unwrap_or(whole),
+                    nearer.unwrap_or_default(),
+                    &open,
+                    ticks,
+                );
+                now.insert(slot, own);
+            }
+        }
+        now
+    }
+
+    /// How far from where it is the entity in `slot` is drawn: as it walks itself, or
+    /// what carries it.
+    fn strolled(&self, world: &World, slot: u32) -> (f32, f32) {
+        let mut by = self.carriers(world, world.entities().entity_at(slot));
+        by.find_map(|at| self.strolling.get(&at.slot))
+            .map_or((0.0, 0.0), |it| it.off)
     }
 
     /// The figure the rule `rule` draws the entity in `slot` as, if any.
@@ -1356,6 +1492,7 @@ impl Scene {
         if self.dynamic {
             if self.tick != Some(world.tick()) {
                 self.before = std::mem::take(&mut self.points);
+                let was = self.tick.unwrap_or(world.tick());
                 self.tick = Some(world.tick());
                 self.hop(world);
                 if let Some(mut cast) = self.cast.take() {
@@ -1365,6 +1502,7 @@ impl Scene {
                     };
                     cast.read(world, drawn);
                     self.cast = Some(cast);
+                    self.strolling = self.stroll(world, world.tick().saturating_sub(was));
                 }
             }
             let frame = self.draw_all(world);
@@ -1705,6 +1843,7 @@ impl Scene {
                 Some(there.collect())
             })
             .collect();
+        let strolls = self.strolling.values().any(|it| it.off != (0.0, 0.0));
         for (rule, slot, at, up) in drawn {
             let tile = self.tile_of(world, slot, rule);
             let tile = self.turned(rule, tile, at, beside[rule].as_ref());
@@ -1726,22 +1865,35 @@ impl Scene {
             // so a bubble jittered up and down over its speaker.
             let raise = up as f32 / 32.0;
             // Hopping (D-474), what it carries and what is over it with it.
-            let whose = self.rules[rule]
+            let speaker = self.rules[rule]
                 .follow
-                .and_then(|(field, _)| word(self.rules[rule].component, slot, field))
-                .unwrap_or(slot);
+                .and_then(|(field, _)| word(self.rules[rule].component, slot, field));
+            let whose = speaker.unwrap_or(slot);
+            // But not over one of pieces, which hops and steps in its own way, or
+            // does not, at work or in a fight: a bubble over it, hopping and
+            // stepping as tiles do, went up and down alone (D-622).
+            let still = speaker.is_some_and(|speaker| {
+                let own = self.own_rule(world, speaker);
+                own.is_some_and(|own| self.figure(world, own, speaker).is_some())
+            });
             let hop = self.hopping(world, whose);
+            let off = strolls.then(|| self.strolled(world, whose));
+            let off = off.unwrap_or_default();
             let stands = (
-                left as f32 + fraction(dx),
-                top as f32 + Self::rows(up) as f32 + fraction(dy),
+                left as f32 + fraction(dx) + off.0,
+                top as f32 + Self::rows(up) as f32 + fraction(dy) + off.1,
             );
             let to = (stands.0, stands.1 - raise);
             let generation = generations.get(slot as usize).copied().unwrap_or(0);
             let entity = Entity::new(slot, generation);
             frame.points.insert(entity, stands);
-            let from = self
-                .before
-                .get(&entity)
+            // What is over another comes from where that does, and not from where it
+            // was itself: what is just said was nowhere yet, and stood a tick where
+            // its speaker was only on its way to (D-622).
+            let over = speaker.and_then(|speaker| world.entities().entity_at(speaker));
+            let from = over
+                .and_then(|over| self.before.get(&over))
+                .or_else(|| self.before.get(&entity))
                 .copied()
                 .filter(|from| {
                     (from.0 - stands.0).abs() <= SNAP && (from.1 - stands.1).abs() <= SNAP
@@ -1751,6 +1903,7 @@ impl Scene {
                 || hop.1 > 0.0
                 || dx != 0
                 || dy != 0
+                || off != (0.0, 0.0)
                 || self.rules[rule].follow.is_some();
             let set = self.rules[rule]
                 .while_set
@@ -1795,6 +1948,8 @@ impl Scene {
                         figure,
                         from,
                         to,
+                        goes: from != to
+                            && self.strolling.get(&slot).is_none_or(|it| it.still == 0),
                         hop,
                     });
                 }
@@ -1856,6 +2011,7 @@ impl Scene {
                                 scale,
                                 offset: (shift.0, shift.1 - raise),
                                 hop,
+                                still,
                             });
                         } else if moving {
                             let (across, down) = ((x - left) as f32, (y - top) as f32);
@@ -1866,6 +2022,7 @@ impl Scene {
                                 scale: 1.0,
                                 offset: (across, down - raise),
                                 hop,
+                                still,
                             });
                         } else {
                             frame.layers[layer][cell] = key(tile);
@@ -2167,6 +2324,7 @@ impl Scene {
                 scale: 1.0,
                 offset: (0.0, 0.0),
                 hop: (0.0, 0.0),
+                still: false,
             }
             .at(blend),
         )
@@ -3454,6 +3612,7 @@ mod tests {
             scale: 1.0,
             offset: (0.0, 0.0),
             hop: (0.0, 0.0),
+            still: false,
         };
         let bubble = Sprite {
             from: (1.3, 1.2),
@@ -3554,6 +3713,7 @@ mod tests {
             scale: 1.0,
             offset: (0.0, 0.0),
             hop: (0.0, 0.0),
+            still: false,
         };
         assert_eq!(scene.sprites(), &[vec![sprite((1.5, 0.0), (1.5, 0.0))]]);
         // D-404: standing, it does not step; walking, it rises at the
@@ -3799,6 +3959,7 @@ mod tests {
             scale: 1.0,
             offset: (0.0, 0.0),
             hop: (0.4, 0.6),
+            still: false,
         };
         assert!((sprite.bob(0.5) - HOP).abs() < 1e-6 && sprite.bob(0.0) < HOP);
         // A field the component lacks is an error.

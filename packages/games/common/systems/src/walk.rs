@@ -330,7 +330,8 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     .get(slot)
                     .map(Destination::read)
                     .filter(|_| !sits)
-                    .filter(|destination| destination.set && walker.wait == 0 && !spent && !lame)
+                    // Or it makes room where it has nowhere to go (D-651).
+                    .filter(|to| (to.set || to.aside) && walker.wait == 0 && !spent && !lame)
                     // Not while it stands with a new thing in mind (D-476).
                     .filter(|destination| tick >= u64::from(destination.hold))
                     .map(|destination| (destination.x, destination.y, destination.z))
@@ -428,7 +429,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     .get(*slot)
                     .map(Destination::read)
                     .is_some_and(|to| {
-                        to.set
+                        (to.set || to.aside)
                             && tick >= u64::from(to.hold)
                             && !goals(terrain, (to.x, to.y, to.z), going.gait).contains(&going.at())
                     })
@@ -440,6 +441,26 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             .filter(|&&(slot, _)| crowd > 0 && standing(slot) && !bound.contains_key(&slot))
             .map(|(_, going)| going.at())
             .collect();
+        // Come for a thing it stops beside, with another standing on the side
+        // it heads for, it takes a free one, if there is one it sees a way to
+        // no longer than past the other (D-651).
+        for (_, going) in &mut going {
+            let (Some(target), Some(toward)) = (going.target, going.toward) else {
+                continue;
+            };
+            let at = going.at();
+            let sides = goals(terrain, target, going.gait);
+            if !parked.contains(&toward) || !sides.contains(&toward) {
+                continue;
+            }
+            let longest = estimate(at, toward).saturating_add(past);
+            let free = sides
+                .into_iter()
+                .filter(|side| !parked.contains(side) && estimate(at, *side) <= longest)
+                .filter(|&side| terrain.clear(at, side, going.gait))
+                .min_by_key(|&side| (estimate(at, side), side));
+            going.toward = free.or(going.toward);
+        }
         // Each step, worked out side by side (D-136).
         // A wary walker's step onto a tile wetter than it will cross,
         // not its goal, goes round it by a drier one that gains as much
@@ -876,6 +897,34 @@ mod tests {
         let (round, _) = past(&[".....", ".....", "....."], 1);
         assert!(round == (1, 0) || round == (1, 2), "{round:?}");
         assert_eq!(past(&["....."], 0), ((1, 0), 6), "slowly");
+    }
+
+    #[test]
+    fn a_walker_come_to_what_another_stands_by_takes_a_side_that_is_free() {
+        // D-651: for the rock at (2, 1), a tile past it; one stands west of it,
+        // the nearest side: round by the north, in sight and no longer. With
+        // rock on every other side, by the west, where the other is.
+        let to = |rows: &[&str]| {
+            let at = [((0, 0), Some((2, 1)), STILL), ((1, 1), None, STILL)];
+            crowded(rows, &at, 1)[0].0
+        };
+        assert_eq!(to(&["....", "..#.", "...."]), (1, 0));
+        assert_eq!(to(&["..#.", "..##", "..#."]), (1, 1));
+    }
+
+    #[test]
+    fn a_walker_with_nowhere_to_go_steps_aside() {
+        // D-651: not headed anywhere, but told to make room.
+        let to = Destination {
+            set: false,
+            aside: true,
+            ..Destination::to(1, 0)
+        };
+        let reads = [column(Destination::WORDS as u32, &[(0, &to.to_words())])];
+        let mut writes = writes(&[(0, &Walker::default().to_words())]);
+        let config = BTreeMap::from([("width".to_string(), 3), ("height".to_string(), 1)]);
+        run_system(system("walk").as_ref(), &reads, &mut writes, 1, &config).unwrap();
+        assert_eq!(Walker::read(writes[0].get(0).unwrap()).x, 1);
     }
 
     #[test]

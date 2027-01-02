@@ -10,7 +10,7 @@ mod bouts;
 mod cut;
 mod plan;
 
-use crate::card::{Card, Since};
+use crate::card::{Card, Search, Since};
 use crate::insight::{About, Almanac, Insight};
 use crate::sheet::{column, locate, name, named, told};
 use antwika_domain::entity::Entity;
@@ -659,6 +659,20 @@ impl Shot {
         Some((card, self.age - before.sum::<f32>(), (at + 1, many)))
     }
 
+    /// The search for a way it shows, if it shows one (D-631).
+    #[must_use]
+    pub fn search(&self) -> Option<&Search> {
+        match &self.card {
+            Some(Card::Search { search, .. }) => Some(search),
+            _ => None,
+        }
+    }
+
+    /// Whether the world waits for one to find its way: then it walks it.
+    fn seeks(&self) -> bool {
+        self.search().is_some() && Search::goes_on(self.age - self.lands)
+    }
+
     /// How far the colony has made way for what is told away from it, from
     /// none to all.
     #[must_use]
@@ -857,6 +871,8 @@ pub struct Director {
     led: VecDeque<Entity>,
     last: (Entity, Entity),
     parts: usize,
+    /// After how many of them it last showed how the game itself works.
+    revealed: usize,
     looked: f32,
     camera: Option<(Camera, i32)>,
     glide: Option<Glide>,
@@ -919,6 +935,11 @@ impl Director {
     #[must_use]
     pub fn shot(&self) -> Option<&Shot> {
         self.shot.as_ref()
+    }
+
+    /// How many were on before it.
+    pub(crate) fn nth(&self) -> usize {
+        self.plain
     }
 
     /// What those shown have been through, the newest first, in short.
@@ -1528,6 +1549,12 @@ impl Director {
         let read = it.lines.iter().map(|line| reading(line)).sum::<f32>();
         let lasts =
             read.max(if it.studio { 3.2 } else { 5.0 }) + if it.studio { ASIDE * 2.0 } else { 0.0 };
+        // Long enough for what moves in it to come to its end (D-631).
+        let lasts = match it.about {
+            About::Search => lasts.max(8.5),
+            About::Mind | About::Tick | About::Ports => lasts.max(7.0),
+            _ => lasts,
+        };
         // Told away from the colony, the view stays where it is.
         let (at, level) = match self.camera.filter(|_| it.studio) {
             Some((camera, on)) => (camera.center, on),
@@ -1808,6 +1835,11 @@ impl Director {
         });
         let wanted = wanted.min(stretched.unwrap_or(1.0));
         let wanted = wanted * (1.0 - shot.map_or(0.0, Shot::away));
+        let wanted = if shot.is_some_and(Shot::seeks) {
+            0.0
+        } else {
+            wanted
+        };
         self.tempo += (wanted - self.tempo) * (1.0 - (-7.0 * passed).exp());
     }
 
@@ -1842,6 +1874,13 @@ impl Director {
             }
         });
         self.shot = Some(shot);
+    }
+
+    /// Looks `by` times as close at once, the game being paused (D-630).
+    pub(crate) fn nears(&mut self, by: f32) {
+        self.camera
+            .iter_mut()
+            .for_each(|(camera, _)| camera.zoom *= by);
     }
 
     /// Lets `passed` seconds go by: where the camera looks then, on a screen
@@ -1934,6 +1973,13 @@ impl Director {
         if let Some(other) = other.filter(|other| apart(other) < 14.0) {
             middle = (f32::midpoint(at.0, other.0), f32::midpoint(at.1, other.1));
             tiles = tiles.max(apart(&other) + 6.0);
+        }
+        // All of a way that is looked for, beside its picture, or under it.
+        if let Some(search) = shot.search() {
+            let (at, (wide, high)) = search.round();
+            let over = if screen.0 > screen.1 { 0.5 } else { 1.0 };
+            let across = (wide + 4.0) / over * screen.1 / screen.0;
+            (middle, tiles) = (at, across.max((high + 3.0) / 0.7));
         }
         // It creeps closer while it looks; and, at something that matters or
         // that is funny, jumps closer all at once (D-546).

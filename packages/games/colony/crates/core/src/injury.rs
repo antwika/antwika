@@ -2,7 +2,8 @@
 //! much, a bruise, a cut, a deep cut or a broken bone, each healing over
 //! its own time. A bruise and a cut heal of themselves; a deep cut and a
 //! broken bone only once a healer has tended them, and the faster with
-//! the body asleep in a bed. A deep cut not tended, and a cut till it
+//! the body asleep in a bed; and so any cut of the heart or the head, which kills
+//! in a while unless anyone at all sees to it (D-645). A deep cut not tended, and a cut till it
 //! clots, bleeds on the floor the body walks over, now and then: a drop,
 //! soon dry, where no blood lies, and where it does, a pool that grows and lasts, as it does
 //! under a body that stays there bleeding (D-433). Blood a dwarf scrubs up
@@ -53,6 +54,16 @@ impl Healing {
             _ if harm >= self.deep_at => DEEP_CUT,
             _ if harm >= self.cut_at => CUT,
             _ => BRUISE,
+        }
+    }
+
+    /// The kind of wound `harm` leaves on a part, `vital` or not (D-645): what is no
+    /// bone does not break, it is cut deep, or the worst of blows would kill the
+    /// slower.
+    pub fn kind_of(&self, harm: u32, vital: bool) -> u32 {
+        match self.kind(harm) {
+            BROKEN if vital => DEEP_CUT,
+            kind => kind,
         }
     }
 
@@ -116,11 +127,18 @@ pub fn needs_tending(kind: u32) -> bool {
     kind >= DEEP_CUT
 }
 
+/// Whether a wound of `kind` kills unless somebody sees to it (D-645): a cut, deep
+/// or not, of a part the body cannot live without, which is `vital`.
+#[must_use]
+pub fn grave(kind: u32, vital: bool) -> bool {
+    vital && matches!(kind, CUT | DEEP_CUT)
+}
+
 /// Whether a wound of `kind`, `tended` or not, bleeds, had for `age`
 /// ticks: a deep cut till it is tended, a cut till it clots, in `clots`
-/// (D-484).
-pub fn bleeds(kind: u32, tended: bool, (age, clots): (u32, u32)) -> bool {
-    !tended && (kind == DEEP_CUT || (kind == CUT && age < clots))
+/// (D-484); of a `vital` part either till it is tended (D-645).
+pub fn bleeds(kind: u32, vital: bool, tended: bool, (age, clots): (u32, u32)) -> bool {
+    !tended && (kind == DEEP_CUT || grave(kind, vital) || (kind == CUT && age < clots))
 }
 
 /// How much a wound of `kind` that bleeds drips at once, in drops, and how much it
@@ -183,16 +201,18 @@ pub fn shed(
 
 /// How many ticks a wound that is `bleeding` takes to drain a point of what its
 /// body cannot live without (D-571), each wound of its own: a deep cut to
-/// `vital`, itself such a part, or not, a hand or a foot; and a lesser cut, till
-/// it clots. None, for any that does not bleed.
+/// `vital`, itself such a part, or a lesser one to it (D-645); a deep cut to
+/// another, a hand or a foot; and a lesser cut, till it clots. None, for any that
+/// does not bleed.
 pub fn drains(
     wound: &Wound,
     vital: bool,
     bleeding: bool,
-    (heart, limb, cut): (u64, u64, u64),
+    (heart, nick, limb, cut): (u64, u64, u64, u64),
 ) -> Option<u64> {
     let every = match (wound.kind, vital) {
         (DEEP_CUT, true) => heart,
+        (_, true) => nick,
         (DEEP_CUT, false) => limb,
         _ => cut,
     };

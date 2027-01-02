@@ -598,6 +598,10 @@ impl CpuKernel for Feel {
                 colony_core::melee::CHEERS => 1,
                 _ => 0,
             });
+            // The fight it was in, or saw, goes on troubling it (D-658).
+            let shaken = reading.shaken.get(slot).map(Shaken::read);
+            let troubles = shaken.map_or(0, |it| colony_core::feel::troubles(&it, mood, when));
+            feeling = feeling.saturating_add(troubles);
             // What it sees lying about out of place sinks it, the more the
             // more it cares (D-422): a thing loose in a workshop or on the
             // floor, each; on a stockpile, a share of one.
@@ -839,7 +843,12 @@ impl CpuKernel for Feel {
             }
             // Miserable, it now and then shoves one beside it, living and
             // no friend of its, which thinks the worse of it (D-95).
+            // Not one at blows, or still shaken by it: it has had its fill (D-658).
+            let shook = shaken.is_some_and(|it| it.depth >= colony_core::melee::MOPES);
+            let fights = reading.fighter.get(slot).map(Fighter::read);
+            let subdued = shook || fights.is_some_and(|it| it.ended == 0);
             let lashing = mind::look(mood, faces) == 0
+                && !subdued
                 && tick
                     .wrapping_add(u64::from(slot))
                     .is_multiple_of(lash_every);
@@ -882,7 +891,7 @@ impl CpuKernel for Feel {
             let turn = tick
                 .wrapping_add(u64::from(slot))
                 .is_multiple_of(lash_every);
-            let glum = mind::look(mood, faces) == 1;
+            let glum = mind::look(mood, faces) == 1 && !subdued;
             let argued = (glum && turn)
                 .then(|| {
                     beside(here).into_iter().find(|&(other, at, _)| {
@@ -1032,6 +1041,9 @@ impl CpuKernel for Feel {
                     .lie
                     .get(slot)
                     .is_some_and(|words| Lie::read(words).broken > broken_most);
+                // Nor does one rest that has a fight on its mind (D-658).
+                let restless = shaken.is_some_and(|it| it.depth >= colony_core::feel::SLEEPLESS);
+                let broken = broken || restless;
                 feeling = feeling.saturating_add(if broken {
                     felt.slept_badly
                 } else {
@@ -1151,6 +1163,8 @@ impl CpuKernel for Feel {
             let weary = weary.is_some_and(|it| {
                 !it.asleep && it.amount.saturating_mul(5) < it.most.saturating_mul(2)
             });
+            let broods = reading.shaken.get(slot).map(Shaken::read);
+            let weary = weary || broods.is_some_and(|it| it.broods(slot, when));
             let new = tick
                 .wrapping_add(u64::from(slot).wrapping_mul(37))
                 .is_multiple_of(SPELL);
@@ -1160,7 +1174,11 @@ impl CpuKernel for Feel {
             // Hurt, or out of a fight, it is not fit for anything for a while (D-612).
             let fight = reading.fighter.get(slot).map(Fighter::read);
             let fights = fight.is_some_and(|it| it.ended == 0);
-            let fought = fight.is_some_and(|it| it.ended > 0 && when.wrapping_sub(it.ended) == 1);
+            // Once it is well away from there (D-660), and not before.
+            let shaken = reading.shaken.get(slot).map(Shaken::read);
+            let shaken = shaken.filter(|it| it.foe != Entity::NONE);
+            let leaves = shaken.is_some_and(|it| it.off == 0);
+            let fought = shaken.is_some_and(|it| it.off > 0 && when.wrapping_sub(it.off) == 1);
             let harm = hurts.get(&slot).copied().unwrap_or(0);
             let long = colony_core::feel::nurses(
                 harm,
@@ -1168,7 +1186,7 @@ impl CpuKernel for Feel {
                 wounds.get(&slot).copied().unwrap_or(0),
                 random_u32(kernel_seed, tick, slot, 69),
             );
-            let long = long.filter(|_| !fights && living(slot));
+            let long = long.filter(|_| !fights && !leaves && living(slot));
             let was = if let Some(long) = long {
                 // Not sooner well for another knock.
                 let until = was.filter(|it| it.how == colony_core::feel::NURSES);

@@ -1,6 +1,7 @@
 //! The browser glue: a canvas, the event loop, and a GPU requested
 //! asynchronously, as browsers require.
 
+use antwika_ports::storage::{Storage, StorageError};
 use antwika_runtime::distant::Distant;
 use antwika_shell::{Assets, Controls, Input, KeyName, Pointer, View, load_assets};
 use std::cell::RefCell;
@@ -441,12 +442,43 @@ async fn play_scene(url: &str) -> Result<(), String> {
     )
 }
 
+/// What the page keeps (D-625): what whoever watches has set in the browser's own
+/// storage, till another time, and all else, the saves, in memory.
+#[derive(Default)]
+struct Pocket {
+    memory: antwika_storage_web::MemoryStorage,
+}
+
+impl Pocket {
+    /// The browser's storage for `name`, if it is kept there, and the page may use it.
+    fn lasting(name: &str) -> Option<web_sys::Storage> {
+        let window = web_sys::window().filter(|_| name == antwika_shell::KEPT)?;
+        window.local_storage().ok().flatten()
+    }
+}
+
+impl Storage for Pocket {
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), StorageError> {
+        if let Some(lasting) = Self::lasting(name) {
+            // One that is full or refuses: kept in memory all the same.
+            let _ = lasting.set_item(name, &String::from_utf8_lossy(bytes));
+        }
+        self.memory.write(name, bytes)
+    }
+
+    fn read(&self, name: &str) -> Result<Vec<u8>, StorageError> {
+        let had = Self::lasting(name).and_then(|lasting| lasting.get_item(name).ok().flatten());
+        had.map_or_else(|| self.memory.read(name), |had| Ok(had.into_bytes()))
+    }
+}
+
 /// Runs `session` in the page, drawn with `assets`.
 fn launch(
-    session: antwika_shell::Session,
+    mut session: antwika_shell::Session,
     assets: Assets,
     showing: Option<Showing>,
 ) -> Result<(), String> {
+    session.store_in(Box::new(Pocket::default()));
     antwika_gui::set_touch(touched());
     let inspect = assets.appearance.inspect.as_ref();
     let buttons = crate::touch::buttons(&session.manifest().inputs, inspect);
@@ -696,7 +728,10 @@ impl App {
                 world,
                 screen,
             ) {
-                Ok(view) => self.view = Some(view),
+                Ok(mut view) => {
+                    self.controls.opened(&mut view);
+                    self.view = Some(view);
+                }
                 Err(error) => return log(&error),
             }
         }
@@ -824,6 +859,7 @@ impl ApplicationHandler for App {
                     self.input(input);
                 }
             }
+            WindowEvent::CursorLeft { .. } => self.input(Input::Leave),
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,

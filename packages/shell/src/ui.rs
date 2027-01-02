@@ -388,6 +388,10 @@ impl Ui {
                 self.hover = Some(at);
                 return false;
             }
+            Input::Leave => {
+                self.hover = None;
+                return false;
+            }
             Input::Key(_) | Input::KeyUp(_) => return false,
         };
         // A press on the inventory is for the thing there, told of as if

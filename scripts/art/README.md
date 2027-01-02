@@ -183,9 +183,10 @@ tile, as the colony draws its things (D-148). A workshop is 3 by 3 tiles
 **The interface** (D-243) is flat, not oblique, so that it reads at a
 glance, but in the palette's colours and outlined in ink: a face in the
 top right corner of its dwarf's tile, a heart in the top left, a speech
-bubble above. A mark of the plan is a bracket in each corner, a line of
-its colour edged in ink, over a faint tint of it: a marked area reads as
-one over grass, floor and rock, and the ground still shows through.
+bubble above. A mark of the plan is told by its shape (D-675): a dashed
+frame and a plus over a faint blue for what is to be built, a cross in a
+striped frame for what is to be taken apart, and a bracket in each corner
+with strokes aslant for rock to dig; the ground still shows through.
 
 ## The style
 

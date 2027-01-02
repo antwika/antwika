@@ -70,6 +70,15 @@ impl CpuKernel for Sprout {
             .filter(|tile| tile.z == 0)
             .map(|tile| (tile.x, tile.y))
             .collect();
+        // Nor about a bed (D-653), where it would only be to clear away.
+        let beds: Vec<Spot> = reading
+            .bed
+            .slots
+            .iter()
+            .filter_map(|&bed| reading.tile.get(bed).map(Tile::read))
+            .map(|tile| (tile.x, tile.y, tile.z))
+            .collect();
+        let abed = colony_core::district::round_beds(&beds, tuned(kernel, "ward_reach")?);
         let space = colony_core::space::Space::of(&colony_core::space::Fixtures {
             tile: reading.tile,
             workshop: reading.workshop,
@@ -113,6 +122,7 @@ impl CpuKernel for Sprout {
                 !ground.open((x, y, 0))
                     || crowded((x, y, 0), &growing, crowding)
                     || trees.contains(&(x, y))
+                    || abed.contains(&(x, y, 0))
                     || !space.free((x, y, 0))
             };
             // A few tries at a tile inside the border, open and bare.

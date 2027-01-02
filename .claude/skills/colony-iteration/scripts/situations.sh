@@ -15,7 +15,7 @@ all() { cat <<'S'
 camp|the founders at work, ten minutes in|set seed 1;go 9000
 cavern|the first cavern just found, its creatures out|set seed 1;until 27 60000;go 5
 stalker|a gloom stalker on a dwarf|set seed 5;until 28 60000
-dead-below|one the others know is dead, five levels under them all|set seed 1;go 9000;kill Brakk;go 60;poke Brakk Walker x 24;poke Brakk Walker y 11;poke Brakk Walker z 5;go 1
+dead-below|one the others know is dead, five levels under them all|set seed 1;go 9000;kill Snorri;go 60;poke Snorri Walker x 24;poke Snorri Walker y 11;poke Snorri Walker z 5;go 1
 grown|a colony of an hour and a half|set seed 1;go 81000
 S
 }

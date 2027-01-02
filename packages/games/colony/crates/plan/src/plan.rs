@@ -24,7 +24,7 @@ use std::collections::VecDeque;
 
 /// The architect weighing its options (D-332).
 mod architect;
-pub use architect::{Economy, farm, furnish, props, waterworks, whim};
+pub use architect::{Economy, farm, furnish, props, tidy, waterworks, whim};
 
 /// The plan kernel. Settings, all from the composition (D-390): the
 /// cave's `width` and `height`; `comfort` and `distance`, how far a bed is
@@ -511,6 +511,8 @@ pub struct Survey {
     pub parched: bool,
     /// What it has to grow crops on, below the surface (D-511).
     pub farm: farm::Farm,
+    /// What is kept clear of goods, work and crops (D-653).
+    pub tidy: tidy::Tidy,
     /// The roofs that want holding up (D-518).
     pub props: props::Props,
     /// Where the dead lie that have no grave marked for them (D-524).
@@ -1057,7 +1059,7 @@ impl Survey {
         // Among the bays, nearest the tile they walk most on there.
         let bay = self.busiest(
             self.nearest(anchor)
-                .filter(|&at| square(at, 1).all(|tile| self.free(tile))),
+                .filter(|&at| square(at, 1).all(|tile| self.free(tile) && !self.kept_clear(tile))),
         );
         match bay {
             Some(bay) => Some(vec![(SITE_MARK, number, bay)]),
@@ -2736,6 +2738,7 @@ impl CpuKernel for Planner {
             ..waterworks::Waterworks::default()
         };
         let well_each = tuned::<usize>(kernel, "well_each")?;
+        let ward_reach: u32 = tuned(kernel, "ward_reach")?;
         let farm = farm::Farm {
             each: tuned(kernel, "farm_each")?,
             worth: tuned(kernel, "farm_worth")?,
@@ -3077,11 +3080,21 @@ impl CpuKernel for Planner {
                 .filter_map(|slot| reading.walker.get(slot).map(Walker::read))
                 .map(|walker| (walker.x, walker.y, walker.z))
                 .collect();
+            // The ground about the hospital beds, built and marked, and the
+            // bedrooms' floors, which no goods are kept on (D-653).
+            let to_be = marks.iter().filter(|it| it.1.kind == HOSPITAL_MARK);
+            let all_wards: Vec<Spot> = wards.iter().copied().chain(to_be.map(|it| it.2)).collect();
+            let hospital = colony_core::district::round_beds(&all_wards, ward_reach);
+            let floors: Vec<(i32, i32, i32, i32, i32)> = entries(reading.room)
+                .map(|(_, words)| Room::read(words))
+                .map(|room| (room.x0, room.y0, room.x1, room.y1, room.z))
+                .collect();
+            let kept_clear = |at: Spot| hospital.contains(&at) || tidy::in_room(&floors, at);
             let done = |&(slot, mark, at): &(u32, Mark, Spot)| match mark.kind {
                 // Only those left above (D-500): one below, by the workshops
                 // (D-421), was rubbed out as it was marked, and marked again,
                 // and the architect had no turn for a room.
-                PILE_MARK => piled_home && at.2 < home,
+                PILE_MARK => (piled_home && at.2 < home) || kept_clear(at),
                 DIG_MARK => !rock.contains(&at),
                 BED_MARK => beds.contains(&at),
                 SITE_MARK => shops.iter().any(|&(_, built)| built == at),
@@ -3132,6 +3145,7 @@ impl CpuKernel for Planner {
                     WALL_MARK => !walls.contains(&at),
                     DOOR_MARK => !doors.contains(&at),
                     BED_MARK => !beds.contains(&at),
+                    PLOT_MARK => !soils.contains(&at),
                     _ => !paved.contains(&at),
                 },
                 STAIR_MARK => stairs.contains(&at),
@@ -3662,13 +3676,19 @@ impl CpuKernel for Planner {
                 .iter()
                 .copied()
                 .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
-                .filter(|&thing| !catalogue.edible(thing) && reading.owner.get(thing).is_none())
+                .filter(|&thing| reading.owner.get(thing).is_none())
                 // Not what grows where it sprouted, nor a crop lying wild
                 // on the surface, nature's, not hauled (D-426).
-                .filter(|&thing| reading.grow.get(thing).is_none())
-                .filter_map(|thing| Some((place_of(thing)?, catalogue.kind(thing)?)))
-                .filter(|&((_, _, z), kind)| {
-                    z != 0
+                // But by the hurt, neither food nor what grows is left (D-653).
+                .filter_map(|thing| Some((thing, place_of(thing)?)))
+                .filter(|(thing, at)| {
+                    hospital.contains(at)
+                        || (!catalogue.edible(*thing) && reading.grow.get(*thing).is_none())
+                })
+                .filter_map(|(thing, at)| Some((at, catalogue.kind(thing)?)))
+                .filter(|&(at, kind)| {
+                    at.2 != 0
+                        || hospital.contains(&at)
                         || !catalogue
                             .entity(kind)
                             .is_some_and(|entity| reading.sprouts.get(entity).is_some())
@@ -3686,9 +3706,10 @@ impl CpuKernel for Planner {
             );
             let to_stock: Vec<(Spot, u32)> = about
                 .into_iter()
-                .filter(|&(_, kind)| {
+                .filter(|&(at, kind)| {
                     let waste = [content::kinds::FOOD_SCRAPS, content::kinds::FERTILE_SOIL];
-                    kind != COIN && (taken.contains(&kind) || waste.contains(&kind))
+                    let eaten = catalogue.food(kind).is_some() && hospital.contains(&at);
+                    kind != COIN && (taken.contains(&kind) || waste.contains(&kind) || eaten)
                 })
                 .chain(meals)
                 .collect();
@@ -4151,6 +4172,11 @@ impl CpuKernel for Planner {
                     && ![WELL_MARK, PIPE_MARK, VALVE_MARK, PUMP_MARK]
                         .iter()
                         .any(|&kind| count(kind) > 0),
+                tidy: tidy::Tidy {
+                    reach: ward_reach,
+                    hospital: hospital.clone(),
+                    piles: pile_at.iter().map(|&(at, _)| at).collect(),
+                },
                 farm: farm::Farm {
                     soils: soils
                         .iter()
@@ -4671,6 +4697,7 @@ pub(super) mod tests {
             parched: false,
             water: waterworks::Waterworks::default(),
             farm: farm::Farm::default(),
+            tidy: tidy::Tidy::default(),
             props: props::Props::default(),
             dead: Vec::new(),
             well_blocks: 4,

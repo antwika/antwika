@@ -156,13 +156,15 @@
         // of `content/moves.ron`. Of a hundred quarrels, shoves and thefts,
         // `odds` come to blows, a quarrel only with one it `hates` so much; a
         // friend within `joins_near` tiles of one that brawls takes its side
-        // `joins` times in a hundred a second. Some eight to twelve seconds of
-        // it, a blow each second or so, a quarter of them on nothing, one in
-        // `tells` where it cannot be lived without; and no other for ten
-        // minutes. Against the wild a dwarf strikes every three seconds, a
+        // `joins` times in a hundred a second. Some nine seconds of it to tease,
+        // twice that to hurt and three times to kill (D-655), a blow each second
+        // or so, a quarter of them on nothing, one in `tells` of one that would
+        // kill where it cannot be lived without; and no other for ten
+        // minutes. Shaken by it (D-658), one is a point of a thousand less so
+        // every `calms` ticks, and `comforts` for each word of a friend. Against the wild a dwarf strikes every three seconds, a
         // pick's blow a sixth of its speed harder than its fists, and one in three
         // of them tells, of a creature's one in fourteen.
-        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 120, "spent": 35, "rests": 9000, "brawl_every": 7, "strike_every": 45, "fists": 8, "pick_share": 6, "heft": 400, "misses": 28, "tells": 7, "wild_tells": 3, "beast_tells": 14, "staggers": 35, "watch_near": 8, "leaves": 35, "lingers": 45}),
+        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 130, "spent": 35, "rests": 9000, "brawl_every": 7, "strike_every": 45, "fists": 8, "pick_share": 6, "heft": 400, "misses": 28, "tells": 9, "wild_tells": 3, "beast_tells": 14, "staggers": 35, "watch_near": 8, "leaves": 35, "lingers": 45, "calms": 15, "comforts": 45}),
         // Who knows of the dead, who misses them, and how grief wears off
         // (D-531 to D-533): one nothing to a dwarf weighs `stranger` on it,
         // kin `kin_grief` more. One that never came back is missed after
@@ -219,11 +221,11 @@
             // an eye, a hand, a foot, or a scar.
             "maims_deep": 45, "maims_broken": 80,
             // A deep cut bleeds its body dry unless it is sewn (D-571): of the
-            // heart or the head, dead in some two minutes, of a limb in some four;
-            // and what bleeds does not mend meanwhile. A lesser cut bleeds slower,
-            // till it clots. Each on its own: they add up, but leave one cut all
-            // over the better part of a minute for a healer to come.
-            "drains_heart": 47, "drains_limb": 80, "drains_cut": 200,
+            // heart or the head, dead in some forty seconds, and by a lesser cut
+            // there, which never clots, in some three minutes (D-645); of a limb in
+            // some four; and what bleeds does not mend meanwhile. A lesser cut of a
+            // limb bleeds slower, till it clots. Each on its own: they add up.
+            "drains_heart": 20, "drains_nick": 65, "drains_limb": 80, "drains_cut": 200,
             // The ailments of old age (D-536): a chance once a year, of 1.2 in a
             // hundred for each year past its prime; eased for ten minutes by a
             // healer; an organ nobody eases fails for good in some twenty.
@@ -264,6 +266,8 @@
             "widow_odds": 4,
             // How old those are who come grown, in years.
             "comes_from": 18, "comes_to": 40,
+            // How many names the appearance lists, each given once (D-649).
+            "names": 48,
             // Up to a hundred and twenty, as the colony grows (D-426).
             "grow_up": 36000, "most": 120, "gate_x": 20, "gate_y": 15,
             // How fast a newcomer's body fills from the earth, a tick, and

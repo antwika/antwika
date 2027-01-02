@@ -38,7 +38,7 @@ impl Scene {
     }
 
     /// The scene played for `ticks`, `each` shown the world every tick.
-    fn minds_watch(&self, ticks: u64, mut each: impl FnMut(&World)) -> World {
+    pub(super) fn minds_watch(&self, ticks: u64, mut each: impl FnMut(&World)) -> World {
         let (mut world, schedule) = start("colony", Some(&self.0));
         for _ in 0..ticks {
             world = run(world, &schedule, vec![], 1);
@@ -429,7 +429,7 @@ fn a_quarrel_with_one_it_hates_comes_to_blows_that_end_and_leave_marks() {
     let words = brawl(&set(&hating(-700), 700, "\"odds\": 100")).unwrap();
     assert_eq!((words[1], words[2], words[5]), (1, 17, first));
     let (began, ended) = (words[3], words[4]);
-    assert!((60..=200).contains(&(ended - began)), "{began} to {ended}");
+    assert!((40..=300).contains(&(ended - began)), "{began} to {ended}");
     // While it goes on, neither goes about anything else, and it is told of.
     let world = set(&hating(-700), u64::from(began) + 40, "\"odds\": 100");
     assert_eq!(brawl(&world).unwrap()[4], 0);

@@ -2,7 +2,7 @@
 
 use colony_core::injury::{
     ACHE, BROKEN, FAILING, Healing, InjuryReads, InjuryWrites, bleeds, chronic, drains, drips,
-    maims, needs_tending, shed, supply_for,
+    grave, maims, needs_tending, shed, supply_for,
 };
 use colony_core::tuning::tuned;
 #[allow(unused_imports)]
@@ -37,10 +37,11 @@ impl CpuKernel for Injure {
         let fails_every = tuned::<u64>(kernel, "fails_every")?.max(1);
         let seed = kernel.seed();
         // Each wound that bleeds takes a point of its body's heart every so many
-        // ticks (D-571), the sooner of a part it cannot live without; a cut the
-        // slowest, till it clots.
-        let drain_every: (u64, u64, u64) = (
+        // ticks (D-571), the sooner of a part it cannot live without, deep or not
+        // (D-645); a cut elsewhere the slowest, till it clots.
+        let drain_every: (u64, u64, u64, u64) = (
             tuned(kernel, "drains_heart")?,
+            tuned(kernel, "drains_nick")?,
             tuned(kernel, "drains_limb")?,
             tuned(kernel, "drains_cut")?,
         );
@@ -146,8 +147,10 @@ impl CpuKernel for Injure {
             wounded.insert(part);
             let mut wound = Wound::read(words);
             let body = links.body(part).unwrap_or(part);
-            // Looked at first, then tended (D-428).
-            wound.known = wound.known || examining.contains(&body);
+            let vital = reading.vital.get(part).is_some();
+            let dire = grave(wound.kind, vital);
+            // Looked at first, then tended (D-428); what is grave is plain to see.
+            wound.known = wound.known || examining.contains(&body) || dire;
             let tends = wound.known && tending.contains(&body);
             // Tended, by a hospital bed, it is dressed with a bandage or a
             // splint from the bed's stock, used up (D-428).
@@ -172,7 +175,7 @@ impl CpuKernel for Injure {
                 commands.push(PluginCommand::Despawn(entity(generations, thing)));
                 wound.dressed = true;
             }
-            let heals = !needs_tending(wound.kind) || wound.tended;
+            let heals = !(dire || needs_tending(wound.kind)) || wound.tended;
             let pace = 1_u32
                 .saturating_add(u32::from(abed(body) || ward.is_some()))
                 .saturating_add(u32::from(wound.dressed));
@@ -186,7 +189,7 @@ impl CpuKernel for Injure {
                 .wrapping_add(u64::from(part))
                 .is_multiple_of(bleed_every);
             let age = healing.time(wound.kind).saturating_sub(wound.left);
-            let bleeding = bleeds(wound.kind, wound.tended, (age, clots));
+            let bleeding = bleeds(wound.kind, vital, wound.tended, (age, clots));
             let at = stands(body).filter(|_| due && bleeding);
             let pooled = at
                 .and_then(|at| bloodied.get(&at).copied())
@@ -234,7 +237,6 @@ impl CpuKernel for Injure {
                     .into_iter()
                     .for_each(|words| Harm { amount: 1 }.write(words));
             }
-            let vital = reading.vital.get(part).is_some();
             // Out of the heart, or, of one with none or where the part itself is
             // such, out of that. The dead bleed no more.
             let every = drains(&wound, vital, bleeding, drain_every);
@@ -366,7 +368,8 @@ impl CpuKernel for Injure {
             .iter()
             .zip(reading.harm.values.chunks(Harm::WORDS))
         {
-            let kind = healing.kind(Harm::read(words).amount);
+            let vital = reading.vital.get(*part).is_some();
+            let kind = healing.kind_of(Harm::read(words).amount, vital);
             let had = value_mut(wounds, *part).map(|words| Wound::read(words));
             // No wound of it, or a lesser one than it has.
             if kind == 0 || had.is_some_and(|had| had.kind > kind) {
@@ -468,9 +471,32 @@ mod tests {
         assert_eq!(healing.time(BROKEN), 40);
         assert_eq!(healing.time(0), 0);
         assert!(!needs_tending(CUT) && needs_tending(DEEP_CUT) && needs_tending(BROKEN));
-        assert!(bleeds(CUT, false, (0, 9)) && bleeds(DEEP_CUT, false, (99, 9)));
-        assert!(!bleeds(CUT, false, (9, 9)), "clotted (D-484)");
-        let dry = |kind, tended| !bleeds(kind, tended, (0, 9));
+        let limb = |kind, tended, age| bleeds(kind, false, tended, (age, 9));
+        assert!(limb(CUT, false, 0) && limb(DEEP_CUT, false, 99));
+        assert!(!limb(CUT, false, 9), "clotted (D-484)");
+        let dry = |kind, tended| !limb(kind, tended, 0);
+        // D-645: of the heart no cut clots, and the worst of blows is a deep one.
+        assert!(bleeds(CUT, true, false, (99, 9)) && !bleeds(CUT, true, true, (0, 9)));
+        assert!(grave(CUT, true) && !grave(CUT, false) && !grave(BRUISE, true));
+        let worst = [true, false].map(|vital| healing.kind_of(99, vital));
+        assert_eq!(worst, [DEEP_CUT, BROKEN]);
+        let drained = |kind, vital| {
+            let wound = Wound {
+                kind,
+                ..Wound::default()
+            };
+            drains(&wound, vital, true, (1, 2, 3, 4))
+        };
+        let all = [
+            (DEEP_CUT, true),
+            (CUT, true),
+            (DEEP_CUT, false),
+            (CUT, false),
+        ];
+        assert_eq!(
+            all.map(|(kind, vital)| drained(kind, vital)),
+            [1, 2, 3, 4].map(Some)
+        );
         assert!(dry(DEEP_CUT, true) && dry(BROKEN, false) && dry(BRUISE, false));
         // D-428: who treats it, and what dresses it.
         assert_eq!(treated_by(BROKEN), roles::BONESETTER);

@@ -300,12 +300,22 @@
     // look at a wound lay abed with its own till it died (D-574); and
     // the wounded sleep in the hospital bed below a `nod_parts`th of their
     // rest, and are awake in it above (D-571).
-    "wound_want": 700, "nod_parts": 2,
+    // And by `grave_want` more to one cut in the heart or the head, whom anyone
+    // who can sees to, before all but what kills itself (D-645).
+    "grave_want": 600, "wound_want": 700, "nod_parts": 2,
+    // The ground `ward_reach` tiles about a hospital bed is for the hurt
+    // (D-653): nothing is stocked, worked at or grown there, and food that
+    // lies there is carried off. Nor does anything sprout so near any bed.
+    "ward_reach": 2,
     // Blood on the floor weighs a dwarf's care a `blood_care`th of a
     // thousand to scrub up (D-433), twice what it did while dwarves
     // crowded about each (D-443, D-484); and only a pool, that lies longer
     // than `scrub_left`, a drop's while: a drop dries of itself (D-443).
     "blood_care": 400, "scrub_left": 1200,
+    // A dwarf stained by `wash_from` thousandths thinks of washing, which weighs
+    // `wash_want` of one stained all over (D-644): below a trade's own work, so
+    // it is done between jobs, by one covered in blood before much else.
+    "wash_from": 350, "wash_want": 450,
     // The architect wants to draft `draft_eager` more than other work, as
     // the miners' work waits on its plan (D-446).
     "draft_eager": 200,

@@ -549,13 +549,14 @@ fn fighting(text: &str) -> String {
             .position(|it| *it == by.trim_matches('"'))
             .unwrap_or_else(|| panic!("{name} is made with {by}, which nothing has"));
         let has = [
-            "reach", "lands", "after", "power", "odds", "wild", "push", "strikes",
+            "reach", "lands", "after", "power", "odds", "wild", "push", "floors", "strikes",
+            "least", "most",
         ];
         let has = has.map(|key| field(line, key).unwrap_or_else(|| panic!("{name}'s {key}")));
         rows.push(format!("[{by}, {}]", has.join(", ")));
     }
     let rows = rows.join(", ");
-    writeln!(code, "    pub const ALL: &[[u32; 9]] = &[{rows}];\n}}").unwrap();
+    writeln!(code, "    pub const ALL: &[[u32; 12]] = &[{rows}];\n}}").unwrap();
     code
 }
 

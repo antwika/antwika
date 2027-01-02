@@ -30,6 +30,7 @@ pub mod farm;
 pub mod furnish;
 pub mod graves;
 pub mod props;
+pub mod tidy;
 pub mod waterworks;
 pub mod whim;
 
@@ -934,6 +935,7 @@ impl Survey {
                 vacant.insert(
                     self.nearest(anchor)
                         .filter(|(x, y, _)| across.contains(x) && down.contains(y))
+                        .filter(|&middle| self.belongs(area, middle))
                         .filter(|&middle| self.framed(pattern, &letters, middle))
                         .filter_map(|middle| {
                             let cells = self.cells_of(pattern, &letters, middle, level)?;
@@ -1501,7 +1503,7 @@ impl Survey {
             .find(|&at| {
                 // In the same room: the tile between them is floor.
                 let between = (halfway(x, at.0), halfway(y, at.1), z);
-                self.free(at) && self.floor(between)
+                self.free(at) && self.floor(between) && self.clear_about(at)
             })
         });
         let dug = || {
@@ -1516,8 +1518,12 @@ impl Survey {
             .map(|at| vec![(HOSPITAL_MARK, 0, at)])
             .or_else(|| below.then(dug).flatten())
             .or_else(|| {
+                let free = |at: &Spot| self.free(*at) && self.bed_row(*at) && self.bed_apart(*at);
+                // Off by itself, if it can be (D-653).
                 self.nearest(anchor)
-                    .find(|&at| self.free(at) && self.bed_row(at) && self.bed_apart(at))
+                    .filter(free)
+                    .find(|&at| self.clear_about(at))
+                    .or_else(|| self.nearest(anchor).find(free))
                     .map(|at| vec![(HOSPITAL_MARK, 0, at)])
             })?;
         Some(Self::offer(marks, 0, true))
@@ -1669,7 +1675,7 @@ impl Survey {
         }
         let sited = |foot: Spot| {
             self.nearest(foot)
-                .find(|&at| square(at, 1).all(|tile| self.free(tile)))
+                .find(|&at| square(at, 1).all(|tile| self.free(tile) && !self.kept_clear(tile)))
                 .map(|bay| vec![(SITE_MARK, DRAFTING_TABLE, bay)])
                 .or_else(|| self.room(foot))
         };
@@ -1764,6 +1770,12 @@ impl Survey {
             self.nearest(by)
                 .filter(|&at| at.0.abs_diff(by.0).max(at.1.abs_diff(by.1)) >= far)
                 .filter(|&at| self.square_middle(at) && square(at, 1).all(rock))
+                // A room for the hurt with nothing by it that is not to be;
+                // and nothing of that by them (D-653).
+                .filter(|&(x, y, z)| {
+                    let bed = (x.saturating_sub(1), y.saturating_sub(1), z);
+                    self.belongs(area, (x, y, z)) && (area != LIVING || self.clear_about(bed))
+                })
                 .filter(|&at| !own || self.misplaced(area, at) == 0)
                 .find_map(|middle| {
                     let open = square(middle, 2).filter(|&at| floor(at)).count();
@@ -1789,7 +1801,9 @@ impl Survey {
     /// The tiles of a stockpile by `anchor`, each of them `free`: a
     /// square of the frame nearest it, whole (D-460); with no frame, or no
     /// square free whole, the nine free tiles nearest it, as before.
+    /// None by the hurt nor in a bedroom (D-653).
     fn pile_tiles(&self, anchor: Spot, free: impl Fn(Spot) -> bool) -> Vec<Spot> {
+        let free = |at: Spot| free(at) && !self.kept_clear(at);
         let reach = halfway(0, self.economy.frame).saturating_sub(1);
         let whole = (self.economy.frame > 1)
             .then(|| {
@@ -2940,7 +2954,7 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 23] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 24] = [
         Self::bed,
         Self::pile,
         Self::well,
@@ -2967,6 +2981,7 @@ impl Survey {
         Self::farm,
         Self::propped,
         Self::grave,
+        Self::cleared,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting

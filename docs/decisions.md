@@ -12772,6 +12772,170 @@ The owner asked that a 3D artist be able to work on the art one day.
   more, with one hand it works and hits at three quarters, on one foot it limps.
 - **D-621: the dead want nothing.** Nothing is told of what a dead dwarf is at, thinks or feels.
 
+- **D-622: a bubble is still over its speaker.** What is said over a creature of pieces
+  neither steps nor hops, as that steps in its own way, and it comes from where its speaker
+  comes from, not from where it was itself. Before, it bounced alone, and each new word
+  stood a tick ahead of its speaker.
+- **D-623: the surface is laid out for nothing.** The channel names no district on level 0,
+  does not walk round any there, and does not show the plan of it. A player's own map still
+  does.
+- **D-624: a district is told of as a plan.** Over its name stands `Architect's plan:`,
+  small and faint, as the place may not be that yet.
+- **D-625: a gear on the channel.** It sets brightness, contrast, UI scale and volume, by
+  bars or - and +, for a mouse and a finger. The picture is graded in one pass when
+  finished, and only if asked for. The slab keeps its own size whatever the UI scale. The
+  volume is kept, but dimmed and marked, as there is no sound yet. All is kept in
+  `settings.txt` where the saves go, and in the browser's local storage on the web. A press
+  on the gear that moves hardly at all is no drag, which would turn the channel off: a
+  browser tells of every press as of one.
+- **D-626: the level is told higher.** LEVEL N stands a quarter down the picture, not in its
+  middle, where what it comes to is seen first.
+- **D-627: the vein is on the brow.** It is over the eyes, within the outline of the head
+  whichever way it faces, a child's too, and smaller.
+- **D-628: a pointer that left points at nothing.** As it leaves the window or the canvas,
+  there is no tooltip.
+- **D-630: paused, nothing goes by over the world either.** While the player has paused, no
+  time passes for Deep TV, its cuts, replays, travel and versus openings, for alerts,
+  stains, the tunnel and what is said in bubbles; what moves is drawn where it was between
+  the ticks (the blend stays, where D-74 had it go to 1, but for a scene that stops by
+  itself). The Director is not stepped at all then, as it also picks by the frame. A tick
+  stepped on by hand is a tick's time for the channel. The wheel, panels and the player's
+  own camera work as ever. A test plays the channel with and without pauses and compares
+  every frame.
+- **D-631: the channel shows how the game works, now and then.** After some six parts, never
+  near a fight, one piece of the game itself is shown, the one shown the longest ago first.
+  The first is a dwarf finding its way, over the map: the walkers' own search (A* back from
+  the goal, 10 a step and 14 a corner, by the chunk gate it has planned for), worked out
+  once in the shell as that may not depend on the games' crates. The game searches again at
+  each step and from gate to gate; the channel shows all of the way at once. The world waits
+  till the way is lit, and then the dwarf walks it. What nobody has found is not drawn, nor
+  is a way that doubles back.
+- **D-632: a mind is shown as it is wired.** A row for each rule of a dwarf's mind and a
+  column for each sense, a light where the rule reads it, read from `Rule` and `Op` in the
+  world; then the three it weighed the most, with their scores. Not of one that holds to
+  what it does while it would sooner do another thing.
+- **D-633: a tick is shown as a ring.** Every system of the world, those that run on that
+  tick lit, reading the world in the middle and writing the next. They light one after
+  another to be seen; the words say that they run in any order.
+- **D-634: ports and adapters are shown as plugs.** The core with its five ports (systems,
+  plugins, data, saves, compute) and the crates that fill them, as listed in
+  `appearance.ron`. The list is kept by hand: a new adapter must be added there.
+- **D-637: the stairs of the pixel art are rounded as it is drawn.** The art stays as
+  painted; the shaders cut the corners of its pixels where an edge runs aslant, in the
+  manner of xBR, for tiles, things and creatures alike. Flat colour, straight edges, a pixel
+  alone and a dither are left as they are. A screen pixel across an edge is of both sides,
+  so nothing leaps as the view moves. It is done in the shader and not by larger textures,
+  as the atlas is nearly as large as WebGL 2 promises and creatures are painted while
+  playing. `SMOOTH` in `smooth.wgsl` is how much.
+- **D-638: a stockpile is painted on the floor.** Worn paint, hatched, with one band round
+  all of it, is drawn under what lies there, filled or not, in place of a box on each tile.
+- **D-639: no two splashes are alike.** What a blow throws goes its way in four uneven jets,
+  with a clump by the wound and some astray; most drops are specks and a few large, their
+  streaks bend and break, and each is round and a little uneven.
+- **D-640: flung blood on the floor is ragged.** Its twelve tiles are each a clump, a broken
+  bend of smaller drops and some astray, in place of straight fingers.
+- **D-644: dwarves wash.** One stained by `wash_from` (350 of a thousand; blood whole, dirt
+  and dust by half) washes at the nearest pool or well till it is clean, at `wash_want` of
+  450: below a trade's own work, before much else for one covered in blood. It uses no water
+  and pays none. Drinking hardly cleans any more.
+- **D-645: a cut of the heart or the head kills unless another sees to it.** It never clots:
+  a deep one kills in some forty seconds (`drains_heart` 20), a lesser in some three minutes
+  (`drains_nick` 65), and neither heals till tended. Before, a lesser one clotted and healed
+  by itself. Anybody tends it, unexamined, before other work (`grave_want`), the nearest
+  first; nobody can do it for itself. What would break a bone cuts a heart or head deep.
+- **D-646: dwarves brawl to hurt, not to kill.** Between dwarves one blow in 24 lands on the
+  heart or head (`tells`), and the others never; before, one in five did. Creatures' blows
+  are as they were. One slain is told of once, however many were after it.
+- **D-647: the founders are drawn of the world's seed.** The world has places for five
+  (architect, two miners, mason, any trade); `arrive` draws a dwarf for each on the first
+  tick, as it does newcomers, females and males by turns. The camp's ground and the scenes
+  keep theirs, for the tests.
+- **D-648: those who come grown have a past.** Practised at their trade by their years, now
+  and then scarred; those who come together have regards for each other, mostly warm, one
+  pair in twelve sour.
+- **D-649: a name is given once.** Drawn of those nobody, living or dead, has (`names`, as
+  many as the appearance lists); only when all are taken does it go on past them.
+- **D-651: each stands on a tile of its own.** Of those who stand on one tile, one keeps it:
+  one at its work or come where it was going first, then the first by slot. Each other one,
+  with nowhere to go or come to whom it talks with, steps to a free tile beside it, each to
+  another, no farther from whom it is with (`Destination.aside`). Not one at blows, asleep,
+  or with a body or a load to share. Never a block: with no free tile they stand together
+  and squeeze past as before (D-427). Before, two came together to talk on one tile and
+  stood there till they were done: in a grown colony two stood on one tile in 37 to 40 ticks
+  of a hundred, now in 6 to 9.
+- **D-652: a side that is free.** One come for a thing it stops beside, with another
+  standing on the side it heads for, takes a free one it sees a way to, if that is no longer
+  than past the other.
+- **D-653: a place for the hurt is for the hurt.** The ground `ward_reach` tiles about a
+  hospital bed, and the floor of a bedroom, hold no stockpile, workshop nor plot of soil.
+  None is laid out there, by the architect or by a dwarf of its own idea, and what stands
+  there is planned away, a must-have, one at a time and the worst first: plots by the hurt,
+  plots in bedrooms, workshops by the hurt. A plot dug up gives its soil back. A stockpile's
+  mark is rubbed out at once. What the colony then lacks is laid out where it belongs, as
+  anything is. A bed for the hurt goes where nothing of this is near, if it can. The
+  drafting table stays.
+- **D-654: nothing is left to rot or grow by the hurt.** Food lying about a hospital bed,
+  and what grows there on no plot, is a load that goes before the others, and counts for a
+  new storeroom if it has nowhere to go. Nothing sprouts within `ward_reach` tiles of any
+  bed on the surface.
+
+- **D-655: fights are meant.** Who brawls means to tease, to hurt or to kill, by what it is
+  over, how it feels for the other and its mood: that sets its moves, how hard it strikes,
+  how long it goes on and how much it bears. Only one that would kill strikes where a dwarf
+  cannot live without it. One that means it less takes that in after a moment, and comes to
+  mean it as much, gives in or runs. There are rare special moves, and a thief found out is
+  punished with a few blows, by what the thing was worth to its owner. Who was in a fight is
+  shaken by it (`Shaken`) for a good while: it keeps away from the place and from whom it
+  fought, and a friend may comfort it.
+- **D-669: straight before its work.** One who builds stands on one of the four sides of its
+  site, and across a corner from it only if no side is free and can be walked to; the opener
+  of a way down, only if it reaches no tile straight beside. Before, the first open tile of
+  the nine was taken, which was a corner. The order of the sides is fixed, so that nobody
+  changes sides on its way.
+- **D-670: straight over open ground.** Of a way that slants, the steps across a corner are
+  spread evenly among the straight ones, at the same cost; before, they all came first. One
+  that walks is drawn on the straight line to where its Route leads, at most 0.7 of a tile
+  off its real one, and by its tiles where rock, a hole, a wall, a door, furniture, a
+  workshop or a stair is within a tile and a half ahead. All that goes with it follows. The
+  simulation stays on its tiles. What is in the way is named in `figures.ron`, `strolls`.
+- **D-671: a walk always walks.** Each walker wants eight pictures for each way it faces;
+  there was room for 512 in all, and one new one a frame went to whoever came first, so with
+  thirty about nearly half the steps were wrong. Now there is room for 1024; whoever would
+  stand stiff is drawn first, then who has waited longest; till then it is in the right step
+  in an older coat; an idle frame draws the next step ahead; and with more than sixteen
+  walking each uses every other frame.
+- **D-672: close to its rock.** One that digs or fells is drawn a quarter of a tile nearer
+  to what it works at, going there and back a little a tick. Drawn only: it stands where it
+  stood. Which movements, and how near, is in `figures.ron`, `leans`.
+- **D-675: marks are told by their shape.** What is to be built has a dashed frame in its
+  kind's colour and a plus, on the faint blue of a plan; what is to be taken down is crossed
+  out in a striped frame, drawn over whatever it is; rock to dig keeps its corners and has
+  strokes aslant. A floor's place was drawn as a thing to take apart; it has a mark of its
+  own.
+- **D-676: fond is a cord, hate is lightning.** What one feels for another is drawn by the
+  overlay's shader, one quad a tie: a woven cord that sways, with a light going along it to
+  whom it is for; or a forked bolt that strikes, sinks and strikes elsewhere, with a flash
+  now and then. The stronger, the thicker and the brighter. The row of hearts is gone.
+- **D-677: another pattern behind each thing told.** The studio's wall has bands, a board of
+  squares, a tilted one, dots or bent bands, in turn, each going by slowly in the tone's
+  colour. Each is one quad and a branch of the shader.
+- **D-678: large letters are painted large.** Text over six times its cell is painted into
+  squares of 168 texels, 72 of them, under the small ones in the same texture; and any
+  letter drawn larger than it was painted has its edge drawn a pixel of the screen wide.
+- **D-679: a very little like a tube of glass.** The last pass has faint lines a whole
+  number of pixels apart, so that none beats against another, corners a little darker, and
+  red and blue parted by less than a pixel by the sides alone. No curvature: it would blur
+  what is written. A switch, `CRT look`, is among the settings of the gear, on from the
+  start.
+- **D-680: the dead of a family have a stone.** A small gravestone stands over the frame of
+  each in a family tree who is dead, and its face is in the dark.
+- **D-681: blood is finer.** The drops a blow throws are little more than half as large at
+  most, with thinner rims and smaller pools; as many are thrown.
+- **D-682: ground is not drawn of quarters.** Tried in a picture: grass gains next to
+  nothing, and the stones of cave and flagstones, larger than a quarter, break up. It would
+  need models made to meet at every cut. The repeat every four tiles is better met by a
+  pattern of eight.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -476,7 +476,8 @@ pub(super) fn thread(
             y + 4.0 * k
         };
         if share >= 1.0 {
-            rimmed(overlay, (middle, y), k, ink(value), &told);
+            let tint = if value < 0 { BAD } else { toy::FOND };
+            rimmed(overlay, (middle, y), k, tint, &told);
         }
     }
     let from = area.y + size + 22.0 * k;

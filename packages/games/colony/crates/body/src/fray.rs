@@ -25,6 +25,12 @@ impl CpuKernel for Fallen {
             return Err(1);
         };
         let mut commands: Vec<PluginCommand> = Vec::new();
+        // Those told of as killed by one: once, however many were after it (D-646).
+        let notes = entries(reading.note).map(|(_, words)| Note::read(words));
+        let mut slain: BTreeSet<Entity> = notes
+            .filter(|note| note.what == chronicle::SLAIN)
+            .map(|note| note.who)
+            .collect();
         // A dwarf killed by one, and one killed by a dwarf; and what is left
         // of it in time.
         for (slot, words) in beasts.entries() {
@@ -34,8 +40,7 @@ impl CpuKernel for Fallen {
                 let prey = mind.aid.slot;
                 if mind.task == HUNT && reading.dwarf.get(prey).is_some() && !living.lives(prey) {
                     let told = note(thing(prey), chronicle::SLAIN, thing(slot), now, 0);
-                    let before = chronicle::known(reading.note, &told, u32::MAX);
-                    commands.extend((!before).then(|| noted(told)));
+                    commands.extend(slain.insert(told.who).then(|| noted(told)));
                 }
                 continue;
             }

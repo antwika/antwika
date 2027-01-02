@@ -25,6 +25,19 @@ impl DataSource for Six {
     }
 }
 
+/// The colony on its camp's ground, its five dwarves as they always are (D-647).
+struct Camp;
+
+impl DataSource for Camp {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        FsData.read(&path.replace("data/world.ron", "data/scenes/camp.ron"))
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
+}
+
 const COLONY: &str = "../../packages/games/colony/compositions/colony.ron";
 
 /// The hall, and what it is told of with.
@@ -105,6 +118,19 @@ impl Hall {
     fn add(&mut self, component: &str, fields: &[(&str, u32)]) {
         let words = self.words(component, None, fields);
         self.world.apply(vec![Command::Spawn(vec![words])]);
+    }
+
+    /// All there is, a level farther down.
+    fn sink(&mut self) {
+        let schemas = self.world.schemas().to_vec();
+        for (schema, set) in schemas.iter().zip(self.world.sets_mut()) {
+            let words = schema.words() as usize;
+            let z = schema.field("z").map(|it| it.0 as usize);
+            z.into_iter().for_each(|z| {
+                let all = set.values_mut().chunks_mut(words);
+                all.for_each(|row| row[z] = row[z].wrapping_add(1));
+            });
+        }
     }
 
     fn slot(&self, who: usize) -> u32 {
@@ -334,10 +360,14 @@ fn who_cannot_stand_whom_whose_family_and_who_stole_are_worked_out() {
     let found = hall.found(&almanac, 0);
     let family = of(&found, About::Family);
     assert!(family.lines.len() == 2, "half of all: {:?}", family.lines);
-    let Card::Tree { pair, below, .. } = &family.card else {
+    let Card::Tree {
+        pair, below, dead, ..
+    } = &family.card
+    else {
         panic!("{:?}", family.card)
     };
     assert_eq!((pair.len(), below.len()), (2, 2));
+    assert!(dead.is_empty(), "all of them live");
     assert!(
         below.iter().any(|child| child.2 == 1),
         "one has a child itself"
@@ -363,6 +393,13 @@ fn who_cannot_stand_whom_whose_family_and_who_stole_are_worked_out() {
     };
     assert_eq!(rows.len(), 6);
     assert!(rows[0].0.contains("minutes ago"));
+    // A parent that died is in the family yet, and told to be dead (D-680).
+    hall.set(1, "Dead", &[]);
+    let found = hall.found(&almanac, 0);
+    let Card::Tree { dead, .. } = &of(&found, About::Family).card else {
+        panic!("{found:?}")
+    };
+    assert_eq!(dead[..], [hall.slot(1)]);
 }
 
 #[test]
@@ -947,7 +984,7 @@ fn how_the_colony_is_governed_is_told_with_who_would_win() {
 #[test]
 fn a_colony_with_all_there_is_to_make_tells_what_it_lacks_and_what_is_made() {
     // The colony as it begins, with all its trades to learn.
-    let mut hall = Hall::of(&FsData);
+    let mut hall = Hall::of(&Camp);
     let inspect = hall.assets.appearance.inspect.as_ref().unwrap();
     let names = inspect.names.iter().find(|it| it.component == "Stack");
     let names = names.unwrap().values.clone();
@@ -1033,7 +1070,7 @@ fn a_colony_with_all_there_is_to_make_tells_what_it_lacks_and_what_is_made() {
 
 #[test]
 fn a_new_workshop_is_told_of_as_soon_as_a_part_is_over() {
-    let mut hall = Hall::of(&FsData);
+    let mut hall = Hall::of(&Camp);
     let camera = antwika_render_wgpu::camera::Camera {
         center: (2.0, 2.0),
         zoom: 30.0,
@@ -1337,6 +1374,15 @@ fn the_games_own_works_what_nobody_asked_and_its_maps_are_told_of() {
     let maps = map(&hall);
     assert!(maps.len() >= none);
     assert!(maps.iter().all(|it| it.heat.is_some()), "{maps:?}");
+    // The plan of a level, but not of the surface (D-623).
+    let cells = [("cx", 0), ("cy", 0), ("z", 0), ("cell0", 0x0101_0101)];
+    hall.add("District", &cells);
+    let heats = &hall.assets.appearance.inspect.as_ref().unwrap().heats;
+    let plan = heats.iter().position(|heat| heat.key == "z");
+    let planned = |hall: &Hall| map(hall).iter().any(|it| it.heat == plan);
+    assert!(!planned(&hall));
+    hall.sink();
+    assert!(planned(&hall));
 }
 
 /// What is shown over `seconds`, each once: its title, its link and its words.
@@ -1397,8 +1443,9 @@ fn now_and_then_there_is_a_walk_round_the_colony_and_a_word_for_the_game() {
     // All but the third kind is seen (D-575).
     let known = [("cx", 0), ("cy", 0), ("z", 0), ("row0", 0xffff)];
     hall.add("Known", &known);
+    hall.sink();
     let eyes = hall.eyes();
-    let mut director = Director::new(&eyes, camera(), 0);
+    let mut director = Director::new(&eyes, camera(), 1);
     let all = shown(&hall, &mut director, 1500);
     let titles: Vec<&str> = all.iter().map(|it| it.0.as_str()).collect();
     let stop = all.iter().find(|it| it.0 == "WHERE THEY SLEEP");
@@ -1443,18 +1490,28 @@ fn what_a_part_of_the_place_is_for_is_written_over_it_a_moment_now_and_then() {
             .map(|(at, name)| (name.as_str(), kinds(at))),
     );
     hall.add("District", &cells);
-    let eyes = hall.eyes();
     let size = (640.0, 360.0);
-    let mut director = Director::new(&eyes, camera(), 0);
-    let mut drawn = Vec::new();
-    for _ in 0..400 * 30 {
-        director.step(&eyes, 1.0 / 30.0, size, &|_| None);
-        let (camera, level) = director.camera().unwrap();
-        let mut overlay = Overlay::default();
-        director.zoned(&mut overlay, (&camera, size, level));
-        let word: String = overlay.quads().iter().filter_map(|it| it.glyph).collect();
-        drawn.push((word, overlay.quads().len()));
-    }
+    let run = |hall: &Hall, level: i32| {
+        let eyes = hall.eyes();
+        let mut director = Director::new(&eyes, camera(), level);
+        let mut drawn = Vec::new();
+        for _ in 0..400 * 30 {
+            director.step(&eyes, 1.0 / 30.0, size, &|_| None);
+            let (camera, level) = director.camera().unwrap();
+            let mut overlay = Overlay::default();
+            director.zoned(&mut overlay, (&camera, size, level));
+            let word: String = overlay.quads().iter().filter_map(|it| it.glyph).collect();
+            drawn.push((word, overlay.quads().len()));
+        }
+        drawn
+    };
+    // Nothing on the surface, which is laid out for nothing (D-623).
+    assert!(run(&hall, 0).iter().all(|it| it.1 == 0));
+    hall.sink();
+    let drawn = run(&hall, 1);
+    // As what the architect means it for (D-624).
+    let plan = |it: &(String, usize)| it.1 == 0 || it.0.contains("Architect'splan:");
+    assert!(drawn.iter().all(plan));
     let on = drawn.iter().filter(|it| it.1 > 0).count();
     assert!(on > 0 && on * 3 < drawn.len(), "{on} of {}", drawn.len());
     for name in ["LIVINGQUARTERS", "WORKSHOPS", "HOSPITAL"] {
@@ -1815,7 +1872,7 @@ fn a_deep_cut_is_told_as_the_death_of_it_till_it_is_sewn() {
 #[test]
 fn a_walk_round_the_districts_stops_only_where_there_is_something_to_see() {
     // D-575: a row of three kinds, and of the second only its last tile known.
-    let quarters = |known: u32| {
+    let quarters = |known: u32, level: i32| {
         let mut hall = Hall::new();
         let rows = [
             ("cell0", 0x0101_0101),
@@ -1835,8 +1892,9 @@ fn a_walk_round_the_districts_stops_only_where_there_is_something_to_see() {
         let gone: Vec<Command> = entities.map(Command::Despawn).collect();
         hall.world.apply(gone);
         hall.add("Known", &[("cx", 0), ("cy", 0), ("z", 0), ("row0", known)]);
+        (0..level).for_each(|_| hall.sink());
         let eyes = hall.eyes();
-        let mut director = Director::new(&eyes, camera(), 0);
+        let mut director = Director::new(&eyes, camera(), level);
         let mut stops = std::collections::BTreeMap::new();
         for _ in 0..1500 * 30 {
             director.step(&eyes, 1.0 / 30.0, (640.0, 360.0), &|_| None);
@@ -1845,16 +1903,18 @@ fn a_walk_round_the_districts_stops_only_where_there_is_something_to_see() {
         }
         ["THE LIVING QUARTER", "THE WORKS"].map(|title| stops.get(title).copied())
     };
-    let [living, works] = quarters(0xffff);
+    let [living, works] = quarters(0xffff, 1);
     assert!(
         living.is_some_and(|at| at.0 < 4.0) && works.is_some_and(|at| at.0 < 8.0),
         "{living:?} {works:?}"
     );
     // Of the works, one tile: there it looks.
-    let [_, works] = quarters(0b1111_1000_1111);
+    let [_, works] = quarters(0b1111_1000_1111, 1);
     assert_eq!(works, Some((7.0, 0.0)));
     // And of three kinds one all in the dark, it does not go.
-    assert_eq!(quarters(0b1111_0000_1111), [None, None]);
+    assert_eq!(quarters(0b1111_0000_1111, 1), [None, None]);
+    // Nor about the surface, which is laid out for nothing (D-623).
+    assert_eq!(quarters(0xffff, 0), [None, None]);
 }
 
 #[test]

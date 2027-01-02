@@ -1,5 +1,6 @@
 //! What a part of the place is for (D-617), written over it on the channel for a
-//! moment now and then: a faint tint, and its name as faint in the middle of it.
+//! moment now and then: a faint tint, and its name as faint in the middle of it, as
+//! what the architect means it for, which it may not be yet (D-624).
 
 use crate::broadcast::Eyes;
 use crate::card::wide;
@@ -23,6 +24,12 @@ const LOOKS: f32 = 1.0;
 
 /// How far out of the middle of the view a part may be, of all the way to its edge.
 const WITHIN: f32 = 0.8;
+
+/// What is over the name of each, and how large it is by that.
+const PLAN: &str = "Architect's plan:";
+const SMALL: f32 = 0.42;
+/// The ground on the surface is laid out for nothing (D-623).
+pub(crate) const SURFACE: i32 = 0;
 
 type Tiles = BTreeSet<(i32, i32)>;
 
@@ -63,7 +70,8 @@ impl Hints {
         self.on.take_if(|zone| zone.age >= LASTS);
         self.rests -= passed;
         let named = eyes.deeper().and_then(|deeper| deeper.zones.as_ref());
-        let Some(zones) = named.filter(|_| calm && self.on.is_none() && self.rests <= 0.0) else {
+        let named = named.filter(|_| calm && level != SURFACE);
+        let Some(zones) = named.filter(|_| self.on.is_none() && self.rests <= 0.0) else {
             return;
         };
         self.rests = LOOKS;
@@ -163,6 +171,14 @@ impl Hints {
         let ink = [r, g, b].map(|tone| tone.saturating_add(70));
         let ink = [ink[0], ink[1], ink[2], (200.0 * share) as u8];
         overlay.text(corner, scale, ink, &name);
+        let small = (scale * SMALL).max(k * 0.8);
+        let over = (
+            (across - wide(PLAN, small) / 2.0).clamp(0.0, size.0),
+            corner.1 - CELL.1 * small - 2.0 * k,
+        );
+        let shade = (over.0 + small * 0.6, over.1 + small * 0.6);
+        overlay.text(shade, small, [14, 12, 20, (110.0 * share) as u8], PLAN);
+        overlay.text(over, small, [226, 224, 230, (150.0 * share) as u8], PLAN);
     }
 }
 

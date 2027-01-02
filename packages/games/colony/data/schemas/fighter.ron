@@ -7,10 +7,18 @@
 // `what`, taken up or thrown; and from when it may strike again, `ready`. The
 // blows it has landed, `struck`, and the harm in them, `harm`; and the tick it
 // was last hit, `hit`. Kept a while after, so that it can be told of.
-(name: "Fighter", version: 1, fields: [
+//
+// What it means to do (D-655), its `intent`, 1 to tease, 2 to hurt, 3 to kill, and
+// what it came with, `meant`; the tick it takes in how the other means it, `sees`,
+// and, if it then `rose` to match, when. Its `way` in it: 0 it brawls, 1 it punishes
+// (D-657), 2 it takes its punishment, 3 it has given in, 4 it runs. The blows it
+// still means to land on whom it punishes, `deals`; and the harm it has `taken`.
+(name: "Fighter", version: 2, fields: [
     (name: "fight", kind: U32), (name: "side", kind: U32), (name: "over", kind: U32),
     (name: "began", kind: U32), (name: "ended", kind: U32), (name: "foe", kind: Entity),
     (name: "act", kind: U32), (name: "since", kind: U32), (name: "lands", kind: U32), (name: "until", kind: U32),
     (name: "what", kind: Entity), (name: "ready", kind: U32),
     (name: "struck", kind: U32), (name: "harm", kind: U32), (name: "hit", kind: U32),
+    (name: "intent", kind: U32), (name: "meant", kind: U32), (name: "sees", kind: U32), (name: "rose", kind: U32),
+    (name: "way", kind: U32), (name: "deals", kind: U32), (name: "taken", kind: U32),
 ])

@@ -999,6 +999,11 @@ pub struct Broadcast {
     /// what, and how much of it.
     #[serde(default)]
     pub bursts: Vec<(u32, Burst, u32)>,
+    /// And out of one that is at something (D-644): the component that says so, its
+    /// field and the number there, and the field that says it is at it now; what, how
+    /// much of it, and each how many ticks.
+    #[serde(default)]
+    pub throws: Vec<(AtIt, Burst, (u32, u32))>,
     /// How much of it, at the least, a note of this number says before any blood
     /// flies (D-576): a bruise, or what bad food does to a stomach, draws none.
     #[serde(default)]
@@ -1034,6 +1039,10 @@ pub struct Replays {
     pub apart: u32,
 }
 
+/// Who is at something (D-644): a component, its field and the number there, and the
+/// field that says it is at it now.
+pub type AtIt = (String, String, u32, String);
+
 /// What bursts out of one something happens to (D-562).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Burst {
@@ -1045,6 +1054,8 @@ pub enum Burst {
     Sparks,
     Teeth,
     Hair,
+    /// Splashed about, and soon dry (D-644).
+    Water,
 }
 
 /// What the channel looks deeper into (D-563), beside its reports: how fights
@@ -1098,6 +1109,33 @@ pub struct Deeper {
     pub deal: Option<Deal>,
     #[serde(default)]
     pub sites: Option<Sites>,
+    /// How the game itself works, now and then (D-631).
+    #[serde(default)]
+    pub works: Option<Works>,
+}
+
+/// What is read to show how the game itself works (D-631): the component that says
+/// where there is no floor to walk on, and the one that says where a walker heads next
+/// on its way, its tile, where the way goes, and whether it is so; how a mind's rules are written; and the
+/// core's ports, each with what is plugged into it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Works {
+    pub air: String,
+    pub route: (String, [String; 3], [String; 3], String),
+    pub mind: Weighs,
+    pub ports: Vec<(String, Vec<String>)>,
+}
+
+/// How a mind is written in the world (D-632): a rule's component, with the fields
+/// for its number and whose kind's it is, and those that name its expressions; a step
+/// of one, with the fields for which it is of, what it does and with what; and the
+/// number of what it does that reads a sense.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Weighs {
+    pub rule: (String, String, String),
+    pub exprs: Vec<String>,
+    pub step: (String, String, String, String),
+    pub reads: u32,
 }
 
 /// A deal between two (D-575): while one's component has a field so, it buys the

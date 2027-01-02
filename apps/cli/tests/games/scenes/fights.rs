@@ -15,6 +15,11 @@ const THROW: u32 = 7;
 const WEAVE: u32 = 8;
 const REEL: u32 = 9;
 
+/// How much one means it: to tease, to hurt, to kill (D-655).
+const TEASE: u32 = 1;
+const HURT: u32 = 2;
+const KILL: u32 = 3;
+
 /// The words of a `Fighter` told of here.
 const SIDE: usize = 1;
 const ENDED: usize = 4;
@@ -24,14 +29,22 @@ const LANDS: usize = 9;
 const WHAT: usize = 11;
 const STRUCK: usize = 14;
 const HARM: usize = 15;
+const INTENT: usize = 17;
+const MEANT: usize = 18;
+const WAY: usize = 21;
 
 impl Scene {
     /// The scene with `who` in a fight over a quarrel already, on `side`, at
     /// `foe`.
     fn at_blows(self, who: &str, side: u32, foe: &str) -> Self {
+        self.meaning(who, side, foe, HURT)
+    }
+
+    /// The same, meaning it so much.
+    fn meaning(self, who: &str, side: u32, foe: &str, intent: u32) -> Self {
         let line = self.line(who).to_string();
         let fighter = format!(
-            r#"components: {{"Fighter": {{"fight": Int(9), "side": Int({side}), "over": Int(17), "began": Int(0), "foe": Signal(Entity("{foe}"))}}, "#
+            r#"components: {{"Fighter": {{"fight": Int(9), "side": Int({side}), "over": Int(17), "began": Int(0), "intent": Int({intent}), "meant": Int({intent}), "sees": Int(25), "foe": Signal(Entity("{foe}"))}}, "#
         );
         let with = line.replacen("components: {", &fighter, 1);
         Self(self.0.replacen(&line, &with, 1))
@@ -309,4 +322,165 @@ fn what_lies_where_they_brawl_is_knocked_about() {
         .at_blows("dwarf-1", 2, "dwarf-0");
     let (calm, brawl) = (moved(&strewn(scene)), moved(&strewn(fight)));
     assert!(brawl >= calm + 3, "{brawl} moved, against {calm}");
+}
+
+/// The word of a `Shaken` that says from when it has been well away.
+const OFF: usize = 9;
+
+#[test]
+fn one_that_means_it_less_comes_to_mean_it_as_much_or_gives_in() {
+    // D-655: one would kill and one but tease, over some draws.
+    let ends: BTreeSet<(u32, bool)> = (0..8)
+        .map(|more| {
+            let scene = (0..more).fold(Scene::new("minds-pair"), |scene, at| {
+                scene.work_add(&format!(
+                    r#"(id: "more-{at}", components: {{"Smell": {{}}}}),"#
+                ))
+            });
+            let scene = scene
+                .meaning("dwarf-0", 1, "dwarf-1", KILL)
+                .meaning("dwarf-1", 2, "dwarf-0", TEASE);
+            let (one, other) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+            let (world, _) = scene.play_until(60, |world| {
+                let it = &fighters(world)[&other];
+                it[WAY] > 0 || it[INTENT] > TEASE
+            });
+            let all = fighters(&world);
+            assert_eq!(all[&one][INTENT], KILL);
+            assert_eq!(all[&other][MEANT], TEASE);
+            (all[&other][WAY], all[&other][INTENT] == KILL)
+        })
+        .collect();
+    assert!(ends.contains(&(0, true)) && ends.len() > 1, "{ends:?}");
+    assert!(
+        ends.iter().all(|&(way, rose)| rose == (way == 0)),
+        "{ends:?}"
+    );
+}
+
+#[test]
+fn a_tease_is_soon_over_and_does_little_and_one_to_kill_goes_on() {
+    let of = |intent| {
+        let scene = Scene::new("minds-pair")
+            .meaning("dwarf-0", 1, "dwarf-1", intent)
+            .meaning("dwarf-1", 2, "dwarf-0", intent);
+        let (world, over) = scene.play_until(900, |world| {
+            fighters(world).values().any(|words| words[ENDED] > 0)
+        });
+        assert!(over);
+        let all = fighters(&world);
+        let harm: u32 = all.values().map(|words| words[HARM]).sum();
+        (all.values().map(|words| words[ENDED]).max().unwrap(), harm)
+    };
+    let (tease, kill) = (of(TEASE), of(KILL));
+    assert!(tease.0 < 200 && tease.1 * 4 < kill.1, "{tease:?} {kill:?}");
+}
+
+#[test]
+fn a_fight_over_they_go_well_away_from_there_and_are_shaken_for_long() {
+    // D-658, D-660: in the camp, where there is somewhere to go.
+    let scene = Scene::new("camp")
+        .at_blows("dwarf-0", 1, "dwarf-1")
+        .at_blows("dwarf-1", 2, "dwarf-0");
+    let two = ["dwarf-0", "dwarf-1"].map(|id| scene.slot(id));
+    let (world, off) = scene.play_until(1000, |world| {
+        let all = two.map(|slot| value(world, "Shaken", slot));
+        all.iter()
+            .all(|it| it.as_ref().is_some_and(|it| it[OFF] > 0))
+    });
+    assert!(off);
+    for slot in two {
+        let shaken = value(&world, "Shaken", slot).unwrap();
+        let walker = value(&world, "Walker", slot).unwrap();
+        assert!(shaken[0] >= 200, "{shaken:?}");
+        let far = walker[0]
+            .abs_diff(shaken[4])
+            .max(walker[1].abs_diff(shaken[5]));
+        assert!(far >= 9, "{far} {shaken:?} {walker:?}");
+    }
+}
+
+#[test]
+fn one_stolen_from_goes_for_the_thief_and_gives_it_what_it_deserves() {
+    // D-657: two blows and that is that, or the thief strikes back.
+    const PUNISHED: u32 = 42;
+    let scene = Scene::new("camp");
+    let scene = scene.work_add(
+        r#"(id: "stolen", components: {"Note": {"who": Signal(Entity("dwarf-1")), "what": Int(20), "other": Signal(Entity("dwarf-0")), "when": Int(1), "amount": Int(6)}}),"#,
+    );
+    let (one, thief) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    // What the thing was to it, from its own side: a third of all it has.
+    let line = scene.line("dwarf-0").to_string();
+    let after = line.replacen(
+        "components: {",
+        r#"components: {"Reckoning": {"of": Signal(Entity("dwarf-1")), "share": Int(300), "knows": Int(2), "until": Int(3000)}, "#,
+        1,
+    );
+    let scene = Scene(scene.0.replacen(&line, &after, 1));
+    let (world, over) = scene.play_until(900, |world| {
+        fighters(world).get(&one).is_some_and(|it| it[ENDED] > 0)
+    });
+    assert!(over, "{:?}", fighters(&world));
+    let all = fighters(&world);
+    assert_eq!(all[&one][FOE], thief);
+    assert!(all[&one][STRUCK] <= 4 || all[&one][WAY] == 0, "{all:?}");
+    let told = values(&world, "Note")
+        .into_iter()
+        .any(|(_, it)| it.contains(&PUNISHED));
+    assert!(told);
+    // It is not after it any more.
+    assert!(value(&world, "Reckoning", one).is_none());
+}
+
+#[test]
+fn what_is_seldom_seen_in_a_fight_is_seen_now_and_then() {
+    // D-656: the brow, the beard, headlong, over and round, over some fights of two
+    // against one.
+    const SELDOM: std::ops::RangeInclusive<u32> = 13..=17;
+    let mut seen: BTreeSet<u32> = BTreeSet::new();
+    let mut every = 0;
+    for more in 0..24 {
+        let scene = (0..more).fold(Scene::new("camp"), |scene, at| {
+            scene.work_add(&format!(
+                r#"(id: "more-{at}", components: {{"Smell": {{}}}}),"#
+            ))
+        });
+        let scene = scene
+            .at_blows("dwarf-0", 1, "dwarf-2")
+            .at_blows("dwarf-1", 1, "dwarf-2")
+            .at_blows("dwarf-2", 2, "dwarf-1");
+        let (_, made) = fought(&scene);
+        every += 1;
+        seen.extend(made.values().flatten().filter(|it| SELDOM.contains(it)));
+        if SELDOM.count() == seen.len() {
+            break;
+        }
+    }
+    assert_eq!(seen.len(), SELDOM.count(), "{seen:?}");
+    // But not all of them at once.
+    assert!(every > 1);
+}
+
+#[test]
+fn a_friend_comforts_one_a_fight_shook() {
+    // D-658: a word of one it is fond of, and it is told of.
+    const COMFORTED: u32 = 43;
+    let scene = Scene::new("camp");
+    let who = scene.slot("dwarf-2");
+    let line = scene.line("dwarf-2").to_string();
+    let shaken = r#"components: {"Shaken": {"depth": Int(900), "most": Int(900), "foe": Signal(Entity("dwarf-4")), "x": Int(18), "y": Int(15), "off": Int(1)}, "#;
+    let scene = Scene(
+        scene
+            .0
+            .replacen(&line, &line.replacen("components: {", shaken, 1), 1),
+    );
+    let (world, told) = scene.play_until(2500, |world| {
+        let notes = values(world, "Note").into_iter();
+        notes
+            .map(|(_, it)| it)
+            .any(|it| it[0] == who && it[2] == COMFORTED)
+    });
+    assert!(told);
+    let left = value(&world, "Shaken", who).unwrap()[0];
+    assert!(u64::from(left) + world.tick() / 15 < 900, "{left}");
 }

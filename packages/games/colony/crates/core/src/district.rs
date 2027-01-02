@@ -271,6 +271,15 @@ impl Districts {
     }
 }
 
+/// The ground about the hospital beds `beds`, `reach` tiles each way, which is
+/// for the hurt (D-653).
+pub fn round_beds(beds: &[Spot], reach: u32) -> BTreeSet<Spot> {
+    let far = i32::try_from(reach).unwrap_or(0);
+    beds.iter()
+        .flat_map(|&bed| crate::plan::square(bed, far))
+        .collect()
+}
+
 /// The area the workshop numbered `number` goes in, by its zone.
 pub fn of_workshop(number: u32) -> Option<u32> {
     let zone = content::zones::ZONE.get(usize::try_from(number).ok()?)?;

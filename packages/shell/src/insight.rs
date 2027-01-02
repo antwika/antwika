@@ -103,6 +103,12 @@ pub enum About {
     Made,
     Tour,
     Trivia,
+    /// How the game itself works (D-631): how one finds its way, what it weighs,
+    /// a tick of the world, and what the core is plugged into.
+    Search,
+    Mind,
+    Tick,
+    Ports,
 }
 
 /// Something worked out: what it is of, whom it shows, its words, its picture,
@@ -984,6 +990,9 @@ fn family(
         lines.extend(said(&says.founder, lot, &with));
     }
     let node = |slot: u32| (slot, eyes.called(slot));
+    let shown = [&parents(who)[..], &[who], &partners, &own].concat();
+    let gone = shown.into_iter();
+    let dead = gone.filter(|&slot| eyes.dead(eyes.entity(slot))).collect();
     Some(Insight {
         about: About::Family,
         who: eyes.entity(who),
@@ -1002,6 +1011,7 @@ fn family(
                 .take(6)
                 .map(|slot| (slot, eyes.called(slot), children(slot).len()))
                 .collect(),
+            dead,
         },
         more: Vec::new(),
         studio: false,

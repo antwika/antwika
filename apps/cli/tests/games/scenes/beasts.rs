@@ -105,7 +105,7 @@ fn a_fierce_creature_goes_for_a_dwarf_that_fights_it_or_dies() {
         let notes = values(world, "Note").into_iter();
         notes.filter(|(_, note)| note[2] == what).count()
     };
-    let (world, bitten) = scene.play_until(1500, |world| told(world, ATTACKED) > 0);
+    let (world, bitten) = scene.play_until(3000, |world| told(world, ATTACKED) > 0);
     assert!(bitten, "it went for one of them");
     let beast = beasts(&world)[0].0;
     // By a move of a fight, on a side of its own (D-584).
@@ -125,11 +125,15 @@ fn a_fierce_creature_goes_for_a_dwarf_that_fights_it_or_dies() {
         world.tick() > felled && beasts(world).is_empty()
     });
     assert!(gone && lying(&world, "leather") > 0);
-    // One fiercer than any dwarf can stand kills one, and it is told once.
+    // Three, fiercer than any dwarf can stand, kill one, and it is told once, not by each.
+    let scene = Scene::new("lair").dens("stalker", 3);
     let deadly = scene.with("breed-stalker", "Breed", "harm", "Int(400)");
     let (world, killed) = deadly.play_until(4000, |world| told(world, SLAIN) > 0);
-    assert!(killed);
-    assert_eq!(told(&world, SLAIN), 1);
+    assert!(killed, "{:?}", values(&world, "Note"));
+    let notes = values(&world, "Note").into_iter().map(|(_, note)| note);
+    let slain: Vec<u32> = notes.filter(|it| it[2] == SLAIN).map(|it| it[0]).collect();
+    let once: std::collections::BTreeSet<&u32> = slain.iter().collect();
+    assert_eq!(slain.len(), once.len(), "{slain:?}");
 }
 
 #[test]

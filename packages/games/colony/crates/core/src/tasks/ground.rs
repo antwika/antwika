@@ -124,6 +124,23 @@ pub fn sides((x, y): (i32, i32)) -> [(i32, i32); 4] {
     ]
 }
 
+/// The eight tiles round `at`, those beside it before those across a corner from
+/// it: where one stands to work at it, straight before it if it can (D-669).
+pub fn about(at: (i32, i32)) -> [(i32, i32); 8] {
+    let [north, west, east, south] = sides(at);
+    let of = |(_, y): (i32, i32), (x, _): (i32, i32)| (x, y);
+    [
+        north,
+        west,
+        east,
+        south,
+        of(north, west),
+        of(north, east),
+        of(south, west),
+        of(south, east),
+    ]
+}
+
 /// What the colony's opener does with its hand to open a way to another
 /// level (D-116): fetch so many stone blocks of a stack from the mason's
 /// store, or set its stool down where it stands.
@@ -645,6 +662,15 @@ mod surface_tests {
 #[cfg(test)]
 mod joined_tests {
     use super::*;
+
+    #[test]
+    fn what_is_beside_a_tile_comes_before_what_is_across_a_corner() {
+        // D-669.
+        let all = about((5, 7));
+        assert_eq!(all[..4], sides((5, 7)));
+        let corners = [(4, 6), (6, 6), (4, 8), (6, 8)];
+        assert_eq!(all[4..], corners);
+    }
 
     #[test]
     fn a_cave_walled_off_from_the_stairs_is_not_joined_to_the_surface() {

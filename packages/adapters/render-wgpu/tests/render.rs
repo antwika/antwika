@@ -188,6 +188,7 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
         scale: 1.0,
         offset: (0.0, 0.0),
         hop: (0.0, 0.0),
+        still: false,
     };
     let none = Overlay::default();
     renderer.draw(
@@ -518,6 +519,7 @@ fn sprites_draw_like_the_grid_and_between_its_tiles() {
         scale: 1.0,
         offset: (0.0, 0.0),
         hop: (0.0, 0.0),
+        still: false,
     };
     // On a whole tile, a sprite is what the grid draws.
     let grid = field(&[vec![key(segment), key(0)]], &[], 16.0);
@@ -578,6 +580,7 @@ fn a_creature_is_drawn_from_its_own_picture_and_far_off_in_its_colour() {
         scale: 2.0,
         offset: (0.0, 0.0),
         hop: (0.0, 0.0),
+        still: false,
     };
     let draw = |zoom: f32, sprites: &[Vec<Sprite>], overlay: &Overlay| {
         let bounds = Bounds {

@@ -3,6 +3,7 @@
 use crate::Framing;
 use crate::broadcast::{Alerts, Director};
 use crate::burst::Stains;
+use crate::card::{Dials, Settings};
 use crate::controls::Input;
 use crate::insight::Almanac;
 use crate::sheet::{pick_all, pick_drawn};
@@ -501,7 +502,7 @@ pub fn televised(
         .map_or(1, |cast| cast.clock.max(1));
     let frame = 1.0 / clock as f32;
     let (mut said, mut pictures) = (Vec::new(), 0_usize);
-    let mut stains = Stains::default();
+    let (mut stains, mut dials) = (Stains::default(), Dials::default());
     let mut on: Option<(crate::Event, String)> = None;
     let mut sync = Sync::default();
     let mut heard = session.world().tick();
@@ -552,6 +553,7 @@ pub fn televised(
         let mut overlay = Overlay::default();
         let faces = |look: crate::Look| looked(&scene, world, inspect, look);
         aired(&mut overlay, &eyes, &director, screen, &faces);
+        geared(&mut overlay, &mut dials, &eyes, &director, (screen, every));
         let walls = walls(crate::eyes(world, inspect, position), level, scene.bounds());
         let lit = lit(world, inspect, position, (level, &walls), |entity| {
             scene.drawn_at(entity, 1.0)
@@ -755,10 +757,15 @@ pub struct View {
     almanac: Almanac,
     /// The seconds since the last frame, as [`Self::passed`] was told.
     since: f32,
+    /// Whether the player has paused the game, as [`Self::foresee`] was told: for
+    /// what is shown over it no time goes by either (D-630).
+    paused: bool,
     /// How far a skip has got, and the seconds of play left of it (D-566).
     skipping: Option<(f32, u64)>,
     /// What was thrown and lies where it fell (D-573).
     stains: Stains,
+    /// The gear of the channel and what it sets (D-625).
+    dials: Dials,
     /// What no light goes through, and when and on which level it was looked for.
     walls: (Option<(u64, i32)>, Rc<Solid>),
 }
@@ -812,8 +819,10 @@ impl View {
             director: None,
             almanac: Almanac::default(),
             since: 0.0,
+            paused: false,
             skipping: None,
             stains: Stains::default(),
+            dials: Dials::default(),
             walls: Default::default(),
         })
     }
@@ -851,6 +860,34 @@ impl View {
     /// Offers `input` to the panels on screen: whether they took it.
     pub fn offer(&mut self, input: &Input) -> bool {
         self.ui.offer(input)
+    }
+
+    /// Offers `input` to the gear of the channel, and, open, to what it sets (D-625):
+    /// whether they took it.
+    pub fn settle(&mut self, input: &Input) -> bool {
+        let took = self.dials.take(input);
+        if took {
+            self.set(self.dials.settings);
+        }
+        took
+    }
+
+    /// Has all be as `settings` have it: the picture, and what is over it.
+    pub fn set(&mut self, settings: Settings) {
+        self.dials.settings = settings;
+        self.renderer.grade(settings.grade(), settings.tube());
+        antwika_gui::set_larger(settings.scale());
+    }
+
+    /// Where the gear of the channel was last drawn for a press, if it was (D-625).
+    #[must_use]
+    pub fn gear(&self) -> Option<antwika_gui::Rect> {
+        self.dials.gear()
+    }
+
+    /// What is set, to be kept, if any of it was since this was last asked.
+    pub fn unkept(&mut self) -> Option<String> {
+        self.dials.unkept()
     }
 
     /// The sheet's panel as last drawn, if one is open.
@@ -1077,11 +1114,16 @@ impl View {
     /// behind what it films, and knows where to be. To be called each frame.
     pub fn foresee(&mut self, session: &mut crate::Session) {
         self.skipping = session.skipping();
+        self.paused = session.paused();
         let clock = self.inspect.as_ref().and_then(|it| it.broadcast.as_ref());
         let clock = clock.map_or(0, |cast| cast.clock.max(1));
         let Some(director) = self.director.as_mut() else {
             return session.foresee(0);
         };
+        // Nor is anything cut to, or looked for, while no time goes by.
+        if self.paused {
+            return;
+        }
         session.foresee(crate::broadcast::DELAY as usize * clock as usize);
         rolls(director, session, (self.inspect.as_ref(), &self.position));
         let now = session.world().tick();
@@ -1112,6 +1154,7 @@ impl View {
     /// Turns the channel off, if it is on: whether it was. The view stays
     /// where it was, the player's own again.
     pub fn off_air(&mut self) -> bool {
+        self.dials.close();
         let was = self.director.take();
         let on = was.is_some();
         if let Some(was) = was {
@@ -1127,7 +1170,15 @@ impl View {
         let Some(director) = self.director.as_mut() else {
             return false;
         };
-        director.close = (director.close * factor).clamp(0.4, 4.0);
+        let was = director.close;
+        director.close = (was * factor).clamp(0.4, 4.0);
+        // Paused, it does not ease there: it is closer at once (D-630).
+        if self.paused {
+            let by = director.close / was;
+            director.nears(by);
+            self.shown.zoom *= by;
+            self.camera = self.shown;
+        }
         true
     }
 
@@ -1227,6 +1278,20 @@ impl View {
         )
     }
 
+    /// How long went by since the last frame for what is over the world: paused,
+    /// nothing, but for a tick's time for each tick it was stepped on (D-630).
+    fn goes_by(&mut self, world: &World) -> f32 {
+        let passed = std::mem::take(&mut self.since);
+        if !self.paused {
+            return passed;
+        }
+        let drawn = self.drawn_for.filter(|drawn| drawn.0 == world.lineage());
+        let ticks = drawn.map_or(0, |drawn| world.tick().saturating_sub(drawn.1));
+        let cast = self.inspect.as_ref().and_then(|it| it.broadcast.as_ref());
+        let clock = cast.map_or(1, |cast| cast.clock.max(1));
+        ticks as f32 / clock as f32
+    }
+
     /// Draws the scene anew, only for another tick, world or level (D-455):
     /// a world the session follows changes only with its ticks, and between
     /// two what moves is placed by its sprite. The tiles that changed.
@@ -1251,7 +1316,7 @@ impl View {
         status: &str,
     ) {
         self.hear(world);
-        let passed = std::mem::take(&mut self.since);
+        let passed = self.goes_by(world);
         self.alerts.wait(passed);
         let size = (screen.0 as f32, screen.1 as f32);
         // Drawn for this tick before the channel looks where all is: by the
@@ -1265,6 +1330,9 @@ impl View {
             let drawn = |entity: Entity| scene.drawn_at(entity, blend);
             crate::eyes(world, self.inspect.as_ref(), &self.position)
                 .zip(self.director.as_mut())
+                // It picks and cuts by the frame: with no time gone by it is not
+                // asked (D-630).
+                .filter(|_| passed > 0.0 || !self.paused)
                 .and_then(|(eyes, director)| director.step(&eyes, passed, size, &drawn))
         };
         if let Some((camera, level)) = shot {
@@ -1281,7 +1349,10 @@ impl View {
         }
         changed.extend(self.redrawn(world));
         self.scene.pose(blend);
-        let bout = bouts(self.director.as_mut(), &self.scene, world, size);
+        // Nor is more of a fight to come made ready.
+        let opens = self.director.as_mut();
+        let opens = opens.filter(|it| passed > 0.0 || !self.paused || it.bout().is_some());
+        let bout = bouts(opens, &self.scene, world, size);
         // Where it is drawn between the ticks, not where it was at the
         // last: a camera at the tick's place stepped once a tick while
         // what it followed slid, and shook (D-289).
@@ -1363,7 +1434,7 @@ impl View {
             &self.scene,
             screen,
         );
-        let overlay = self.told(world, overlay, size, blend);
+        let overlay = self.told(world, overlay, size, (blend, passed));
         let scene = &self.scene;
         // Looked for anew now and then: walls are dug and built slowly.
         let of = (world.tick() / WALLED, level);
@@ -1412,7 +1483,7 @@ impl View {
         world: &World,
         mut overlay: Overlay,
         size: (f32, f32),
-        blend: f32,
+        (blend, passed): (f32, f32),
     ) -> Overlay {
         self.alert_boxes.clear();
         let Some(eyes) = crate::eyes(world, self.inspect.as_ref(), &self.position) else {
@@ -1427,9 +1498,16 @@ impl View {
                 &mut screen,
                 &eyes,
                 director,
-                self.ui.hover(),
+                self.ui.hover().filter(|&at| !self.dials.covers(at)),
                 size,
                 &|entity| scene.drawn_at(entity, blend),
+            );
+            geared(
+                &mut screen,
+                &mut self.dials,
+                &eyes,
+                director,
+                (size, passed),
             );
             return screen;
         }
@@ -1532,8 +1610,32 @@ fn looked(
     }
 }
 
+/// What time it is, and where the channel looks.
+fn stamped(eyes: &crate::Eyes<'_>, director: &Director) -> (String, String) {
+    let seconds = eyes.world.tick() / u64::from(eyes.cast.clock.max(1));
+    let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+    (clock, director.where_(eyes))
+}
+
+/// The gear along the top of the channel, and, open, what it sets (D-625): not before
+/// the bars are in, nor over what is shown again.
+fn geared(
+    overlay: &mut Overlay,
+    dials: &mut Dials,
+    eyes: &crate::Eyes<'_>,
+    director: &Director,
+    (size, passed): ((f32, f32), f32),
+) {
+    if director.age < 0.8 || director.replaying().is_some() {
+        return dials.hide();
+    }
+    let (clock, place) = stamped(eyes, director);
+    let nook = crate::screen::nook(size, &eyes.cast.channel, &clock, &place);
+    dials.draw(overlay, nook, size, passed);
+}
+
 /// What the channel shows over the world: its words, and the world's clock.
-fn aired(
+pub(crate) fn aired(
     overlay: &mut Overlay,
     eyes: &crate::Eyes<'_>,
     director: &Director,
@@ -1547,9 +1649,7 @@ fn aired(
         crate::screen::replaying(overlay, &told.unwrap_or_default(), again, size);
         return;
     }
-    let seconds = eyes.world.tick() / u64::from(eyes.cast.clock.max(1));
-    let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
-    let place = director.where_(eyes);
+    let (clock, place) = stamped(eyes, director);
     let name = &eyes.cast.channel;
     let shot = director.shot();
     let seen = shot.zip(director.camera()).into_iter();
@@ -1573,6 +1673,11 @@ fn aired(
                     crate::screen::rising(overlay, &built, &camera, size, faces);
                 });
         }
+        // How it finds the way there, looked for on the map itself (D-631).
+        shot.search().into_iter().for_each(|search| {
+            let age = shot.age - shot.lands;
+            crate::card::searched(overlay, search, (&camera, size), age);
+        });
         // Where one goes, while it is told why.
         let why = shot.event.of == crate::Of::Insight(crate::About::Choice);
         let aim = crate::sheet::aim(eyes.world, eyes.inspect, shot.event.who);
@@ -1706,7 +1811,7 @@ mod tests {
         let host = antwika_host_static::StaticHost::new()
             .with("common_systems", common_systems::descriptor)
             .with("game_colony", game_colony::descriptor);
-        let session = crate::Session::new(
+        let mut session = crate::Session::new(
             Box::new(|| {
                 antwika_runtime::Runtime::linked(antwika_engine::api(), antwika_composition::api())
             }),
@@ -1716,6 +1821,8 @@ mod tests {
             Box::new(antwika_storage_fs::FsStorage::new(dir.path())),
         )
         .unwrap();
+        // Its founders are there from the first tick on (D-647).
+        session.run(1).unwrap();
         let path = session.manifest().appearance.as_deref();
         let assets = super::load_assets(path, &antwika_storage_fs::FsData).unwrap();
         let world = session.world();

@@ -225,6 +225,7 @@ fn loose(bounds: Bounds, keys: &[Key]) -> Option<Vec<Sprite>> {
             scale: 1.0,
             offset: (0.0, 0.0),
             hop: (0.0, 0.0),
+            still: false,
         }
     };
     let found = keys.iter().enumerate().filter(|(_, key)| !nothing(key));
@@ -301,6 +302,10 @@ pub struct Renderer {
     overlay_seen: [Seen; 3],
     /// What cuts a frame in two (D-589), while one is.
     slicing: Option<Slicing>,
+    /// How bright the picture is, how much contrast it has and how much it is as on a
+    /// tube, if not as it is made, and what makes it so (D-625, D-679).
+    grade: Option<[f32; 3]>,
+    graded: Option<Slicing>,
     /// The overlay's instances, grown as needed (D-93).
     overlay_instances: Option<wgpu::Buffer>,
     /// The pictures of creatures, a cell each (D-559).
@@ -423,7 +428,9 @@ fn overlay_parts(
     });
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("overlay"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("overlay.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(
+            concat!(include_str!("overlay.wgsl"), include_str!("smooth.wgsl")).into(),
+        ),
     });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("overlay"),
@@ -542,7 +549,9 @@ fn sprite_parts(
     });
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("sprites"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("sprites.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(
+            concat!(include_str!("sprites.wgsl"), include_str!("smooth.wgsl")).into(),
+        ),
     });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("sprites"),
@@ -767,7 +776,9 @@ impl Renderer {
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("tilemap"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("tilemap.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(include_str!("tilemap.wgsl"), include_str!("smooth.wgsl")).into(),
+            ),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("tilemap"),
@@ -832,6 +843,8 @@ impl Renderer {
             font_squares,
             font: Font::default(),
             slicing: None,
+            grade: None,
+            graded: None,
             overlay_instances: None,
             figures,
         }
@@ -918,6 +931,32 @@ impl Renderer {
     /// Takes what lights what is drawn next: what stands throws shadows by it (D-599).
     pub fn light(&mut self, lit: Option<Lit>) {
         self.lit = lit;
+    }
+
+    /// Has all it draws from now on be `bright` and have `contrast` of what it is made
+    /// with, one of each being as it is made (D-625); and as on a tube of glass, from
+    /// none to all (D-679).
+    pub fn grade(&mut self, (bright, contrast): (f32, f32), tube: f32) {
+        self.grade = Some([bright, contrast, tube]).filter(|&it| it != [1.0, 1.0, 0.0]);
+    }
+
+    /// What the picture is drawn to first, if it is graded: as it was, if it is as
+    /// large.
+    fn toned(&mut self, screen: (u32, u32)) -> Option<Slicing> {
+        let [bright, contrast, tube] = self.grade?;
+        let had = self.graded.take().filter(|had| had.size == screen);
+        let made = || {
+            let how = ("graded frame", include_str!("grade.wgsl"), 16);
+            Slicing::new(&self.device, self.format, screen, how)
+        };
+        let graded = had.unwrap_or_else(made);
+        // Some three hundred lines to a screen, of whole pixels, and never so fine that
+        // they would be a grey.
+        let line = (screen.0.min(screen.1) / 300).max(3);
+        let words = [bright, contrast, tube, line as f32];
+        let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        self.queue.write_buffer(&graded.uniform, 0, &bytes);
+        Some(graded)
     }
 
     /// Sends the shadows of what stands of `sprites` and the tiles; how many.
@@ -1015,6 +1054,10 @@ impl Renderer {
         (decals, floor): (&Overlay, usize),
         (overlay, cut): (&Overlay, Option<Cut<'_>>),
     ) {
+        // Graded, all of it is drawn aside first.
+        self.graded = self.toned(screen);
+        let graded = self.graded.as_ref().map(|graded| graded.view.clone());
+        let (seen, target) = (target, graded.as_ref().unwrap_or(target));
         // What lies on the floor, what is over it all, and what is on each side of a
         // cut and over that, in one buffer.
         let none = Overlay::default();
@@ -1159,6 +1202,9 @@ impl Renderer {
                 self.draw_overlay(&mut encoder, shown, &marks[nth], seen);
             }
         }
+        self.graded
+            .iter()
+            .for_each(|graded| graded.draw(&mut encoder, seen));
         self.queue.submit([encoder.finish()]);
     }
 
@@ -1174,15 +1220,9 @@ impl Renderer {
             .iter()
             .flat_map(|overlay| crate::overlay::instances(overlay, &mut self.font))
             .collect();
-        for (square, texels) in self.font.fresh() {
-            let side = crate::font::SIDE;
-            let (x, y) = (square % crate::font::ACROSS, square / crate::font::ACROSS);
+        for ((x, y), side, texels) in self.font.fresh() {
             let mut to = self.font_squares.as_image_copy();
-            to.origin = wgpu::Origin3d {
-                x: x * side,
-                y: y * side,
-                z: 0,
-            };
+            to.origin = wgpu::Origin3d { x, y, z: 0 };
             self.queue.write_texture(
                 to,
                 &texels,
@@ -1251,7 +1291,10 @@ impl Renderer {
     fn sliced(&mut self, screen: (u32, u32), cut: Option<Cut<'_>>) -> Option<Slicing> {
         let cut = cut?;
         let had = self.slicing.take().filter(|had| had.size == screen);
-        let slicing = had.unwrap_or_else(|| Slicing::new(&self.device, self.format, screen));
+        let slicing = had.unwrap_or_else(|| {
+            let how = ("cut frame", include_str!("slice.wgsl"), 112);
+            Slicing::new(&self.device, self.format, screen, how)
+        });
         let bytes = cut.slice.bytes(screen);
         self.queue.write_buffer(&slicing.uniform, 0, &bytes);
         Some(slicing)
@@ -1343,7 +1386,8 @@ pub struct Cut<'a> {
     pub marks: [&'a Overlay; 3],
 }
 
-/// What cuts a frame: the picture that is drawn to first, and how it then is drawn.
+/// What cuts a frame, or grades it: the picture that is drawn to first, and how it
+/// then is drawn.
 struct Slicing {
     size: (u32, u32),
     view: wgpu::TextureView,
@@ -1353,9 +1397,15 @@ struct Slicing {
 }
 
 impl Slicing {
-    fn new(device: &wgpu::Device, format: wgpu::TextureFormat, size: (u32, u32)) -> Self {
+    /// Called `name`, drawn by the shader `source`, which is told so many bytes.
+    fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        size: (u32, u32),
+        (name, source, bytes): (&str, &str, u64),
+    ) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("cut frame"),
+            label: Some(name),
             size: wgpu::Extent3d {
                 width: size.0.max(1),
                 height: size.1.max(1),
@@ -1370,14 +1420,14 @@ impl Slicing {
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("cut"),
-            size: 112,
+            label: Some(name),
+            size: bytes,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("cut"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("slice.wgsl").into()),
+            label: Some(name),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
@@ -1386,7 +1436,7 @@ impl Slicing {
             count: None,
         };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("cut"),
+            label: Some(name),
             entries: &[
                 entry(
                     0,
@@ -1407,7 +1457,7 @@ impl Slicing {
             ],
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("cut"),
+            label: Some(name),
             layout: &layout,
             entries: &[
                 wgpu::BindGroupEntry {
@@ -1421,12 +1471,12 @@ impl Slicing {
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("cut"),
+            label: Some(name),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("cut"),
+            label: Some(name),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
                 module: &shader,
@@ -1624,6 +1674,158 @@ fn read(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_picture_is_as_bright_and_has_the_contrast_asked_for() {
+        // D-625: a frame of one grey, lighter than the middle one.
+        let (device, queue) = headless().unwrap();
+        let tileset = crate::tileset::Tileset {
+            tile_size: 1,
+            columns: 1,
+            image: String::new(),
+            tiles: vec![],
+            groups: std::collections::BTreeMap::new(),
+        };
+        let atlas = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![0; 4],
+        };
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let (d, q) = (device.clone(), queue.clone());
+        let mut renderer = Renderer::new(d, q, format, &tileset, &atlas, (160, 160, 160));
+        let mut shown = |grade: (f32, f32), tube: f32, size: (u32, u32)| {
+            let target = device.create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            renderer.grade(grade, tube);
+            let camera = Camera {
+                center: (0.0, 0.0),
+                zoom: 1.0,
+            };
+            let none = Overlay::default();
+            let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+            renderer.draw(&view, &camera, size, (&[], 1.0), (&none, 0), (&none, None));
+            read(&device, &queue, &target, size).unwrap()
+        };
+        // D-679: on a tube hardly another picture, each third row the lightest and none
+        // far off, and darker in the corners.
+        let tube = shown((1.0, 1.0), 1.0, (90, 90));
+        let red = |x: u32, y: u32| i32::from(tube.pixel(x, y)[0]);
+        assert!(red(45, 45) > red(45, 46) && red(45, 48) > red(45, 47));
+        let all = (0..90).flat_map(|y| (0..90).map(move |x| (x, y)));
+        assert!(all.clone().all(|(x, y)| (160 - red(x, y)).abs() < 20));
+        assert!((160 - red(45, 46)).abs() < 5 && red(0, 0) < red(45, 45) - 8);
+        let mut grey = |grade: (f32, f32), size: (u32, u32)| shown(grade, 0.0, size).pixel(1, 1)[0];
+        let plain = grey((1.0, 1.0), (4, 4));
+        assert_eq!(plain, 160);
+        let near = |got: u8, want: f32| (f32::from(got) - want).abs() < 4.0;
+        assert!(near(grey((0.5, 1.0), (4, 4)), 80.0));
+        assert!(near(grey((1.5, 1.0), (4, 4)), 240.0));
+        // Farther from the middle grey, and nearer to it; on another screen too.
+        assert!(near(grey((1.0, 1.5), (8, 4)), 176.0));
+        assert!(near(grey((1.0, 0.5), (8, 4)), 144.0));
+        assert_eq!(grey((1.0, 1.0), (8, 4)), 160);
+    }
+
+    #[test]
+    fn what_is_behind_a_picture_and_what_ties_two_are_drawn_by_the_shader() {
+        // D-676, D-677.
+        let tileset = crate::tileset::Tileset {
+            tile_size: 1,
+            columns: 1,
+            image: String::new(),
+            tiles: vec![],
+            groups: std::collections::BTreeMap::new(),
+        };
+        let atlas = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![0; 4],
+        };
+        let size = (200, 120);
+        let drawn = |overlay: &Overlay| {
+            let none = Overlay::default();
+            let layers = Layers {
+                keys: &[],
+                sprites: &[],
+                pictures: &[],
+                decals: (&none, 0),
+                lit: None,
+                overlay,
+                cut: None,
+            };
+            let camera = Camera {
+                center: (0.0, 0.0),
+                zoom: 1.0,
+            };
+            let (black, none) = ((0, 0, 0), Bounds::default());
+            render_offscreen(&tileset, &atlas, black, none, layers, &camera, size).unwrap()
+        };
+        let lit = |image: &Image| image.rgba.chunks(4).filter(|it| it[0] > 100).count();
+        // Each pattern is another, and about half of all or less is of it.
+        let pattern = |kind: u8, gone: f32| {
+            let mut overlay = Overlay::default();
+            let all = ((0.0, 0.0), (200.0, 120.0));
+            overlay.pattern(all, [255; 4], kind, (40.0, gone));
+            drawn(&overlay)
+        };
+        for kind in 0..crate::overlay::PATTERNS {
+            let image = pattern(kind, 0.0);
+            assert!((1500..14000).contains(&lit(&image)), "{kind}");
+            assert_ne!(image, pattern((kind + 1) % 5, 0.0));
+            // Gone a whole step, it is as it was: nothing leaps.
+            let (almost, apart) = (pattern(kind, 0.999), image.rgba.iter());
+            let apart = apart
+                .zip(&almost.rgba)
+                .filter(|it| it.0.abs_diff(*it.1) > 90);
+            assert!(apart.count() < 1500, "{kind} leaps");
+        }
+        // A tie is along the way between its ends, whichever way that is, as far as it
+        // has come, and nowhere else.
+        for (from, to) in [
+            ((20.0, 20.0), (180.0, 100.0)),
+            ((180.0, 20.0), (20.0, 100.0)),
+            ((180.0, 100.0), (20.0, 20.0)),
+        ] {
+            for ill in [true, false] {
+                let mut overlay = Overlay::default();
+                let tie = crate::overlay::Tie {
+                    ill,
+                    strong: 1.0,
+                    unit: 2.0,
+                    share: 0.5,
+                    beat: 8,
+                };
+                overlay.tie((from, to), [255, 160, 100], tie);
+                let image = drawn(&overlay);
+                let near = |(x, y): (f32, f32)| {
+                    let about = (-9..=9).flat_map(|dx| (-9..=9).map(move |dy| (dx, dy)));
+                    let at = |by: i32, at: f32| (at as i32 + by) as u32;
+                    about
+                        .map(|(dx, dy)| image.pixel(at(dx, x), at(dy, y))[0])
+                        .max()
+                };
+                let along = |share: f32| {
+                    let on = |a: f32, b: f32| a + (b - a) * share;
+                    (on(from.0, to.0), on(from.1, to.1))
+                };
+                assert!(near(along(0.25)) > Some(90), "{ill} {from:?}");
+                assert!(near(along(0.8)) < Some(20), "{ill} {from:?}");
+            }
+        }
+    }
+
     /// After any sequence of updates, every chunk's chain equals one built
     /// from scratch.
     #[test]
@@ -1758,6 +1960,7 @@ mod tests {
             scale: 1.0,
             offset: (0.0, 0.0),
             hop: (0.0, 0.0),
+            still: false,
         };
         let sprites = [vec![], vec![sprite]];
         let alike = |renderer: &mut Renderer, camera: Camera| {
@@ -1777,7 +1980,15 @@ mod tests {
             let loose = std::mem::replace(&mut renderer.loose, vec![None; 4]);
             let whole = image(renderer);
             renderer.loose = loose;
-            assert!(drawn == whole, "not alike at {camera:?}");
+            // But for a pixel here and there that is as near to two edges: where in
+            // a tile it is is reckoned from the tile in the one, and from the chunk in
+            // the other.
+            let pairs = drawn.rgba.iter().zip(&whole.rgba);
+            let apart = pairs.filter(|(one, other)| one.abs_diff(**other) > 2);
+            assert!(
+                apart.count() * 500 < drawn.rgba.len(),
+                "not alike at {camera:?}"
+            );
             assert!(drawn.rgba.chunks(4).any(|p| p != [12, 14, 20, 255]));
         };
         for zoom in [1.0, 3.0, 8.0, 12.5, 16.0] {
@@ -1803,6 +2014,69 @@ mod tests {
         assert_eq!(loose(bounds, &keys).map(|tiles| tiles.len()), Some(1));
         keys[8] = [low, high, variant, crate::flags::ROTATE];
         assert!(loose(bounds, &keys).is_none());
+    }
+
+    #[test]
+    fn stairs_are_cut_aslant_and_what_stands_alone_is_left_as_it_was_painted() {
+        // D-637: a slope of stairs in a tile of eight pixels, and one pixel alone in
+        // its light half.
+        let tileset = Tileset {
+            tile_size: 8,
+            columns: 1,
+            image: String::new(),
+            tiles: vec![],
+            groups: std::collections::BTreeMap::new(),
+        };
+        let dark = |x: u32, y: u32| x + y > 8 || (x, y) == (2, 2);
+        let paint = |i: u32| {
+            if dark(i % 8, i / 8) {
+                [20, 20, 30, 255]
+            } else {
+                [240, 230, 200, 255]
+            }
+        };
+        let atlas = Image {
+            width: 8,
+            height: 16,
+            rgba: (0..128_u32)
+                .flat_map(|i| paint(i.saturating_sub(64)))
+                .collect(),
+        };
+        let bounds = Bounds {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        let none = Overlay::default();
+        let layers = Layers {
+            keys: &[vec![crate::key(1)]],
+            sprites: &[],
+            pictures: &[],
+            decals: (&none, 0),
+            lit: None,
+            overlay: &none,
+            cut: None,
+        };
+        // Each pixel of the art is eight of the screen's.
+        let camera = Camera {
+            center: (0.5, 0.5),
+            zoom: 64.0,
+        };
+        let back = (0, 0, 0);
+        let image = render_offscreen(&tileset, &atlas, back, bounds, layers, &camera, (64, 64));
+        let image = image.unwrap();
+        let red = |x: u32, y: u32| image.pixel(x, y)[0];
+        // Of the light pixel (4, 4) the corner by the dark is cut, and of the dark one
+        // beside it that by the light; their middles are as painted.
+        assert_eq!((red(35, 35), red(44, 35)), (240, 20));
+        assert!(red(39, 39) < 40, "{}", red(39, 39));
+        assert!(red(40, 32) > 200, "{}", red(40, 32));
+        // The one alone keeps its corners.
+        for (x, y) in [(16, 16), (23, 16), (16, 23), (23, 23)] {
+            assert_eq!(red(x, y), 20);
+        }
+        assert_eq!((red(15, 15), red(24, 24)), (240, 240));
     }
 
     #[test]

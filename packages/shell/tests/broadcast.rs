@@ -1294,3 +1294,238 @@ fn what_a_dwarf_shows_is_what_it_has_on_and_a_miner_faces_its_rock() {
     assert_eq!(hat("cloth-cap").as_deref(), Some("cap"));
     assert_eq!(hat("miners-hood").as_deref(), Some("hood"));
 }
+
+/// The pixels of `picture`, drawn to on `device`.
+fn pixels(device: &wgpu::Device, queue: &wgpu::Queue, picture: &wgpu::Texture) -> Vec<u8> {
+    let (wide, high) = (picture.width() * 4, picture.height());
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(wide * high),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        picture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(wide),
+                rows_per_image: None,
+            },
+        },
+        picture.size(),
+    );
+    queue.submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    buffer.slice(..).get_mapped_range().unwrap().to_vec()
+}
+
+/// What of the channel is on at a frame, in short.
+fn doing(view: &View) -> Vec<&'static str> {
+    let director = view.director().unwrap();
+    let shot = director.shot();
+    let covered = director.covered();
+    let all = [
+        (covered.0 > 0.3 && covered.1, "cut closing"),
+        (covered.0 > 0.3 && !covered.1, "cut opening"),
+        (director.replaying().is_some(), "replay"),
+        (director.bout().is_some(), "bout"),
+        (director.travel().is_some(), "level change"),
+        (shot.is_some_and(|it| it.studio), "studio"),
+        (shot.is_some_and(|it| it.line().1 > 0.5), "line"),
+        (
+            shot.is_some_and(|it| it.stamp.is_some() && it.age < 2.0),
+            "stamp",
+        ),
+    ];
+    all.iter().filter(|it| it.0).map(|it| it.1).collect()
+}
+
+/// The channel over the world of `data` for `frames` frames of `millis` each, as an app
+/// plays it, `again` and again if so, the player pausing for a while at each of
+/// `pauses`: of each frame the game was not paused, what the channel was, a picture of
+/// it now and then, and what was on.
+fn watched(
+    (data, again): (&dyn DataSource, bool),
+    (frames, millis): (usize, u64),
+    pauses: &[usize],
+) -> Vec<(u64, Vec<u8>, Vec<&'static str>)> {
+    let size = (128, 72);
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session_of(dir.path(), data);
+    let mut assets = assets(&session);
+    let inspect = assets.appearance.inspect.as_mut().unwrap();
+    let replays = antwika_render_wgpu::appearance::Replays {
+        of: (0..60).map(|what| (what, 2)).collect(),
+        apart: 1,
+    };
+    let cast = inspect.broadcast.as_mut().unwrap();
+    cast.replays = again.then_some(replays);
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let world = session.world();
+    let mut view = View::new(device.clone(), queue.clone(), format, &assets, world, size).unwrap();
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let seen = target.create_view(&Default::default());
+    view.draw(session.world(), &seen, size, 0.0, "lair");
+    view.toggle_channel(session.world());
+    let frame = |view: &mut View, session: &mut Session, drawn: bool| {
+        let passed = Duration::from_millis(millis);
+        session.advance(passed.mul_f32(view.tempo())).unwrap();
+        view.passed(passed);
+        view.foresee(session);
+        view.say(session.sayings());
+        view.draw(session.world(), &seen, size, session.blend(), "lair");
+        let state = format!(
+            "{:?} {:?} {} {} {}",
+            view.director().unwrap(),
+            view.shown(),
+            view.level(),
+            session.blend(),
+            session.world().tick()
+        );
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::hash::DefaultHasher::new();
+        state.hash(&mut hasher);
+        let picture = if drawn {
+            pixels(&device, &queue, &target)
+        } else {
+            Vec::new()
+        };
+        (hasher.finish(), picture, doing(view))
+    };
+    let mut all = Vec::new();
+    for at in 0..frames {
+        let drawn = at % 7 == 0 || pauses.iter().any(|pause| at.abs_diff(*pause) < 2);
+        all.push(frame(&mut view, &mut session, drawn));
+        if pauses.contains(&at) {
+            session.act(Action::TogglePause).unwrap();
+            for _ in 0..20 {
+                let still = frame(&mut view, &mut session, true);
+                assert!(still == all[at], "still, at {at}: {:?}", still.2);
+            }
+            session.act(Action::TogglePause).unwrap();
+        }
+    }
+    all
+}
+
+#[test]
+fn the_channel_paused_is_still_and_goes_on_as_if_it_had_not_been() {
+    // D-630: whatever is on, no frame of it is another for the pauses between.
+    let _gpu = gpu();
+    let lair = Lair(true);
+    type Play<'a> = (&'a dyn DataSource, bool, (usize, u64), &'a [&'a str]);
+    let plays: [Play<'_>; 3] = [
+        (
+            &lair,
+            true,
+            (900, 33),
+            &["cut closing", "cut opening", "replay", "line", "stamp"],
+        ),
+        (&lair, false, (420, 60), &["bout"]),
+        (&Below, false, (1400, 60), &["level change", "studio"]),
+    ];
+    for (data, again, frames, all) in plays {
+        let straight = watched((data, again), frames, &[]);
+        let mut pauses = Vec::new();
+        for what in all {
+            let on = (0..frames.0).filter(|&at| straight[at].2.contains(what));
+            let on: Vec<usize> = on.collect();
+            assert!(!on.is_empty(), "no {what}");
+            pauses.extend([on[0], on[on.len() / 2]]);
+        }
+        let paused = watched((data, again), frames, &pauses);
+        for (at, (one, other)) in straight.iter().zip(&paused).enumerate() {
+            assert_eq!(
+                (one.0, &one.2),
+                (other.0, &other.2),
+                "frame {at}, paused at {pauses:?}"
+            );
+            let both = one.1.len() == other.1.len();
+            assert!(!both || one.1 == other.1, "the picture of frame {at}");
+        }
+    }
+}
+
+#[test]
+fn paused_the_channel_is_still_looked_at_closer_and_stepped_on() {
+    // D-630.
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path(), false);
+    let assets = assets(&session);
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let world = session.world();
+    let mut view = View::new(device.clone(), queue, format, &assets, world, SCREEN).unwrap();
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: SCREEN.0,
+            height: SCREEN.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let seen = target.create_view(&Default::default());
+    let mut controls = Controls::new(session);
+    let frames = |view: &mut View, controls: &mut Controls, many: usize| {
+        for _ in 0..many {
+            let passed = Duration::from_millis(33);
+            controls.session.advance(passed).unwrap();
+            view.passed(passed);
+            view.foresee(&mut controls.session);
+            let (world, blend) = (controls.session.world(), controls.session.blend());
+            view.draw(world, &seen, SCREEN, blend, "lair");
+        }
+        view.director().map_or(0.0, |director| director.age)
+    };
+    frames(&mut view, &mut controls, 1);
+    view.toggle_channel(controls.session.world());
+    let age = frames(&mut view, &mut controls, 30);
+    controls.handle(Input::Key(KeyName::Space), &mut view, SCREEN);
+    assert_eq!(frames(&mut view, &mut controls, 30), age);
+    // The wheel brings it closer at once, and it stays so.
+    let zoom = view.shown().zoom;
+    let at = (9.0, 9.0);
+    controls.handle(Input::Wheel { lines: 1.0, at }, &mut view, SCREEN);
+    assert_eq!(frames(&mut view, &mut controls, 3), age);
+    assert!((view.shown().zoom / zoom - 1.2).abs() < 1e-3);
+    // A tick stepped on is a tick's time for it too, and no more than that.
+    let step = Input::Key(KeyName::Char(".".into()));
+    controls.handle(step, &mut view, SCREEN);
+    let stepped = frames(&mut view, &mut controls, 9);
+    assert!((stepped - age - 1.0 / 15.0).abs() < 1e-4, "{age} {stepped}");
+    // Off it, the view is the player's, paused as it is.
+    let drag = Input::Drag {
+        by: (40.0, 0.0),
+        at,
+    };
+    controls.handle(drag, &mut view, SCREEN);
+    assert!(!view.on_air() && controls.session.paused());
+    let center = view.shown().center;
+    frames(&mut view, &mut controls, 9);
+    assert!(view.shown().center != center);
+}

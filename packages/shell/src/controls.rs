@@ -1,6 +1,7 @@
 //! What keys, the wheel and drags do. Independent of winit, so it is
 //! tested without a display; `window` only translates events.
 
+use crate::card::{KEPT, Settings};
 use crate::session::{Action, Session};
 use crate::view::View;
 
@@ -78,6 +79,8 @@ pub enum Input {
     /// The pointer over a pixel, no button held: a glance at what is
     /// there (D-146).
     Hover((f32, f32)),
+    /// The pointer left the screen: it is over nothing (D-628).
+    Leave,
 }
 
 /// The most a press may move, in pixels, and still be a click.
@@ -186,6 +189,12 @@ impl Controls {
         }
     }
 
+    /// Has `view`, just made, be as whoever looks at it had set it before (D-625).
+    pub fn opened(&self, view: &mut View) {
+        let kept = self.session.kept(KEPT);
+        view.set(Settings::read(&kept.unwrap_or_default()));
+    }
+
     fn act(&mut self, action: Action) {
         self.message = match self.session.act(action) {
             Ok(message) => message,
@@ -202,6 +211,14 @@ impl Controls {
             && let Some(kind) = claimed(&self.session, key)
         {
             self.session.input(kind, true);
+            return true;
+        }
+        // What may be set, while it is open, and the gear that opens it (D-625).
+        if view.settle(&input) {
+            let kept = view.unkept().map(|text| self.session.keep(KEPT, &text));
+            kept.and_then(Result::err)
+                .into_iter()
+                .for_each(|error| self.message = format!("error: {error}"));
             return true;
         }
         // The channel (D-541): the wheel brings it closer, the world's own
@@ -261,7 +278,7 @@ impl Controls {
             }
             Input::Drag { by, .. } => view.camera.pan(by),
             Input::Click(at) => view.pick(self.session.world(), at, screen),
-            Input::Hover(_) => {}
+            Input::Hover(_) | Input::Leave => {}
             Input::KeyUp(key) => {
                 if let Some(kind) = claimed(&self.session, &key) {
                     self.session.input(kind, false);

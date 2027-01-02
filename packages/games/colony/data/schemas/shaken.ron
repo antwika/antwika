@@ -1,0 +1,10 @@
+// What a fight left in one (D-658): how shaken it is, `depth`, of a thousand, which
+// wears off in time and as its friends talk with it, and how shaken it was at the
+// worst, `most`; whom it fought, `foe`, none if it but watched; where, `x`, `y` on
+// level `z`, and when it was over, `since`; whether it `lost`; and from when it has
+// been well away from there, `off`, none while it still goes.
+(name: "Shaken", version: 1, fields: [
+    (name: "depth", kind: U32), (name: "most", kind: U32), (name: "foe", kind: Entity),
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "since", kind: U32), (name: "lost", kind: Bool), (name: "off", kind: U32),
+])

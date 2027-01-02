@@ -197,6 +197,7 @@ fn mind<'a>(
         let drag_every = tuned_u32("drag_every")?;
         let (attend_from, wake_lasts) = (tuned_u32("attend_from")?, tuned_u32("wake_lasts")?);
         let stand_by = tuned_u32("stand_by")?;
+        let ward_reach = tuned_u32("ward_reach")?;
         let prowl_spell = tuned_u32("prowl_spell")?;
         let (scent_spell, scent_odds) = (tuned_u32("scent_spell")?, tuned_u32("scent_odds")?);
         let (wary, bold) = (tuned_u32("wary")?, tuned_u32("bold")?);
@@ -2070,6 +2071,23 @@ fn mind<'a>(
                     .entity(kind)
                     .is_some_and(|entity| reading.sprouts.get(entity).is_some())
         };
+        // The ground about the hospital beds (D-653): no food is left lying
+        // there, nor anything growing, but what comes up on a plot not dug up
+        // yet.
+        let hospital: BTreeSet<Spot> = {
+            let beds: Vec<Spot> = reading
+                .hospital
+                .slots
+                .iter()
+                .filter_map(|&bed| place_of(bed))
+                .collect();
+            let mut round = colony_core::district::round_beds(&beds, ward_reach);
+            for plot in reading.soil.slots.iter().filter_map(|&plot| place_of(plot)) {
+                round.remove(&plot);
+            }
+            round
+        };
+        let by_the_hurt = |item: u32, at: Spot| hospital.contains(&at) && catalogue.edible(item);
         // Nothing a dwarf owns (D-167).
         let loads = || {
             common.loads.get_or_init(|| {
@@ -2081,7 +2099,7 @@ fn mind<'a>(
                         // Off a stockpile, only what a torch burns, for one
                         // that wants it (D-483), and what lies on a pile
                         // for any while its own has room (D-493).
-                        (material(kind) || stock().stows(kind))
+                        (material(kind) || stock().stows(kind) || by_the_hurt(item, at))
                             && (!piles.contains(&at)
                                 || (burns(kind) && torch_wants.is_some())
                                 || stock().misplaced(at, kind, catalogue.stacks(kind)))
@@ -2090,6 +2108,7 @@ fn mind<'a>(
                     // Wild, only to a workshop's store that takes it.
                     .filter(|&(_, at, kind)| {
                         !wild(kind, at)
+                            || hospital.contains(&at)
                             || store_for(kind).is_some_and(|(store, _)| room_for_input(store, kind))
                     })
                     // Not the blocks carried to a site for it (D-320), nor
@@ -2161,6 +2180,14 @@ fn mind<'a>(
         // level when none has rock it can reach: with a plan, its first
         // miner, or else its architect; without, the first that lives.
         let level_of = |slot: u32| walkers.get(slot).map_or(0, |words| Walker::read(words).z);
+        let place_of = |slot: u32| {
+            let walker = walkers.get(slot).map(Walker::read);
+            walker.map(|it| (it.x, it.y, it.z))
+        };
+        let sleeps = |slot: u32| {
+            let rest = rests.get(slot).map(Rest::read);
+            rest.is_some_and(|it| it.asleep)
+        };
         // With a plan, a miner opens the way, so that the architect is
         // free to draft the next corridor to ore; with none, the
         // architect (D-151).
@@ -3496,8 +3523,17 @@ fn mind<'a>(
             })
             .map(|((_, kind), _)| kind)
             .collect();
+        // And whatever lies by the hurt goes before the rest (D-653).
+        let by_beds: BTreeSet<u32> = loads
+            .iter()
+            .filter(|(_, at, _)| hospital.contains(at))
+            .map(|&(item, ..)| item)
+            .collect();
         let load_want = |item: u32, kind: u32| -> i32 {
-            let part = if part_kinds.contains(&kind) || gear_makings.contains(&kind) {
+            let part = if by_beds.contains(&item)
+                || part_kinds.contains(&kind)
+                || gear_makings.contains(&kind)
+            {
                 1000
             } else {
                 0
@@ -3717,6 +3753,26 @@ fn mind<'a>(
         // leisure or with nothing to do, or missing company itself.
         let brawling = colony_core::melee::brawling(reading.fighter);
         let bystanders = colony_core::melee::bystanders(reading.witness);
+        // Those a fight shook (D-658), and those after a thief (D-657).
+        let shaken = colony_core::melee::shaken(reading.shaken);
+        let robbed = colony_core::melee::after(reading.reckoning, now);
+        // Who stands where, that none stands on another who need not (D-651):
+        // one asleep is at its place as one at work is.
+        let standing = colony_core::tasks::aside::Standing::of(
+            dwarves
+                .entries()
+                .filter(|&(slot, _)| alive_now.lives(slot))
+                .filter_map(|(slot, words)| {
+                    let walker = Walker::read(walkers.get(slot)?);
+                    let at = (walker.x, walker.y, walker.z);
+                    let mut to = Destination::read(value_mut(destinations, slot)?);
+                    let asleep = rests
+                        .get(slot)
+                        .is_some_and(|words| Rest::read(words).asleep);
+                    to.set |= asleep;
+                    Some((slot, at, to, asleep || Mind::read(words).working))
+                }),
+        );
         let talkers: BTreeMap<u32, Talker> = dwarves
             .entries()
             .filter(|&(slot, _)| alive_now.lives(slot))
@@ -3913,7 +3969,8 @@ fn mind<'a>(
         // The living with a wound that wants tending, and where (D-427):
         // a deep cut or a broken bone not tended; whether it has been
         // looked at, and the role that treats it (D-428), of its worst.
-        let mut worst: BTreeMap<u32, Wound> = BTreeMap::new();
+        // One that is grave, a cut of the heart or the head, before all (D-645).
+        let mut worst: BTreeMap<u32, (bool, Wound)> = BTreeMap::new();
         for (&part, words) in reading
             .wound
             .slots
@@ -3921,12 +3978,16 @@ fn mind<'a>(
             .zip(reading.wound.values.chunks(Wound::WORDS))
         {
             let wound = Wound::read(words);
-            if colony_core::injury::needs_tending(wound.kind)
+            let vital = reading.vital.get(part).is_some();
+            let grave = colony_core::injury::grave(wound.kind, vital);
+            if (grave || colony_core::injury::needs_tending(wound.kind))
                 && !wound.tended
                 && let Some(body) = links.body(part)
             {
-                let had = worst.entry(body).or_insert(wound);
-                *had = if wound.kind > had.kind { wound } else { *had };
+                let had = worst.entry(body).or_insert((grave, wound));
+                if (grave, wound.kind) > (had.0, had.1.kind) {
+                    *had = (grave, wound);
+                }
             }
         }
         // Those with a wound that will not heal of itself, not yet healed,
@@ -3939,29 +4000,37 @@ fn mind<'a>(
             .filter(|&(_, words)| colony_core::injury::wants_bed(&Wound::read(words)))
             .filter_map(|(&part, _)| links.body(part))
             .collect();
-        let wounded: Vec<(u32, (i32, i32), bool, u32)> = worst
+        let wounded: Vec<Wounded> = worst
             .into_iter()
             // None of the wild (D-584): a healer bled out on its way to bandage
             // the creature that had mauled it.
             .filter(|&(body, _)| living(body) && reading.species.get(body).is_none())
-            .filter_map(|(body, wound)| {
+            .filter_map(|(body, (grave, wound))| {
                 let (_, at) = where_lies(body)?;
                 Some((
                     body,
                     at,
-                    wound.known,
+                    wound.known || grave,
                     colony_core::injury::treated_by(wound.kind),
+                    grave,
                 ))
             })
             .collect();
         // Those a healer or a diagnostician goes to.
-        let healed: Vec<u32> = dwarves
-            .values
-            .chunks(Mind::WORDS)
-            .map(Mind::read)
-            .filter(|dwarf| dwarf.task == HEAL || dwarf.task == DIAGNOSE)
-            .map(|dwarf| dwarf.aid.slot)
+        let healed: Vec<(u32, u32)> = dwarves
+            .entries()
+            .map(|(slot, words)| (slot, Mind::read(words)))
+            .filter(|(_, dwarf)| dwarf.task == HEAL || dwarf.task == DIAGNOSE)
+            .map(|(slot, dwarf)| (slot, dwarf.aid.slot))
             .collect();
+        // How far one is from another, a level as far as it is to climb (D-645).
+        let between = |one: u32, other: u32| {
+            let at = |slot: u32| others.get(&slot).copied().unwrap_or_default();
+            let (a, b) = (at(one), at(other));
+            let down = level_of(one).abs_diff(level_of(other));
+            let up = down.saturating_mul(level_climb.unsigned_abs());
+            a.0.abs_diff(b.0).max(a.1.abs_diff(b.1)).saturating_add(up)
+        };
         // Sowing (D-454): the tree a seed's kind plants; while a barrel
         // has room for lamp oil and the colony has fewer trees of what is
         // pressed for it, sown or grown, than a `grove_share`th of its
@@ -5208,9 +5277,20 @@ fn mind<'a>(
             let with = (dwarf.task == CHAT && calls(dwarf.aid.slot))
                 .then(|| Some((dwarf.aid.slot, *others.get(&dwarf.aid.slot)?)))
                 .flatten();
+            // One it is fond of that a fight shook, to comfort it (D-658).
+            let shook = || {
+                let all = shaken.iter().filter(|(_, it)| it.most >= MOVING);
+                all.filter(|&(&other, _)| {
+                    let free = talkers.get(&other).is_some_and(|it| it.free);
+                    free && warmth(slot, other) >= fond && fellow(other)
+                })
+                .max_by_key(|&(&other, it)| (it.depth, other))
+                .and_then(|(&other, _)| Some((other, *others.get(&other)?)))
+            };
             let friend = with
                 .or_else(caller)
                 .or_else(courted)
+                .or_else(shook)
                 .or_else(|| company_on(true, true))
                 .or_else(|| company_on(false, true))
                 // Missing company, with nobody it likes, it puts up with one
@@ -5816,6 +5896,17 @@ fn mind<'a>(
                     many(mop_held.most.saturating_sub(mop_held.amount)),
                 ),
                 (sensors::FEET_WET, many(feet_wet)),
+                // What sticks to it, to wash off (D-644).
+                (sensors::WASHING, so(dwarf.task == WASH)),
+                (
+                    sensors::STAINS,
+                    many(
+                        reading
+                            .grime
+                            .get(slot)
+                            .map_or(0, |words| colony_core::grime::stains(Grime::read(words))),
+                    ),
+                ),
                 (sensors::OUTSIDE, so(level == 0)),
                 (
                     sensors::LOAD,
@@ -6260,19 +6351,31 @@ fn mind<'a>(
             }));
             // A wound another has that wants tending, where it is, the
             // healer's (D-427).
-            weighed.extend(wounded.iter().map(|&(other, at, known, treater)| {
+            weighed.extend(wounded.iter().map(|&(other, at, known, treater, grave)| {
                 let held = role_of(slot);
                 let senses = [
                     (place_sensors::SAME_LEVEL, so(level_of(other) == level)),
                     (place_sensors::NOT_ME, so(other != slot)),
                     (
                         place_sensors::FREE,
-                        so(dwarf.aid.slot == other || !healed.contains(&other)),
+                        // To one that bleeds to death another goes too, if it is
+                        // much the nearer (D-645).
+                        so(dwarf.aid.slot == other
+                            || !healed.iter().any(|&(healer, of)| {
+                                let nearer = between(slot, other).saturating_add(NEARER)
+                                    < between(healer, other);
+                                of == other && !(grave && nearer)
+                            })),
                     ),
                     // Looked at, and whether this dwarf treats it or looks
                     // at it (D-428).
                     (place_sensors::KNOWN, so(known)),
-                    (place_sensors::TREATS, so(trades::holds(held, treater))),
+                    // What is grave anyone does (D-645).
+                    (
+                        place_sensors::TREATS,
+                        so(grave || trades::holds(held, treater)),
+                    ),
+                    (place_sensors::GRAVE, so(grave)),
                     (
                         place_sensors::DIAGNOSES,
                         so(trades::holds(held, roles::DIAGNOSTICIAN)),
@@ -7585,10 +7688,11 @@ fn mind<'a>(
                     .iter()
                     .filter(|_| planning && worker.is_some())
                     .filter_map(|&&(mark, kind, (x, y, z))| {
-                        let stand = (-1..=1)
-                            .flat_map(|dy| {
-                                (-1..=1).map(move |dx| (x.saturating_add(dx), y.saturating_add(dy)))
-                            })
+                        // Straight beside it before across a corner from it
+                        // (D-669).
+                        let stand = about((x, y))
+                            .into_iter()
+                            .chain([(x, y)])
                             // Not on any site or bed's place of the plan, where
                             // it would stand in another's way.
                             // And one it can walk to (D-490): it stood before
@@ -8062,7 +8166,16 @@ fn mind<'a>(
             // Thinking, it weighs its choices and writes what it chose;
             // acting, it takes what it chose the tick before (D-131).
             if think {
-                let choices = weighing.choices(policy, &settings);
+                let mut choices = weighing.choices(policy, &settings);
+                // With a fight on its mind (D-658, D-660).
+                let own = shaken.get(&slot);
+                let foe = own.and_then(|it| place_of(it.foe.slot));
+                colony_core::melee::weighs(
+                    &mut choices,
+                    own.map(|it| (it, foe)),
+                    &|other| shaken.get(&other).map_or(0, |it| it.depth),
+                    &|other| warmth(slot, other) >= fond,
+                );
                 // What it weighs against is what it will be doing when what
                 // it chooses is carried out: what it chose last, unless it is
                 // busy; weighed against what it does now, a choice and the
@@ -8169,9 +8282,13 @@ fn mind<'a>(
             // and all but one turned round. One at such a task already
             // keeps it; else by turns, as the tick has it, since the one
             // whose turn it is may be busy.
+            // But to one hurt the nearest (D-645).
             let turn = |slot: u32| {
-                slot.wrapping_mul(TURNS)
-                    .wrapping_add(now.wrapping_mul(TURNS))
+                let far = (chosen.task == HEAL).then(|| between(slot, chosen.aid));
+                let turn = slot
+                    .wrapping_mul(TURNS)
+                    .wrapping_add(now.wrapping_mul(TURNS));
+                (far, turn)
             };
             // At this very job, not another of its kind (D-496): one hauling
             // something else, with this load in mind next, kept it from all
@@ -8192,10 +8309,53 @@ fn mind<'a>(
                             its.ready
                                 && its.choice().same(&chosen)
                                 && its.aid == chosen.aid
-                                && (at_it(other) || turn(other) < turn(slot))
+                                && ((at_it(other) && chosen.task != HEAL)
+                                    || turn(other) < turn(slot))
                         })
                 });
             let chosen = if outrun { doing } else { chosen };
+            let free = !busy
+                && !pressed
+                && !brawling.contains_key(&slot)
+                && !sleeps(slot)
+                && reading.species.get(slot).is_none()
+                && !words::tasks::URGENT.contains(&chosen.task);
+            // A fight over, it goes away from there first of all (D-660); and one that
+            // knows who stole from it, and has that one in reach, goes for it (D-657).
+            let gets_away = shaken
+                .get(&slot)
+                .filter(|it| free && it.off == 0 && it.foe != Entity::NONE);
+            let to = gets_away.and_then(|it| {
+                let on = doing.at.filter(|_| doing.task == LEAVE);
+                on.or_else(|| {
+                    let from = (it.x, it.y, it.z);
+                    let open = |at: (i32, i32)| {
+                        grid.open(at) && reachable(at) && !others.values().any(|&it| it == at)
+                    };
+                    colony_core::melee::refuge(
+                        (here.0, here.1, level),
+                        from,
+                        place_of(it.foe.slot),
+                        &open,
+                    )
+                })
+                .map(|at| (LEAVE, at, it.foe.slot))
+            });
+            let thief = robbed.get(&slot).filter(|_| free).and_then(|it| {
+                let thief = it.of.slot;
+                let at = place_of(thief).filter(|at| at.2 == level)?;
+                let fit = living(thief) && !brawling.contains_key(&thief) && !sleeps(thief);
+                let near = at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)) <= CHASES;
+                (fit && near && reachable((at.0, at.1))).then_some((FIGHT, (at.0, at.1), thief))
+            });
+            let chosen = to.or(thief).map_or(chosen, |(task, at, aid)| Choice {
+                task,
+                at: Some(at),
+                level,
+                aid,
+                price: 0,
+                ..chosen
+            });
             // Done with what it was at, it stands a breath, and only then takes up
             // what it wants most by then (D-544): chosen before, that was often
             // gone, and it was drawn off by every rock at hand. Not for what
@@ -8220,9 +8380,13 @@ fn mind<'a>(
             let sits = stride.is_some_and(|it| it.how == colony_core::feel::SITS);
             // Nor one that nurses what hurts, but to run or fight for its life (D-612).
             let nurses = stride.is_some_and(|it| it.how == colony_core::feel::NURSES);
-            let nurses = nurses && !matches!(chosen.task, FLEE | FIGHT);
-            let gapes = (bystanders.contains_key(&slot) || sits)
-                && !words::tasks::URGENT.contains(&chosen.task);
+            let nurses = nurses && !matches!(chosen.task, FLEE | FIGHT | LEAVE);
+            // Nor one that broods on a fight any work (D-658).
+            let broods = shaken.get(&slot).is_some_and(|it| it.broods(slot, now));
+            let broods = broods && !busy && words::tasks::WORK.contains(&chosen.task);
+            let gapes = (bystanders.contains_key(&slot) || sits || broods)
+                && !words::tasks::URGENT.contains(&chosen.task)
+                && chosen.task != LEAVE;
             let gapes = (gapes || nurses) && !pressed;
             let brawls = brawling.contains_key(&slot) || gapes;
             if brawls {
@@ -8362,6 +8526,7 @@ fn mind<'a>(
                     || chosen.task == HUNT
                     || chosen.task == FIGHT
                     || chosen.task == FLEE
+                    || chosen.task == LEAVE
                 {
                     dwarf.aid = thing(chosen.aid);
                 }
@@ -9258,9 +9423,19 @@ fn mind<'a>(
                     .filter(|_| planning && !plan.open && opens_way);
                 let opening_first =
                     planning && (plan.open || stair_mark.is_some()) && Some(slot) == opener;
+                // Not by where it fought, if there is any other (D-660).
+                let shuns = shaken.get(&slot).filter(|it| it.z == level);
+                let elsewhere = || {
+                    let it = shuns?;
+                    let calm = |(x, y): (i32, i32)| it.shuns((x, y, level), None) == 0;
+                    dig(&|tile| calm(tile) && marked(tile, level), false)
+                };
                 let found = may_mine(level, here)
                     .then(|| {
-                        dig(&|tile| ore.contains(&tile) && marked(tile, level), true)
+                        elsewhere()
+                            .or_else(|| {
+                                dig(&|tile| ore.contains(&tile) && marked(tile, level), true)
+                            })
                             .or_else(|| dig(&|tile| marked(tile, level), false))
                     })
                     .flatten()
@@ -9490,17 +9665,7 @@ fn mind<'a>(
                             let kept = Some(kept).filter(|&at| was != ROCK && fits(at));
                             let near_fit = |stand: (i32, i32)| {
                                 kept.map_or_else(
-                                    || {
-                                        (-1..=1)
-                                            .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
-                                            .map(|(dx, dy)| {
-                                                (
-                                                    stand.0.saturating_add(dx),
-                                                    stand.1.saturating_add(dy),
-                                                )
-                                            })
-                                            .find(|&at| at != stand && fits(at))
-                                    },
+                                    || about(stand).into_iter().find(|&at| fits(at)),
                                     // As it was chosen: any of the eight round
                                     // where it stands. Before, only four were,
                                     // and a tile chosen across a corner was
@@ -9519,8 +9684,19 @@ fn mind<'a>(
                                 kept.or_else(|| grid.route(here, fits).map(|(_, at)| at))
                                     .map(|at| (at, at))
                             } else {
-                                grid.route(here, |stand| near_fit(stand).is_some())
-                                    .and_then(|(_, stand)| Some((near_fit(stand)?, stand)))
+                                // Straight beside it, and across a corner from
+                                // it only if it is come to no other way (D-669).
+                                let beside = |stand: (i32, i32)| {
+                                    let at = near_fit(stand)?;
+                                    sides(stand).contains(&at).then_some((at, stand))
+                                };
+                                let found = grid.route(here, |stand| beside(stand).is_some());
+                                let found = found.and_then(|(_, stand)| beside(stand));
+                                found.or_else(|| {
+                                    let near = |stand| near_fit(stand).is_some();
+                                    let (_, stand) = grid.route(here, near)?;
+                                    Some((near_fit(stand)?, stand))
+                                })
                             };
                             // No tile it can reach to open from, as in
                             // the pocket at a stair's foot dug into rock:
@@ -10246,6 +10422,35 @@ fn mind<'a>(
             } else {
                 held_till
             };
+            // With nowhere to go, or come to whom it talks with, it makes room
+            // for another on its tile (D-651): a step to one beside it that
+            // nothing stands on or is to, no farther from whom it is with.
+            // Not one at blows, nor one with a body to draw or a load to share.
+            let held = brawls || [BURY, CARRY_HELP, HUNT, FIGHT].contains(&dwarf.task);
+            let with = others
+                .get(&dwarf.aid.slot)
+                .filter(|_| thing(dwarf.aid.slot) == dwarf.aid && level_of(dwarf.aid.slot) == level)
+                .copied()
+                .or(goal.map(|(x, y, _)| (x, y)));
+            let far =
+                |to: (i32, i32)| with.map_or(0, |(x, y)| to.0.abs_diff(x).max(to.1.abs_diff(y)));
+            let steps = (!target.set && !held && walker.wait == 0)
+                .then(|| {
+                    standing.aside(slot, stands, |at| {
+                        let to = (at.0, at.1);
+                        space.free(at)
+                            && grid.open(to)
+                            && !air.contains(&to)
+                            && stands_joined(to, level)
+                            && far(to) <= far(here).max(1)
+                            && (in_cell(at) || !in_cell(stands))
+                    })
+                })
+                .flatten();
+            target.aside = steps.is_some();
+            if let Some((x, y, z)) = steps {
+                (target.x, target.y, target.z) = (x, y, z);
+            }
             dwarf.write(value);
             target.write(target_words);
             out.dwarf = value.to_vec();
@@ -10696,13 +10901,26 @@ pub struct Info<'a> {
     pub intents: Option<ColumnRef<'a>>,
 }
 
+/// One with a wound that wants tending (D-427): who, where, whether it has been looked
+/// at, the role that treats it, and whether it kills unless seen to at once (D-645).
+type Wounded = (u32, (i32, i32), bool, u32, bool);
+
+/// Not tuning: by how many tiles one must be the nearer to one that bleeds to death to
+/// go there beside who goes already (D-645).
+const NEARER: u32 = 6;
+
+/// Not tuning: how shaken by a fight one was that its friends come to (D-658), and how
+/// far off one goes for a thief, in tiles (D-657).
+const MOVING: u32 = 250;
+const CHASES: u32 = 24;
+
 /// Not tuning: how many tiles of its cavern a creature draws before it stays
 /// where it is this spell, each a look or two at the ground (D-538).
 const HAUNT_DRAWS: u32 = 12;
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 111] = [
+const MIND_SETTINGS: [&str; 112] = [
     "commit",
     "pressing",
     "grove_share",
@@ -10722,6 +10940,7 @@ const MIND_SETTINGS: [&str; 111] = [
     "attend_from",
     "wake_lasts",
     "stand_by",
+    "ward_reach",
     "bury_want",
     "mourn_want",
     "news_want",

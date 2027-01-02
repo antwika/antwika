@@ -8,6 +8,7 @@ use crate::card::{Card, Look};
 use crate::insight::{About, Insight, joined, said};
 use crate::report::{Pages, Says, many, one};
 use crate::sheet::{column, heat_tiles, named, word};
+use crate::zones::SURFACE;
 use antwika_domain::entity::Entity;
 use antwika_render_wgpu::appearance::{Deeper, Fights, Figure, Rows, Stop, Tone};
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,7 +48,7 @@ impl Eyes<'_> {
     }
 
     /// The words a sheet has for the values of `field` of `component`.
-    fn labels(&self, component: &str, field: &str) -> &[String] {
+    pub(crate) fn labels(&self, component: &str, field: &str) -> &[String] {
         let sheets = self.inspect.sheets.iter().flat_map(|sheet| &sheet.sections);
         let all = self.inspect.sections.iter().chain(sheets);
         let rows = all.flat_map(|section| match &section.rows {
@@ -825,6 +826,9 @@ pub(crate) fn map(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
     for (who, (_, (_, level))) in people.filter_map(|who| Some((who, eyes.find(who)?))) {
         levels.entry(level).or_default().push(who);
     }
+    // The surface is laid out for nothing (D-623).
+    let plan = deeper.districts.as_ref().is_some_and(|it| it.0 == *key);
+    levels.retain(|&level, _| !plan || level != SURFACE);
     let (&level, there) = levels.iter().max_by_key(|(_, there)| there.len())?;
     let tiles = heat_tiles(eyes.world, eyes.inspect, heat, level);
     let most = tiles.values().copied().max()?;
@@ -946,7 +950,7 @@ pub(crate) fn tour(eyes: &Eyes<'_>, view: (f32, f32), lot: usize) -> Option<Vec<
 }
 
 /// A walk from district to district, as the architect has laid them out: each
-/// where the most of it is, on whichever level (D-564).
+/// where the most of it is, on whichever level under the surface (D-564, D-623).
 pub(crate) fn districts(eyes: &Eyes<'_>, view: (f32, f32), lot: usize) -> Option<Vec<Stopover>> {
     let (key, says) = eyes.deeper()?.districts.as_ref()?;
     let at = eyes.inspect.heats.iter().position(|it| it.key == *key)?;
@@ -954,6 +958,7 @@ pub(crate) fn districts(eyes: &Eyes<'_>, view: (f32, f32), lot: usize) -> Option
     let maps: Vec<(i32, Tiles)> = eyes
         .lived()
         .into_iter()
+        .filter(|&level| level != SURFACE)
         .map(|level| (level, heat_tiles(eyes.world, eyes.inspect, heat, level)))
         .collect();
     let mut walk = Vec::new();

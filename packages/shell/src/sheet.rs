@@ -1389,7 +1389,7 @@ const SIDE: i32 = 16;
 
 /// The chunks of bits of `component` on `level`, each where it is and its rows
 /// of bits.
-fn chunks(world: &World, component: &str, level: i32) -> Vec<((i32, i32), Vec<u32>)> {
+pub(crate) fn chunks(world: &World, component: &str, level: i32) -> Vec<((i32, i32), Vec<u32>)> {
     let found = rows(world, component, ["cx", "cy", "z", "row0"]);
     let all = found.into_iter().flat_map(|([cx, cy, z, first], rows, _)| {
         let here = rows.filter(move |row| row[z].cast_signed() == level);
@@ -1403,7 +1403,7 @@ fn chunks(world: &World, component: &str, level: i32) -> Vec<((i32, i32), Vec<u3
 }
 
 /// Whether the tile `(x, y)` has its bit set in `chunks`.
-fn bit(chunks: &[((i32, i32), Vec<u32>)], (x, y): (i32, i32)) -> bool {
+pub(crate) fn bit(chunks: &[((i32, i32), Vec<u32>)], (x, y): (i32, i32)) -> bool {
     let at = (x.div_euclid(SIDE), y.div_euclid(SIDE));
     let (across, down) = (x.rem_euclid(SIDE), y.rem_euclid(SIDE) as usize);
     let mut here = chunks.iter().filter(|chunk| chunk.0 == at);

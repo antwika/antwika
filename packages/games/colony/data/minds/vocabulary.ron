@@ -303,6 +303,11 @@
         // Whether it has a tool for what it is at to take in hand, and one in
         // hand that it is done with (D-577).
         "tool_for_it", "tool_done_with",
+        // How much is stuck to it of what it does and gets into (D-644), in
+        // thousandths: the blood whole, and half the dirt and the dust.
+        "stains",
+        // Whether it washes, or is on its way to (D-644).
+        "washing",
     ],
     // What it senses of each place it weighs a task at.
     place_sensors: [
@@ -400,6 +405,9 @@
         "dear",
         // Whether work there was begun and left half done (D-520).
         "begun",
+        // Whether the wound there kills unless somebody sees to it at once
+        // (D-645).
+        "grave",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -579,6 +587,12 @@
         // One in a hospital bed sleeps there with less than one part in this
         // many of its rest left (D-571).
         "nod_parts",
+        // How stained it is before it thinks of washing, in thousandths, and
+        // what stained all over weighs (D-644).
+        "wash_from", "wash_want",
+        // How much more anyone wants to see to one cut in the heart or the head
+        // (D-645).
+        "grave_want",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

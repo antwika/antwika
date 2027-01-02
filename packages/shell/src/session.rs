@@ -85,6 +85,9 @@ pub struct Session {
     /// Input since the save, for replays (D-13).
     log: Vec<InputEvent>,
     paused: bool,
+    /// Whether it was paused as a tick was done, and not by the player amid one
+    /// (D-630).
+    whole: bool,
     speed: usize,
     backlog: Duration,
     /// The tick to pause at, once, if any: where a recorded scene ended
@@ -188,6 +191,7 @@ impl Session {
             saved: None,
             log: Vec::new(),
             paused: false,
+            whole: false,
             speed: NORMAL,
             backlog: Duration::ZERO,
             halt: None,
@@ -410,11 +414,12 @@ impl Session {
     }
 
     /// How far real time is into the next tick, from 0 to 1, for drawing
-    /// things between where they were and where they are (D-74); 1 while
-    /// paused, which shows the state as it is.
+    /// things between where they were and where they are (D-74). Paused, it
+    /// stays as it was, and all stands where it stood (D-630); 1 where it was to
+    /// stop by itself, which shows the state as it is.
     #[must_use]
     pub fn blend(&self) -> f32 {
-        if self.paused {
+        if self.paused && self.whole {
             return 1.0;
         }
         // Worked out in pieces, a tick is done some frames after it was
@@ -827,14 +832,15 @@ impl Session {
         elapsed: Duration,
         spare: Option<&mut dyn FnMut() -> bool>,
     ) -> Result<u32, String> {
-        // What watches had said fades with real time, held or paused;
-        // what lasts, not while its entity matches the watch still.
+        // What watches had said fades with real time, held but not paused
+        // (D-630); what lasts, not while its entity matches the watch still.
+        let fades = if self.paused { Duration::ZERO } else { elapsed };
         for said in &mut self.said {
             let lasts = said
                 .lasting
                 .is_some_and(|watch| self.watcher.matches(watch, said.entity));
             if !lasts {
-                said.left = said.left.saturating_sub(elapsed);
+                said.left = said.left.saturating_sub(fades);
             }
         }
         self.said.retain(|said| !said.left.is_zero());
@@ -981,6 +987,7 @@ impl Session {
     fn halted(&mut self) {
         if self.halt.is_some_and(|halt| self.world().tick() >= halt) {
             (self.paused, self.halt, self.backlog) = (true, None, Duration::ZERO);
+            self.whole = true;
         }
     }
 
@@ -1014,6 +1021,27 @@ impl Session {
         }
     }
 
+    /// Keeps `text` under `name`, where the saves go (D-625).
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    pub fn keep(&self, name: &str, text: &str) -> Result<(), String> {
+        let wrote = self.storage.write(name, text.as_bytes());
+        wrote.map_err(|error| error.0)
+    }
+
+    /// The text kept under `name`, if there is any.
+    #[must_use]
+    pub fn kept(&self, name: &str) -> Option<String> {
+        String::from_utf8(self.storage.read(name).ok()?).ok()
+    }
+
+    /// Keeps saves, and all else, in `storage` from now on.
+    pub fn store_in(&mut self, storage: Box<dyn Storage>) {
+        self.storage = storage;
+    }
+
     /// Does what the player asked; returns a message to show.
     ///
     /// # Errors
@@ -1036,7 +1064,7 @@ impl Session {
                 Ok(format!("skipping {} minutes", (until - now) / clock / 60))
             }
             Action::TogglePause => {
-                self.paused = !self.paused;
+                (self.paused, self.whole) = (!self.paused, false);
                 Ok(if self.paused { "paused" } else { "running" }.into())
             }
             Action::Step => {

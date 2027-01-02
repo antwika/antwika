@@ -8,7 +8,7 @@ use crate::variety;
 use antwika_gui::{CELL, FONT, Rect, unit, wrap};
 use antwika_render_wgpu::appearance::Tone;
 use antwika_render_wgpu::camera::Camera;
-use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::overlay::{Overlay, PATTERNS};
 
 /// How many letters a second the words are written at.
 const WRITES: f32 = 56.0;
@@ -73,8 +73,15 @@ pub fn channel(
     }
     header(overlay, director, (size, bar, k), name, clock, place);
     ticker(overlay, director, (size, bar, k));
-    shot.into_iter()
-        .for_each(|shot| studio(overlay, shot, (size, bar, k), color(tone), faces));
+    shot.into_iter().for_each(|shot| {
+        studio(
+            overlay,
+            (shot, director.nth()),
+            (size, bar, k),
+            color(tone),
+            faces,
+        )
+    });
     shot.into_iter()
         .for_each(|shot| pictured(overlay, shot, (size, bar, k), color(tone), faces));
     shot.into_iter()
@@ -120,6 +127,35 @@ fn header(
         (from, row)
     };
     overlay.text(at, k, [210, 210, 222, 255], &right);
+}
+
+/// Where along the top there is room for a small sign (D-625), beside what is told
+/// there of `place` and `clock`, and not over it: left of it, as far as it mostly
+/// goes, so that it does not shift with each letter; on a phone, in the corner over it;
+/// and with no room there, in the corner under the bar.
+pub(crate) fn nook(size: (f32, f32), name: &str, clock: &str, place: &str) -> Rect {
+    let k = unit(size) * FONT;
+    let (pad, side, letter) = (6.0 * k, 11.0 * k, CELL.0 * k);
+    let bar = (18.0 * k).round();
+    let left = wide("LIVE", k) + 8.0 * k + pad * 2.0 + wide(&name.to_uppercase(), k);
+    let told = wide(&format!("{place}   {clock}"), k);
+    let corner = size.0 - pad - side;
+    let steps = 8.0 * letter;
+    let beside = corner - pad - (told / steps).ceil() * steps;
+    let row = (bar - side) / 2.0;
+    let (x, y) = if size.0 - pad - told < left {
+        (corner, row)
+    } else if beside >= left {
+        (beside, row)
+    } else {
+        (corner, bar + 2.0 * k)
+    };
+    Rect {
+        x,
+        y,
+        w: side,
+        h: side,
+    }
 }
 
 /// Along the foot: what has been, running by.
@@ -496,10 +532,10 @@ fn fitted(area: Rect, card: &card::Card, since: Option<&card::Since>, k: f32) ->
 
 /// What is told away from the colony (D-554): a wall slides in over it, with a
 /// picture as large as there is room for, one after another, and how many there
-/// are along its head.
+/// are along its head; the `nth` thing told.
 fn studio(
     overlay: &mut Overlay,
-    shot: &Shot,
+    (shot, nth): (&Shot, usize),
     (size, bar, k): ((f32, f32), f32, f32),
     tint: [u8; 3],
     faces: Faces<'_>,
@@ -512,18 +548,18 @@ fn studio(
     let high = size.1 - bar * 2.0;
     overlay.fill((left, bar), (size.0, high), [20, 20, 34, 255]);
     overlay.fill((left - 5.0 * k, bar), (5.0 * k, high), opaque(tint, 1.0));
-    // Bands that go by, slowly, so that it is never quite still.
+    // A pattern that goes by, slowly, so that it is never quite still, another behind
+    // each thing told (D-677).
     let [r, g, b] = tint;
-    let step = 46.0 * k;
-    for band in 0..(size.0 / step).ceil() as usize + 2 {
-        let x = left + (band as f32 * step + (shot.age * 6.0 * k) % step) - step;
-        let from = x.max(left);
-        overlay.fill(
-            (from, bar),
-            ((x + step / 2.0 - from).max(0.0), high),
-            [r, g, b, 9],
-        );
-    }
+    let kind = (nth % usize::from(PATTERNS)) as u8;
+    let step = [46.0, 62.0, 58.0, 30.0, 44.0][usize::from(kind)];
+    let gone = shot.age * 6.0 / step;
+    overlay.pattern(
+        ((left, bar), (size.0, high)),
+        [r, g, b, 9],
+        kind,
+        (step * k, gone),
+    );
     // A beat for each picture, the one that is on lit.
     let pad = 8.0 * k;
     for nth in 0..many {
@@ -637,7 +673,8 @@ fn dive(overlay: &mut Overlay, travel: &Travel, (size, bar, k): ((f32, f32), f32
     } else {
         most * settled.clamp(0.6, 1.25)
     };
-    let middle = (size.0 / 2.0 + 14.0 * k, size.1 * 0.36);
+    // Over the middle, where whatever it comes to is seen first (D-626).
+    let middle = (size.0 / 2.0 + 14.0 * k, size.1 * 0.24);
     let told = called(if along < 0.5 { level } else { travel.to });
     rimmed(overlay, middle, large, opaque(gold, share), &told);
     let arrows = if down { "v" } else { "^" };
@@ -1129,6 +1166,30 @@ mod tests {
             };
             assert!(large("Look!") > large("Look.") * 1.3);
         }
+    }
+
+    #[test]
+    fn a_small_sign_along_the_top_is_over_nothing_that_is_told_there() {
+        // D-625.
+        let k = |size| unit(size) * FONT;
+        let at = |size: (f32, f32), place: &str| nook(size, "Deep TV", "12:34", place);
+        let wide_ = (1280.0, 720.0);
+        let told = |place: &str, k: f32| wide(&format!("{place}   12:34"), k) + 6.0 * k;
+        for place in ["surface", "level 12", "The Old Hall, level 12"] {
+            let sign = at(wide_, place);
+            assert!(sign.x + sign.w < wide_.0 - told(place, k(wide_)), "{place}");
+            assert!(sign.y > 0.0 && sign.y + sign.h < 18.0 * k(wide_));
+        }
+        // It stays where it is as a level more is told.
+        assert_eq!(at(wide_, "level 9"), at(wide_, "level 12"));
+        // In the corner on a phone, and under the bar where it is full.
+        let phone = at(
+            (360.0, 640.0),
+            "The Old Hall of many letters, level 12, and then some of it",
+        );
+        assert!(phone.x + phone.w > 340.0 && phone.y < 9.0, "{phone:?}");
+        let most = (0..90).map(|many| at(wide_, &"x".repeat(many)).y);
+        assert!(most.fold(0.0, f32::max) > 18.0 * k(wide_));
     }
 
     #[test]

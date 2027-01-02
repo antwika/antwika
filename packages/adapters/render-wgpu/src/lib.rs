@@ -18,6 +18,7 @@ pub mod overlay;
 mod renderer;
 pub mod scene;
 pub mod shadow;
+mod stroll;
 pub mod tileset;
 
 pub use renderer::{Cut, Image, Layers, Renderer, Slice, headless, render_offscreen};

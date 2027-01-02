@@ -141,7 +141,7 @@ impl App {
             .set_compute(std::sync::Arc::new(compute));
         let screen = (config.width, config.height);
         let world = self.controls.session.world();
-        let view = View::new(
+        let mut view = View::new(
             device.clone(),
             queue.clone(),
             config.format,
@@ -149,6 +149,7 @@ impl App {
             world,
             screen,
         )?;
+        self.controls.opened(&mut view);
         Ok(Gpu {
             window,
             surface,
@@ -286,6 +287,7 @@ impl ApplicationHandler for App {
                     self.input(input, event_loop);
                 }
             }
+            WindowEvent::CursorLeft { .. } => self.input(Input::Leave, event_loop),
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,

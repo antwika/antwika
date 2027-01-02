@@ -145,6 +145,7 @@ impl Survey {
         let bare = |at: Spot| {
             self.free(at)
                 && !self.strewn.contains(&at)
+                && !self.kept_clear(at)
                 && !self.avenue(at)
                 && self.din.at(at) <= self.economy.din_most
         };

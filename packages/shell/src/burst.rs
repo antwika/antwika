@@ -43,6 +43,7 @@ fn colours(burst: Burst) -> [[u8; 3]; 3] {
         Burst::Sparks => [[255, 226, 120], [255, 170, 60], [255, 250, 210]],
         Burst::Teeth => [[250, 244, 226], [228, 216, 190], [255, 255, 250]],
         Burst::Hair => [[165, 74, 34], [184, 144, 46], [80, 72, 84]],
+        Burst::Water => [[120, 184, 236], [76, 143, 208], [214, 238, 255]],
     }
 }
 
@@ -58,19 +59,37 @@ fn drawn(seed: u32, salt: u32) -> f32 {
     (mixed(seed ^ salt.wrapping_mul(0x9e37_79b9)) % 1000) as f32 / 999.0
 }
 
-/// How far from where it began a bit comes down, in tiles, if nothing is in
-/// its way: any way, or about the way it was struck, `away`, and then farther (D-613).
-fn reach(seed: u32, burst: Burst, away: Option<(f32, f32)>) -> (f32, f32) {
+/// How far from where it began a bit comes down, in tiles, if nothing is in its way:
+/// any way, or about the way it was struck, `away`, and then farther (D-613). Of that it
+/// falls as `own` has it, which all that was thrown at once shares: in a few jets, each
+/// its own way and its own length, a clump of it right by the wound, and some astray, so
+/// that no two are alike (D-639).
+fn reach(seed: u32, own: u32, burst: Burst, away: Option<(f32, f32)>) -> (f32, f32) {
     let away = away.filter(|_| lasts(burst) > LASTS);
     let (turn, far) = match away {
-        // Most of it near the middle of the way.
         Some((east, south)) => {
-            let wide = drawn(seed, 1) + drawn(seed, 7) - 1.0;
-            (south.atan2(east) + wide * 0.8, 1.5)
+            let way = south.atan2(east);
+            let share = drawn(seed, 8);
+            // To each side of the way, as often near it as far off it, or nearer.
+            let aside = |wide: f32| (drawn(seed, 1) + drawn(seed, 7) - 1.0) * wide;
+            // Most of it short, and the least of it far.
+            let far = drawn(seed, 2).powf(1.25);
+            if share < 0.26 {
+                (way + aside(2.2), far * 0.45)
+            } else if share < 0.34 {
+                (way + aside(3.0), far * 1.1)
+            } else {
+                let jet = 20 + (share * 1000.0) as u32 % 4;
+                let long = 0.7 + drawn(own, jet + 4) * 1.5;
+                (way + drawn(own, jet) * 1.7 - 0.85 + aside(0.3), far * long)
+            }
         }
-        None => (drawn(seed, 1) * std::f32::consts::TAU, 0.95),
+        None => (
+            drawn(seed, 1) * std::f32::consts::TAU,
+            drawn(seed, 2) * 0.95,
+        ),
     };
-    let far = 0.25 + drawn(seed, 2) * far;
+    let far = if away.is_some() { 0.12 } else { 0.25 } + far;
     let (wide, deep) = if burst == Burst::Dust {
         (0.7, 0.4)
     } else {
@@ -79,20 +98,35 @@ fn reach(seed: u32, burst: Burst, away: Option<(f32, f32)>) -> (f32, f32) {
     (turn.cos() * far * wide, turn.sin() * far * deep)
 }
 
-/// A drop flung `off` from where it came from: each of the drops it is drawn out to
-/// along its way, smaller and smaller, by how far on in pixels of the art, both ways,
-/// and how large it is of its size (D-613).
-fn streak(off: (f32, f32), wide: f32) -> impl Iterator<Item = ((f32, f32), f32)> {
+/// A drop `wide` pixels of the art wide, flung `off` from where it came from: each of
+/// those it breaks into along its way, by how far on in such pixels, both ways, and how
+/// large it is of its size (D-613). The way bends, some of them are missing, and none is
+/// as large as the next (D-639); most just fall, and are one.
+fn streak(seed: u32, off: (f32, f32), wide: f32) -> impl Iterator<Item = ((f32, f32), f32)> {
     let far = off.0.hypot(off.1);
     let way = (off.0 / far.max(1e-3), off.1 / far.max(1e-3));
-    // What fell right down is round.
-    let long = ((far - 0.25) * 12.0).clamp(0.0, 9.0) * (0.5 + wide / 8.0);
-    let many = (long / (wide * 0.45).max(1.0)).ceil().min(4.0) as u8;
-    (0..=many).map(move |nth| {
-        let along = f32::from(nth) / f32::from(many.max(1));
-        let on = long * along;
-        ((way.0 * on, way.1 * on), 1.0 - 0.72 * along)
+    let drawn_out = (drawn(seed, 9) * 1.8 - 0.5).max(0.0);
+    let long = ((far - 0.25) * 11.0).clamp(0.0, 11.0) * (0.5 + wide / 8.0) * drawn_out;
+    let many = (long / (wide * 0.45).max(1.2)).ceil().min(6.0) as u8;
+    let bend = (drawn(seed, 10) - 0.5) * 1.1;
+    (0..=many).filter_map(move |nth| {
+        let own = |salt: u32| drawn(seed, 30 + u32::from(nth) * 3 + salt);
+        // The first is where it fell.
+        if nth == 0 {
+            return Some(((0.0, 0.0), 1.0));
+        }
+        let along = f32::from(nth) / f32::from(many);
+        let on = long * (along + own(0) * 0.2);
+        let aside = long * bend * along * along + (own(1) - 0.5) * wide * 0.7;
+        let at = (way.0 * on - way.1 * aside, way.1 * on + way.0 * aside);
+        (own(2) > 0.25).then_some((at, (1.0 - 0.7 * along) * (0.45 + 0.6 * own(2))))
     })
+}
+
+/// How wide a drop of blood is, in pixels of the art: most are specks, and a few large
+/// (D-639), and those no thick blots (D-681).
+fn width(seed: u32) -> f32 {
+    0.9 + drawn(seed, 4).powi(3) * 4.4 + drawn(seed, 6)
 }
 
 /// Where a bit thrown `by` so far from `from` comes to lie, and whether that is
@@ -154,23 +188,24 @@ pub struct Stains {
 
 impl Stains {
     /// Throws `many` bits of `burst` from `from` on `level`, thrown at `when`, as
-    /// `seed` draws them; once.
+    /// `own` draws them; once.
     fn throw(
         &mut self,
-        (burst, many, seed): (Burst, u32, u32),
+        (burst, many, own): (Burst, u32, u32),
         (from, level, away): ((f32, f32), i32, Option<(f32, f32)>),
         when: (u64, f32),
         solids: &dyn Fn((i32, i32), i32) -> BTreeSet<(i32, i32)>,
     ) {
-        self.kept.entry((seed, burst as u8)).or_insert_with(|| {
+        self.kept.entry((own, burst as u8)).or_insert_with(|| {
             // Looked for once for all of it: a dozen times for each bit, it held
             // up every frame of a brawl on a phone (D-584).
             let around = solids((from.0.floor() as i32, from.1.floor() as i32), level);
             let bits = (0..many).map(|nth| {
-                let seed = mixed(seed.wrapping_add(nth.wrapping_mul(7919)));
+                let seed = mixed(own.wrapping_add(nth.wrapping_mul(7919)));
                 let stops = |at: (i32, i32)| around.contains(&at);
                 let height = drawn(seed, 5);
-                let (to, wall) = landed(from, reach(seed, burst, away), height, &stops);
+                let by = reach(seed, own, burst, away);
+                let (to, wall) = landed(from, by, height, &stops);
                 Bit { seed, to, wall }
             });
             Splash {
@@ -200,43 +235,46 @@ impl Sight<'_> {
         )
     }
 
-    /// The blood of `splash` that has come to lie on the floor: flat drops to the
-    /// pixel of the art, larger where more fell, drawn out the way they were flung,
-    /// those that touch one pool with one edge about it (D-599, D-613).
-    fn pool(&self, overlay: &mut Overlay, splash: &Splash, share: f32) {
+    /// A drop of `ink`, `size` pixels of the art large, its middle `off` such pixels
+    /// from `at`.
+    fn drop(
+        &self,
+        overlay: &mut Overlay,
+        (at, off): ((f32, f32), (f32, f32)),
+        size: (f32, f32),
+        ink: [u8; 4],
+        seed: u32,
+    ) {
         let pixel = self.camera.zoom / 32.0;
+        let corner = (off.0 - size.0 / 2.0, off.1 - size.1 / 2.0);
+        let at = self.pixel((at.0 + corner.0 / 32.0, at.1 + corner.1 / 32.0));
+        overlay.drop(at, (size.0 * pixel, size.1 * pixel), ink, seed as u8);
+    }
+
+    /// The blood of `splash` that has come to lie on the floor: flat drops, larger where
+    /// more fell, drawn out the way they were flung, those that touch one pool with one
+    /// edge about it (D-599, D-613).
+    fn pool(&self, overlay: &mut Overlay, splash: &Splash, share: f32) {
         let drops = splash.bits.iter().filter(|bit| !bit.wall).flat_map(|bit| {
             let way = (bit.to.0 - splash.from.0, bit.to.1 - splash.from.1);
             let off = way.0.hypot(way.1 * 1.8);
-            let full = 1.0 + (drawn(bit.seed, 4) * 5.0 + 3.5 * (1.0 - off).max(0.0)).round();
-            streak(way, full).map(move |((east, south), share)| {
-                let wide = (full * share).round().max(1.0);
-                let high = (wide * 0.62).ceil();
-                let whole = |at: f32, on: f32, size: f32| (at * 32.0 + on - size / 2.0).round();
-                let at = (whole(bit.to.0, east, wide), whole(bit.to.1, south, high));
-                (at, (wide, high))
+            let more = 2.4 * drawn(bit.seed, 11) * (0.8 - off).max(0.0);
+            let full = width(bit.seed) * (1.15 - off * 0.3).max(0.5) + more;
+            streak(bit.seed, way, full).map(move |(off, share)| {
+                let wide = (full * share).max(1.0);
+                (bit, off, (wide, (wide * 0.6).max(1.0)))
             })
         });
         let drops: Vec<_> = drops.collect();
-        // A bar across and a higher, narrower one, so that a drop is round.
         let mut lay = |edge: f32, [r, g, b]: [u8; 3]| {
             let ink = [r, g, b, (share * 255.0) as u8];
-            for &((x, y), (wide, high)) in &drops {
-                let round = f32::from(u8::from(high > 2.0));
-                // The least are all one colour.
-                if edge > 0.0 && round == 0.0 {
-                    continue;
-                }
-                let bars = [(0.0, round), (1.0, 0.0)];
-                for (aside, over) in bars.into_iter().take(1 + usize::from(round > 0.0)) {
-                    let at = (x + aside - edge, y + over - edge);
-                    let size = (wide + 2.0 * (edge - aside), high + 2.0 * (edge - over));
-                    let at = self.pixel((at.0 / 32.0, at.1 / 32.0));
-                    overlay.fill(at, (size.0 * pixel, size.1 * pixel), ink);
-                }
+            // The least are all one colour.
+            for &(bit, off, size) in drops.iter().filter(|it| edge == 0.0 || it.2.0 > 2.2) {
+                let size = (size.0 + 2.0 * edge, size.1 + 2.0 * edge);
+                self.drop(overlay, (bit.to, off), size, ink, bit.seed);
             }
         };
-        lay(1.0, EDGE);
+        lay(0.6, EDGE);
         lay(0.0, BLOOD);
     }
 
@@ -295,11 +333,19 @@ impl Sight<'_> {
                 (true, true) if blood => {
                     let up = -0.15 - drawn(bit.seed, 6) * 0.45;
                     let way = ((bit.to.0 - splash.from.0) * 1.3, up);
-                    let wide = (size * 32.0 * 1.4).round();
-                    for ((east, south), share) in streak(way, wide) {
-                        let at = (at.0 + east / 32.0, at.1 + south / 32.0);
-                        fill(at, (size * 1.4 * share, size * 1.4 * share), left);
+                    let wide = width(bit.seed);
+                    let [r, g, b] = BLOOD;
+                    let ink = [r, g, b, (left * 255.0) as u8];
+                    for (off, share) in streak(bit.seed, way, wide) {
+                        let size = (wide * share).max(1.0);
+                        self.drop(overlay, (at, off), (size, size), ink, bit.seed);
                     }
+                }
+                _ if blood => {
+                    let size = (size * 22.0).max(1.0);
+                    let ink = [r, g, b, (left * 255.0) as u8];
+                    let at = ((at.0, at.1 - lift), (0.0, 0.0));
+                    self.drop(overlay, at, (size, size), ink, bit.seed);
                 }
                 _ => fill((at.0, at.1 - lift), (size, size), left),
             }
@@ -377,6 +423,20 @@ pub(crate) fn bursts(
             let from = struck(event.who, by).filter(|_| since(when) < lasts(*burst));
             from.into_iter()
                 .for_each(|from| stains.throw((*burst, many, seed), from, when, &solid));
+        }
+    }
+    // What one throws about that is at something, again and again.
+    for ((component, field, number, at_it), burst, (many, every)) in &eyes.cast.throws {
+        let at = column(eyes.world, component, field).into_iter();
+        for (slot, _) in at.filter(|it| it.1 == *number) {
+            let word = crate::sheet::word(eyes.world, component, slot, at_it);
+            let past = (now + u64::from(slot)) % u64::from(*every).max(1);
+            let when = (now.saturating_sub(past), 0.0);
+            let from = there(eyes.entity(slot)).filter(|_| word == Some(1));
+            let seed = mixed(slot ^ (when.0 as u32).rotate_left(13));
+            from.into_iter().for_each(|(at, on)| {
+                stains.throw((*burst, *many, seed), (at, on, None), when, &solid);
+            });
         }
     }
     // Each blow that landed in a fight, on whom it did.
@@ -512,6 +572,7 @@ mod tests {
             Burst::Sparks,
             Burst::Teeth,
             Burst::Hair,
+            Burst::Water,
         ];
         for burst in all {
             let splash = thrown(burst, &|_, _| BTreeSet::new());
@@ -560,14 +621,25 @@ mod tests {
         };
         // It does not run down.
         assert!(drops(0.7) > walls.bits.len() && drops(3.0) == drops(0.7));
-        // Struck from the west it flies east, drawn out that way, thin at its end.
-        let east = (0..60).map(|seed| reach(mixed(seed), Burst::Blood, Some((1.0, 0.0))));
-        assert!(east.clone().all(|by| by.0 > 0.0));
-        assert!(east.map(|by| by.0).fold(0.0, f32::max) > 1.0);
-        let drawn: Vec<_> = streak((1.0, 0.0), 4.0).collect();
-        let (first, last) = (drawn[0], drawn[drawn.len() - 1]);
-        assert!(last.0.0 > first.0.0 + 4.0 && last.1 < first.1 && last.0.1 == 0.0);
-        assert_eq!(streak((0.1, 0.0), 4.0).count(), 1);
+        // Struck from the west it flies east, most of it, some of it far, and a few
+        // drops astray; by another blow otherwise (D-639).
+        let flung = |own: u32| -> Vec<(f32, f32)> {
+            let all = (0..200).map(|seed| reach(mixed(seed), own, Burst::Blood, Some((1.0, 0.0))));
+            all.collect()
+        };
+        let east = flung(5);
+        let back = east.iter().filter(|by| by.0 < 0.0).count();
+        assert!((1..30).contains(&back), "{back}");
+        assert!(east.iter().map(|by| by.0).fold(0.0, f32::max) > 1.0);
+        assert_ne!(east, flung(6));
+        // Some drops break up along their way, smaller and smaller, and bend off it;
+        // what fell right down does not.
+        let broken = |seed: u32| streak(mixed(seed), (1.5, 0.0), 4.0).collect::<Vec<_>>();
+        let long = (0..40).map(broken).max_by_key(Vec::len).unwrap();
+        let (first, last) = (long[0], long[long.len() - 1]);
+        assert!(last.0.0 > first.0.0 + 4.0 && last.1 < first.1 && last.0.1 != 0.0);
+        assert!((0..40).any(|seed| broken(seed).len() == 1));
+        assert!((0..40).all(|seed| streak(mixed(seed), (0.1, 0.0), 4.0).count() == 1));
         // Walled in, it stays by where it began.
         let shut = landed((5.5, 5.5), (0.9, 0.0), 0.5, &|_| true);
         assert_eq!(shut, ((5.5, 5.5), false));

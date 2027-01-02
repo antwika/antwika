@@ -28,6 +28,7 @@
 //!                 how long, any two asleep in one bed, and what share of
 //!                 its time each task has (D-505); with TOLD set, each one
 //!                 stuck is told of on stderr
+//! stacked N       play N ticks: how often dwarves stand on one tile, and at what
 //! spikes N        play N ticks timing each: how slow the slowest are, and
 //!                 what took the time in them
 //! save FILE       the world as a snapshot, and the session's own counts
@@ -3067,6 +3068,21 @@ fn main() {
                     ));
                 }
                 out
+            }
+            // Plays N ticks and says how often dwarves are on one tile.
+            "stacked" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(1800);
+                let mut stacks = tools::Stacks::default();
+                for _ in 0..ticks {
+                    tick_timed(&mut world, &schedule, None, &mut Timings::default())
+                        .expect("the colony runs");
+                    stacks.look(&Look {
+                        world: &world,
+                        words: &words,
+                    });
+                }
+                tick += ticks;
+                stacks.told()
             }
             // Plays N ticks timing each, and says how far the slowest
             // stand above the rest, and what took the time in them: the

@@ -56,6 +56,8 @@ const LED: usize = 6;
 /// round it all (D-563).
 const ADVERTS: usize = 5;
 const TOURS: usize = 6;
+/// And after how many comes how the game itself works (D-631).
+const WORKS: usize = 6;
 /// How high the view is on a walk, in tiles, and how far along what one makes
 /// must have been to be done when it is gone, in thousandths.
 const WALKS: f32 = 15.0;
@@ -335,6 +337,12 @@ impl Director {
             {
                 return;
             }
+            let due = self.parts >= self.revealed + WORKS;
+            let whom = if due { Vec::new() } else { eyes.people() };
+            let whom: Vec<Entity> = whom.into_iter().map(|slot| eyes.entity(slot)).collect();
+            if (due || self.seeks()) && free && self.reveals(eyes, &whom) {
+                return;
+            }
             if (self.urgent(eyes) || turn) && self.feature(eyes) {
                 return;
             }
@@ -387,6 +395,39 @@ impl Director {
             .into_iter()
             .for_each(|(place, it)| self.present(eyes, it, Entity::NONE, place));
         told
+    }
+
+    /// Shows how the game itself works, one piece of it after another (D-631), or, of
+    /// `whom`, if that is anybody, how one finds its way: whether there was any to show.
+    fn reveals(&mut self, eyes: &Eyes<'_>, whom: &[Entity]) -> bool {
+        let lot = self.lot() as usize;
+        let told = if whom.is_empty() {
+            crate::works::told(eyes, self.last.0, |about| self.told_at(about), lot)
+        } else {
+            crate::works::way(eyes, whom, lot)
+        };
+        let told = told.and_then(|it| Some((eyes.find(it.who)?.1, it)));
+        let any = told.is_some();
+        told.into_iter().for_each(|(place, it)| {
+            self.revealed = self.parts;
+            let of = if it.studio { Entity::NONE } else { it.who };
+            self.present(eyes, it, of, place);
+        });
+        any
+    }
+
+    /// When `about` was last told of, by how much was before it, if it was.
+    fn told_at(&self, about: About) -> Option<usize> {
+        self.used.get(&format!("{about:?}")).copied()
+    }
+
+    /// Whether it is time to show how one finds its way, as soon as the one it is with
+    /// has far to go: seldom is anybody on a long way just as a part ends.
+    fn seeks(&self) -> bool {
+        let others = [About::Mind, About::Tick, About::Ports];
+        let turn = others.map(|about| self.told_at(about)).into_iter().min();
+        turn.is_some_and(|others| self.told_at(About::Search) <= others)
+            && self.parts >= self.revealed + WORKS / 2
     }
 
     /// How far from its middle the view reaches on a walk, across and down, in tiles.
@@ -581,6 +622,10 @@ impl Director {
         // Nor right after something grave: first what comes of it.
         let grave = self.shot.as_ref().is_some_and(|shot| shot.weight >= STAKES);
         let room = self.until(eyes, stakes);
+        let calm = !stakes && !grave && room >= BEHIND && !self.fights(eyes);
+        if calm && self.seeks() && self.reveals(eyes, &[part.lead]) {
+            return true;
+        }
         let behind = !stakes && !grave && part.insights < INSIGHTS && room >= BEHIND;
         if behind && part.beats % 2 == 1 && self.behind(eyes, part.lead) {
             return true;

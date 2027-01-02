@@ -56,18 +56,32 @@ fn session_of(
     .unwrap()
 }
 
+/// The colony on its camp's ground alone, its dwarves as they always are: at play
+/// each world draws its own (D-647).
+struct Camp;
+
+impl DataSource for Camp {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        FsData.read(&path.replace("data/world.ron", "data/scenes/camp.ron"))
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
+}
+
 /// The colony, its first founder with a pack on its back: they come with
 /// nothing (D-516), not a key among them (D-521).
 struct Packed;
 
 impl DataSource for Packed {
     fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
-        let read = FsData.read(path)?;
+        let read = Camp.read(path)?;
         if !path.ends_with("data/world.ron") {
             return Ok(read);
         }
         let first = "        (id: \"dwarf-0\",";
-        let pack = r#"        (id: "pack-0", at: (28, 22), components: {"Stack": {"kind": Int(10), "count": Int(1)}, "Container": {"capacity": Int(6)}, "Owner": {"by": Signal(Entity("dwarf-0"))}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(4)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+        let pack = r#"        (id: "pack-0", at: (18, 15), components: {"Stack": {"kind": Int(10), "count": Int(1)}, "Container": {"capacity": Int(6)}, "Owner": {"by": Signal(Entity("dwarf-0"))}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(4)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
         let world = String::from_utf8(read).unwrap();
         Ok(world
             .replacen(first, &format!("{pack}\n{first}"), 1)
@@ -286,7 +300,7 @@ fn pauses_and_steps() {
     assert_eq!(session.act(Action::TogglePause).unwrap(), "paused");
     assert!(session.paused());
     assert_eq!(session.advance(Duration::from_secs(1)).unwrap(), 0);
-    assert_eq!(session.blend(), 1.0, "paused, as it is");
+    assert_eq!(session.blend(), 0.0, "paused, as it was (D-630)");
     assert_eq!(session.act(Action::Step).unwrap(), "stepped to tick 1");
     assert!(session.status().ends_with("paused"));
     assert_eq!(session.act(Action::TogglePause).unwrap(), "running");
@@ -355,6 +369,7 @@ fn halts_once_at_the_tick_asked_then_plays_on() {
     assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 10);
     assert!(session.paused());
     assert!(session.status().contains("tick 10"));
+    assert_eq!(session.blend(), 1.0, "stopped by itself, it is as it is");
     assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 0);
     assert_eq!(session.act(Action::TogglePause).unwrap(), "running");
     assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 30);
@@ -760,6 +775,25 @@ fn keys_the_game_claims_steer_it_and_replay_with_it() {
 }
 
 #[test]
+fn what_is_to_be_kept_goes_where_the_saves_go_and_a_pointer_gone_is_over_nothing() {
+    let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut session = session(one.path());
+    assert_eq!(session.kept("a"), None);
+    session.keep("a", "this").unwrap();
+    assert_eq!(session.kept("a").as_deref(), Some("this"));
+    session.store_in(Box::new(FsStorage::new(two.path())));
+    assert_eq!(session.kept("a"), None);
+    // D-628.
+    let _gpu = gpu();
+    let (mut view, _) = view(session.world());
+    let mut controls = Controls::new(session);
+    controls.handle(Input::Hover((9.0, 9.0)), &mut view, (64, 48));
+    assert_eq!(view.ui.hover(), Some((9.0, 9.0)));
+    controls.handle(Input::Leave, &mut view, (64, 48));
+    assert_eq!(view.ui.hover(), None);
+}
+
+#[test]
 fn a_press_let_go_in_place_clicks_and_one_moved_far_drags() {
     let mut pointer = Pointer::default();
     assert_eq!(
@@ -791,7 +825,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         .with("common_systems", common_systems::descriptor)
         .with("game_colony", game_colony::descriptor);
     let colony = "../../packages/games/colony/compositions/colony.ron";
-    let session = session_at(colony, dir.path(), host);
+    let session = session_of(&Camp, colony, dir.path(), host);
     let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
     let screen = (1000, 700);
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
@@ -820,11 +854,11 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
             (y + 0.5 - camera.center.1) * camera.zoom + screen.1 as f32 / 2.0,
         )
     };
-    // Rock picks nothing; the first dwarf, at (28, 22), in the middle of
+    // Rock picks nothing; the first dwarf, at (18, 15), in the middle of
     // the map (D-455), is Dorna.
     assert!(controls.handle(Input::Click(pixel(&view, (1.0, 1.0))), &mut view, screen));
     assert_eq!(view.picked(), None);
-    assert!(controls.handle(Input::Click(pixel(&view, (28.0, 22.0))), &mut view, screen));
+    assert!(controls.handle(Input::Click(pixel(&view, (18.0, 15.0))), &mut view, screen));
     let picked = view.picked().unwrap();
     let inspect = assets.appearance.inspect.as_ref().unwrap();
     let lines: Vec<String> = sheet(controls.session.world(), inspect, picked, None)
@@ -899,7 +933,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     let close = (laid.close.x + 2.0, laid.close.y + 2.0);
     assert!(controls.handle(Input::Click(close), &mut view, screen));
     assert_eq!((view.picked(), view.panel()), (None, None));
-    assert!(controls.handle(Input::Click(pixel(&view, (28.0, 22.0))), &mut view, screen));
+    assert!(controls.handle(Input::Click(pixel(&view, (18.0, 15.0))), &mut view, screen));
     view.draw(
         controls.session.world(),
         &target.create_view(&Default::default()),
@@ -910,7 +944,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     // The site its founders marked for their drafting table, at (21,
     // 19), where the colony starts with no workshop (D-415). (A workshop
     // picked from any of its tiles, D-292, is the sheet's own test now.)
-    assert!(controls.handle(Input::Click(pixel(&view, (31.0, 26.0))), &mut view, screen));
+    assert!(controls.handle(Input::Click(pixel(&view, (21.0, 19.0))), &mut view, screen));
     let site = view.picked().unwrap();
     let lines = sheet(controls.session.world(), inspect, site, None).unwrap();
     assert_eq!(lines[0].text, "a workshop's site");
@@ -1099,7 +1133,7 @@ fn a_played_back_scene_reads_its_dwarves_board_and_frames_them() {
         .with("common_systems", common_systems::descriptor)
         .with("game_colony", game_colony::descriptor);
     let colony = "../../packages/games/colony/compositions/colony.ron";
-    let session = session_at(colony, dir.path(), host);
+    let session = session_of(&Camp, colony, dir.path(), host);
     let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
     let screen = (1200, 800);
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
@@ -1246,7 +1280,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     let inspect = assets.appearance.inspect.clone().unwrap();
     let world = |controls: &Controls| controls.session.world().clone();
     // Dorna, and on its tile, the things it carries, one click after another.
-    let dorna_at = pixel(&view, (28.0, 22.0));
+    let dorna_at = pixel(&view, (18.0, 15.0));
     // A glance first tells there is more there than Dorna.
     controls.handle(Input::Hover(dorna_at), &mut view, screen);
     draw(&mut view, &controls);
@@ -1323,7 +1357,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     // Dragged while following, the view looks so far off what it follows
     // (D-466), and goes on following it from there.
     let aside = 300.0 / view.camera.zoom;
-    let off = (28.5 - aside, 22.5 - aside);
+    let off = (18.5 - aside, 15.5 - aside);
     let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
     assert!(near(view.camera.center, off), "{:?}", view.camera.center);
     assert_eq!(view.level(), 0);
@@ -1333,7 +1367,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     key(&mut controls, &mut view, "f");
     key(&mut controls, &mut view, "f");
     draw(&mut view, &controls);
-    assert_eq!((view.camera.center, view.level()), ((28.5, 22.5), 0));
+    assert_eq!((view.camera.center, view.level()), ((18.5, 15.5), 0));
     key(&mut controls, &mut view, "f");
     // A minute on, the boards: the dwarves, which lead to each, the
     // events, the relations and help; each closes again.
@@ -1422,7 +1456,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     // A screenshot shows what it is asked to: a sheet, a board, a glance.
     let framing = Framing {
         size: (320, 200),
-        pick: Some((28, 22)),
+        pick: Some((18, 15)),
         open: Some("e".into()),
         hover: Some((160.0, 100.0)),
         ..Framing::default()
@@ -1676,6 +1710,11 @@ fn a_watch_fires_as_what_it_watches_for_appears_says_it_and_holds_the_world() {
     let said = session.sayings();
     assert_eq!(said.len(), 1);
     assert_eq!(said[0].1, "Something happened");
+    // Paused, it stays over whom it is said of (D-630).
+    session.act(Action::TogglePause).unwrap();
+    assert_eq!(session.advance(Duration::from_secs(9)).unwrap(), 0);
+    assert_eq!(session.sayings().len(), 1);
+    session.act(Action::TogglePause).unwrap();
     // Held: no tick runs for its second, then the world goes on.
     let held = session.world().tick();
     assert_eq!(session.advance(Duration::from_millis(600)).unwrap(), 0);
@@ -2163,4 +2202,56 @@ fn what_is_watched_for_is_looked_for_in_what_is_shown() {
     let held = session.world().tick();
     assert_eq!(session.advance(Duration::from_millis(600)).unwrap(), 0);
     assert!(session.world().tick() == held && session.ahead().unwrap().tick() > held);
+}
+
+/// A hall with a pool, its dwarf bloody from head to foot.
+struct Bloody;
+
+impl DataSource for Bloody {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        let path = path.replace("data/world.ron", "data/scenes/minds-pool.ron");
+        let read = FsData.read(&path)?;
+        if !path.ends_with("minds-pool.ron") {
+            return Ok(read);
+        }
+        let grime = r#"components: {"Grime": {"blood": Int(1000)}, "Mind": "#;
+        let world = String::from_utf8(read).unwrap();
+        Ok(world
+            .replace(r#"components: {"Mind": "#, grime)
+            .into_bytes())
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
+}
+
+#[test]
+fn one_that_washes_splashes_water_about() {
+    // D-644.
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let mut session = session_of(&Bloody, colony, dir.path(), host);
+    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
+    let framing = Framing {
+        size: (480, 360),
+        zoom: Some(96.0),
+        center: Some((16.5, 11.5)),
+        ..Framing::default()
+    };
+    // How many pixels are of the colour of the drops.
+    let drops = |session: &Session| {
+        let image = screenshot(&assets, session.world(), &framing).unwrap();
+        let all = image.rgba.chunks(4);
+        let of = [120_u8, 184, 236];
+        all.filter(|it| it.iter().zip(of).all(|(own, of)| own.abs_diff(of) < 3))
+            .count()
+    };
+    assert_eq!(drops(&session), 0);
+    session.run(30).unwrap();
+    assert!(drops(&session) > 9);
 }

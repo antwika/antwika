@@ -229,6 +229,35 @@ pub fn density() -> f32 {
     }
 }
 
+/// How many hundredths as large as it would be all is drawn, as whoever looks at it
+/// asked for (D-625); 0 for as it would be.
+static LARGER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Has all panels and their text drawn `hundredths` of as large as they would be
+/// (D-625).
+pub fn set_larger(hundredths: u32) {
+    LARGER.store(hundredths, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How many times as large as it would be all is drawn, as [`set_larger`] said.
+#[must_use]
+pub fn larger() -> f32 {
+    match LARGER.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => 1.0,
+        hundredths => hundredths as f32 / 100.0,
+    }
+}
+
+/// `scale` in whole pixels, sharper, but as it is where another size is asked for:
+/// rounded, a little larger was as large as before.
+fn whole(scale: f32) -> f32 {
+    if (larger() - 1.0).abs() < f32::EPSILON {
+        scale.round()
+    } else {
+        scale
+    }
+}
+
 /// How large the font is drawn, of the size of what it is in (D-473).
 pub const FONT: f32 = 0.85;
 
@@ -239,7 +268,7 @@ pub const FONT: f32 = 0.85;
 pub fn scale(screen: (f32, f32)) -> f32 {
     let scale = unit(screen) * FONT;
     // Whole pixels on a phone, whose text is the smallest: sharper.
-    let scale = if touch() { scale.round() } else { scale };
+    let scale = if touch() { whole(scale) } else { scale };
     scale.max(1.0)
 }
 
@@ -255,14 +284,14 @@ pub fn unit(screen: (f32, f32)) -> f32 {
         .clamp(1.0, LARGEST);
     if touch() {
         // Whole pixels, so that every glyph is as sharp as another.
-        return (steps.max(TOUCH_SCALE) * density).round().max(1.0);
+        return whole(steps.max(TOUCH_SCALE) * density * larger()).max(1.0);
     }
     let steps = if screen.0 > screen.1 {
         steps * WIDE
     } else {
         steps
     };
-    steps * density
+    steps * density * larger()
 }
 
 /// How many cells `character` is wide: one, or two if it is Chinese, Japanese or
@@ -1028,10 +1057,18 @@ mod tests {
         assert_eq!(laid.links, vec![Some(7), Some(7), Some(7), None]);
         on_screen(&laid, (1179.0, 2556.0));
         assert!(laid.close.w > 2.0 * laid.row && laid.close.h == laid.close.w);
+        // Larger, or smaller, as asked for (D-625), by as much and not by whole steps.
+        set_larger(110);
+        assert!((unit((1179.0, 2556.0)) - 4.62).abs() < 1e-4);
+        assert!((scale((1179.0, 2556.0)) - 4.62 * FONT).abs() < 1e-4);
+        set_larger(100);
         set_touch(false);
         assert!(!touch());
         set_density(1.25);
         assert_eq!(unit((900.0, 1250.0)), 2.5);
+        set_larger(80);
+        assert_eq!(unit((900.0, 1250.0)), 2.0);
+        set_larger(100);
         // On a desk's screen, wider than high, larger (D-544).
         assert_eq!(unit((1250.0, 900.0)), 2.5 * WIDE);
         set_density(f32::NAN);

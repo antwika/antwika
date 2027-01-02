@@ -6,7 +6,9 @@
 //!     out.png dwarf hat=helm hair=rust beard=long right=pick
 //! ```
 //!
-//! Each look is `name=value`; `right`, `left` and `load` are things held.
+//! Each look is `name=value`; `right`, `left` and `load` are things held. With
+//! `clips=punch,kick` it is at those movements instead, each a row from its side and
+//! one from before it.
 
 use antwika_render_wgpu::Image;
 use antwika_render_wgpu::figure::{Book, SIDE, Stance, Thing, parse_figures, parse_models};
@@ -63,7 +65,10 @@ fn main() -> Result<(), String> {
         return Err(format!("no creature is called {figure}"));
     }
     let side = SIDE.unsigned_abs() as usize;
-    let (wide, high) = (ACROSS * side * LARGER, 3 * side * LARGER);
+    let clips = words.iter().find_map(|word| word.strip_prefix("clips="));
+    let clips: Vec<&str> = clips.map_or(Vec::new(), |it| it.split(',').collect());
+    let rows = if clips.is_empty() { 3 } else { clips.len() * 2 };
+    let (wide, high) = (ACROSS * side * LARGER, rows * side * LARGER);
     let mut rgb = BEHIND.repeat(wide * high);
     // A picture, its corner there, each of its pixels so large.
     let mut put = |rgba: &[u8], (left, top): (usize, usize), larger: usize| {
@@ -78,15 +83,29 @@ fn main() -> Result<(), String> {
             }
         }
     };
+    for (nth, clip) in clips.iter().enumerate() {
+        let own = stance(&words[1..], clip);
+        let frames = book.clip(&own).map_or(0, |clip| clip.frames);
+        for (at, way) in (0..frames.min(8)).flat_map(|at| [(at, 2), (at, 0)]) {
+            let row = nth * 2 + usize::from(way == 0);
+            let left = at as usize * side * LARGER;
+            put(
+                &book.drawn(&own, at, way),
+                (left, row * side * LARGER),
+                LARGER,
+            );
+        }
+    }
     let (stands, walks) = (stance(&words[1..], "stand"), stance(&words[1..], "walk"));
-    for at in 0..8_u8 {
+    let plain = clips.is_empty();
+    for at in (0..8_u8).filter(|_| plain) {
         let left = usize::from(at) * side * LARGER;
         put(&book.drawn(&stands, 0, at), (left, 0), LARGER);
         let step = book.drawn(&walks, u32::from(at), 2);
         put(&step, (left, side * LARGER), LARGER);
     }
     // Close up, a picture is four cells each way, in pixels of their own.
-    for (nth, way) in [0, 1, 7, 2, 4].into_iter().enumerate() {
+    for (nth, way) in [0, 1, 7, 2, 4].into_iter().enumerate().filter(|_| plain) {
         for ((x, y), rgba) in book.close_up(&stands, 0, way).cells {
             let left = nth * side * 6 + x.unsigned_abs() as usize * side;
             put(

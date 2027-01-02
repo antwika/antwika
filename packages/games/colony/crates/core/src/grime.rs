@@ -49,6 +49,14 @@ pub struct Into {
     pub told: Option<u32>,
 }
 
+/// How stained one with `grime` is, in thousandths (D-644): blood weighs whole, dirt
+/// and dust by half.
+#[must_use]
+pub fn stains(grime: Grime) -> u32 {
+    let ground = grime.dirt.saturating_add(grime.dust) / 2;
+    grime.blood.saturating_add(ground).min(MOST)
+}
+
 /// `grime` after such a moment, of `rate` ticks.
 #[must_use]
 pub fn soiled(grime: Grime, into: Into, rate: u32) -> Grime {
@@ -76,10 +84,12 @@ pub fn soiled(grime: Grime, into: Into, rate: u32) -> Grime {
         Some(chronicle::SLEW) => more(&mut blood, 600),
         _ => {}
     }
-    // At a well it washes, and wading too.
-    let washes = match (into.at == Some(DRINK), into.water) {
-        (true, _) => rate.saturating_mul(6),
+    // Washing, it is clean in some seconds (D-644); wading it takes longer, and as
+    // it drinks no more than its hands and its face get wet.
+    let washes = match (into.at, into.water) {
+        (Some(WASH), _) => rate.saturating_mul(8),
         (_, true) => rate.saturating_mul(3),
+        (Some(DRINK), _) => rate,
         _ => 0,
     };
     let of = |had: u32, more: u32| had.saturating_add(more).min(MOST).saturating_sub(washes);
@@ -93,6 +103,13 @@ pub fn soiled(grime: Grime, into: Into, rate: u32) -> Grime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blood_stains_more_than_the_ground_does() {
+        let of = |blood, dirt, dust| stains(Grime { blood, dirt, dust });
+        assert_eq!((of(400, 0, 0), of(0, 400, 200)), (400, 300));
+        assert_eq!(of(900, 900, 900), MOST);
+    }
 
     #[test]
     fn each_thing_one_does_and_gets_into_leaves_its_own_mark_and_water_takes_it_off() {
@@ -129,7 +146,8 @@ mod tests {
             water: true,
             ..Into::default()
         };
-        let (wet, washed) = (soiled(worn, wades, 6), soiled(worn, at(DRINK), 6));
-        assert!(washed.blood < wet.blood && wet.blood < worn.blood);
+        let [wet, sips, washed] =
+            [wades, at(DRINK), at(WASH)].map(|into| soiled(worn, into, 6).blood);
+        assert!(washed < wet && wet < sips && sips < worn.blood);
     }
 }

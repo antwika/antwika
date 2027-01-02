@@ -58,6 +58,25 @@ pub struct Figures {
     /// a part of it, its field, how bad it must be, and the look it makes, `on`.
     #[serde(default)]
     pub wounds: Option<(String, String, u32, String)>,
+    /// How they walk over open ground off the tiles they go by (D-670).
+    #[serde(default)]
+    pub strolls: Option<Strolls>,
+}
+
+/// How it is read where one that walks is to go straight, and what is in its way
+/// (D-670).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Strolls {
+    /// A component of one that walks, and its fields: where it goes straight to,
+    /// across, down and its level, and whether it does.
+    pub way: String,
+    pub to: (String, String, String),
+    pub set: String,
+    /// The components whose bits say where there is rock, or no floor.
+    pub ground: Vec<String>,
+    /// The components of what stands on a tile and is not walked over but where the
+    /// way leads.
+    pub stands: Vec<String>,
 }
 
 /// What artists have modelled (D-593), made of their files by
@@ -171,6 +190,9 @@ pub struct Figure {
     /// The tile it works: a component, its fields across and down, and the
     /// movements it is looked at in.
     pub aims: Option<(String, String, String, Vec<String>)>,
+    /// The movements it is drawn nearer at to what it works, and how much, in tiles
+    /// (D-672).
+    pub leans: Option<(f32, Vec<String>)>,
     /// Whom or what it turns to first, at what it does: a component and the
     /// field that names it.
     pub minds: Option<(String, String)>,
@@ -1002,6 +1024,7 @@ pub(crate) mod tests {
                 sleeps: Some(("Rest", "asleep")),
                 falls: "Dead",
                 aims: Some(("Mind", "wx", "wy", ["dig"])),
+                leans: Some((0.25, ["dig"])),
                 minds: Some(("Mind", "aid")),
                 geared: true,
             ),
