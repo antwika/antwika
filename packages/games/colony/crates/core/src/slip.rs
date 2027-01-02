@@ -75,6 +75,19 @@ pub enum Hit {
     Thigh(bool),
 }
 
+impl Hit {
+    /// The kind of limb that is, but for a foot, which is none; and on which side.
+    pub fn limb(self) -> (Option<u32>, bool) {
+        match self {
+            Self::Shin(side) => (Some(SHIN), side),
+            Self::Foot(side) => (None, side),
+            Self::Hips => (Some(HIPS), false),
+            Self::Head => (Some(HEAD), false),
+            Self::Thigh(side) => (Some(THIGH), side),
+        }
+    }
+}
+
 /// What one that fell `levels` levels hits as it lands, and how hard, each by `roll`
 /// of its own number: `each` a level, and up to `luck` more (D-694). Two of it for
 /// each level, its legs first.
@@ -195,6 +208,10 @@ mod tests {
         assert_eq!([1, 2, 3, 9].map(heads), [false, false, true, true]);
         assert_eq!([1, 2, 3, 9].map(|levels| of(levels, 1).len()), [2, 4, 6, 6]);
         assert!(of(0, 1).is_empty());
+        // From high enough, every kind of limb there is to hit, and the feet.
+        let limbs: Vec<Option<u32>> = of(9, 1).iter().map(|it| it.0.limb().0).collect();
+        let kinds: std::collections::BTreeSet<&Option<u32>> = limbs.iter().collect();
+        assert_eq!((limbs.len(), kinds.len()), (6, 5), "{limbs:?}");
         assert!(
             of(1, 1)
                 .iter()

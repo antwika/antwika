@@ -1,8 +1,6 @@
 //! The `slip` system.
 
-use colony_core::slip::{
-    Footing, HEAD, HIPS, Hit, SHIN, SURE, SlipReads, SlipWrites, THIGH, feet_of, lands_on,
-};
+use colony_core::slip::{Footing, HEAD, HIPS, SURE, SlipReads, SlipWrites, feet_of, lands_on};
 #[allow(unused_imports)]
 use colony_core::*;
 
@@ -189,13 +187,8 @@ impl CpuKernel for Slip {
                 .filter(|&part| reading.health.get(part).is_some())
                 .collect();
             for (hit, hard) in lands_on(levels, fall, &roll) {
-                let (of, side) = match hit {
-                    Hit::Shin(side) => (limbs(SHIN), side),
-                    Hit::Foot(side) => (feet.clone(), side),
-                    Hit::Hips => (limbs(HIPS), false),
-                    Hit::Head => (limbs(HEAD), false),
-                    Hit::Thigh(side) => (limbs(THIGH), side),
-                };
+                let (limb, side) = hit.limb();
+                let of = limb.map_or_else(|| feet.clone(), &limbs);
                 // What has no such part lands on another.
                 let of = if of.is_empty() { &whole } else { &of };
                 let at = usize::from(side).checked_rem(of.len());
@@ -212,12 +205,13 @@ impl CpuKernel for Slip {
                 let (x, y) = (it.x.saturating_sub(left.0), it.y.saturating_sub(left.1));
                 [(it.x, it.y, it.z), (x, y, it.z)]
             };
-            let Some(at) = reading.walker.get(body).map(Walker::read) else {
-                continue;
-            };
+            let at = reading
+                .walker
+                .get(body)
+                .map(|words| was(Walker::read(words)));
             let under = entries(reading.walker).filter(|&(other, words)| {
                 let its = was(Walker::read(words));
-                other != body && was(at).iter().any(|at| its.contains(at))
+                other != body && at.iter().flatten().any(|at| its.contains(at))
             });
             for (other, _) in under {
                 let parts = links.parts_of(other);
@@ -227,13 +221,12 @@ impl CpuKernel for Slip {
                     .collect();
                 let draw = random_u32(seed, tick, other, 90);
                 let which = usize::try_from(draw).unwrap_or(0).checked_rem(whole.len());
+                let which = which.unwrap_or(0);
                 let hard = lands_on(levels, fall, &|_| draw >> 8)
                     .first()
                     .map_or(0, |hit| hit.1 / 2);
-                let Some(&part) = which.and_then(|at| whole.get(at)) else {
-                    continue;
-                };
-                hurt(part, hard);
+                let part = whole.get(which).into_iter();
+                part.for_each(|&part| hurt(part, hard));
                 let told = note_of_landing(entity(generations, other), note.who, when, hard);
                 commands.push(PluginCommand::Spawn(vec![(
                     SlipWrites::note,

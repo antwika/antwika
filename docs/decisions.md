@@ -13144,3 +13144,5 @@ The owner asked that a 3D artist be able to work on the art one day.
 - **D-720: a new colony looks and is told of as new.** The first spring follows no winter, so
   it is green from the start. In its first minute the colony is said to be new, and not none
   old. In a page the hint about the keys gives way to the channel.
+- **D-721: one shaken by what it saw has nobody to get away from.** It was taken to have
+  fought the first thing in the world, and went off from that.

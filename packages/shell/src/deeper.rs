@@ -605,9 +605,8 @@ pub(crate) fn fight(eyes: &Eyes<'_>, kept: &[Brawl], lot: usize) -> Option<Insig
     let won = usize::from(harm[1] > harm[0]);
     let best = bands.iter().flat_map(|band| &band.all);
     let blows = |slot: u32| word(eyes.world, of, slot, &fights.struck).unwrap_or(0);
-    let best = best
-        .map(|&slot| (blows(slot), std::cmp::Reverse(slot)))
-        .max()?;
+    let best = best.map(|&slot| (blows(slot), std::cmp::Reverse(slot)));
+    let best = best.max()?;
     // By what they did there: those who watched, and those who did more.
     let does = fights.by.as_ref().map_or(&[][..], |by| &by.3[..]);
     let stood = (1..does.len()).map(|nth| {

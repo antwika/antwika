@@ -113,12 +113,11 @@ pub(crate) fn searched(
     let over = ((age - BEGINS - SPREADS - LIGHTS) / 1.2).clamp(0.0, 1.0);
     let veil = eased_in(age, 0.0, BEGINS) * (1.0 - 0.6 * over);
     overlay.fill((0.0, 0.0), size, [14, 10, 24, (150.0 * veil) as u8]);
-    for (nth, &((x, y), cost)) in search.seen.iter().take(many as usize).enumerate() {
-        let (left, top) = pixel((x as f32, y as f32));
-        let there = left > -side && top > -side && left < size.0 && top < size.1;
-        if !there {
-            continue;
-        }
+    let seen = search.seen.iter().take(many as usize).enumerate();
+    let seen = seen.map(|(nth, &(at, cost))| (nth, at, cost, pixel((at.0 as f32, at.1 as f32))));
+    let seen = seen
+        .filter(|&(.., (left, top))| left > -side && top > -side && left < size.0 && top < size.1);
+    for (nth, (x, y), cost, (left, top)) in seen {
         let share = cost as f32 / most;
         let color = if share < 0.5 {
             between(LAMP, GLOW, share * 2.0)

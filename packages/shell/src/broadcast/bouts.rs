@@ -221,16 +221,15 @@ impl Director {
     /// all that do at about the same time at once, and with a rest before the next.
     fn jump_in(&mut self, eyes: &Eyes<'_>, passed: f32) {
         let bouts = eyes.cast.variety.versus.as_ref();
-        let Some(bouts) = bouts.filter(|it| !it.joins.is_empty()) else {
-            return;
-        };
+        let bouts = bouts.filter(|it| !it.joins.is_empty());
         let now = eyes.world.tick();
         let shown = self.shot.as_ref().map(|shot| shot.event);
         let fight = self.almanac.brawls.iter().rev().find(|it| {
             let on = |who: Entity| it.members.iter().any(|member| member.who == who);
             shown.is_some_and(|shown| on(shown.who) || on(shown.other))
         });
-        let Some(fight) = fight.filter(|_| self.brawls(eyes) && self.bout.is_none()) else {
+        let fight = fight.filter(|_| self.brawls(eyes) && self.bout.is_none());
+        let Some((bouts, fight)) = bouts.zip(fight) else {
             self.joins.waits = 0.0;
             return;
         };

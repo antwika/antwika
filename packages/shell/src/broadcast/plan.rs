@@ -228,11 +228,9 @@ impl Director {
             let old = comes.iter().rposition(|it| it.0 < kept).unwrap_or(0);
             comes.drain(..old);
         }
-        for slot in ahead.people() {
-            let who = ahead.entity(slot);
-            let Some((_, (at, level))) = ahead.find(who) else {
-                continue;
-            };
+        let people = ahead.people().into_iter().map(|slot| ahead.entity(slot));
+        let found = people.filter_map(|who| Some((who, ahead.find(who)?.1)));
+        for (who, (at, level)) in found {
             let all = coming.levels.entry(who).or_default();
             if all.last().is_none_or(|last| last.2 != level) {
                 all.push((to, at, level));
@@ -426,15 +424,10 @@ impl Director {
         let told = crate::deeper::fight(eyes, &self.almanac.brawls, 0);
         let crowd = |it: &crate::insight::Insight| matches!(it.card, crate::Card::Sides { .. });
         let rested = self.counted.is_none_or(|last| self.age >= last + COUNTS);
-        match told {
-            Some(it) if rested || crowd(&it) => self.feature(eyes),
-            // It is let go of: that is no news any more by then.
-            Some(_) => {
-                self.owes.clear();
-                false
-            }
-            None => false,
-        }
+        let due = told.map(|it| rested || crowd(&it));
+        // Else it is let go of: that is no news any more by then.
+        (due == Some(false)).then(|| self.owes.clear());
+        due == Some(true) && self.feature(eyes)
     }
 
     /// Tells of the colony as a whole, if it is time to (D-685): soon after the channel

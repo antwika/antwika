@@ -93,18 +93,18 @@ impl Words {
         speak(tongue);
         // It was read before, as it is.
         let read = parse_appearance(&self.source).ok();
-        let Some(mut read) = read.and_then(|it| it.inspect) else {
-            return;
-        };
         fn calls(it: &mut Inspect) -> Option<&mut antwika_render_wgpu::appearance::Calls> {
             let deeper = it.broadcast.as_mut()?.deeper.as_mut()?;
             Some(&mut deeper.fights.calls)
         }
         // The moves of a fight are of another file.
         let had = inspect.as_mut().and_then(calls).map(|it| it.moves.clone());
-        let to = calls(&mut read).zip(had);
-        to.into_iter().for_each(|(calls, had)| calls.moves = had);
-        *inspect = Some(read);
+        let read = read.and_then(|it| it.inspect).map(|mut read| {
+            let to = calls(&mut read).zip(had);
+            to.into_iter().for_each(|(calls, had)| calls.moves = had);
+            read
+        });
+        *inspect = read.or_else(|| inspect.take());
     }
 }
 
@@ -423,10 +423,8 @@ fn carried(
                 .makes
                 .first()
                 .map(|&(kind, _)| crate::sheet::kind_name(inspect, kind));
-            first.map_or_else(
-                || say("making"),
-                |name| fill("making {name}", &[("name", &name)]),
-            )
+            let name = first.map(|name| fill("making {name}", &[("name", &name)]));
+            name.unwrap_or_else(|| say("making"))
         });
     making.as_ref().map(|(making, setting)| {
         crate::ui::making(overlay, making, &title, below, panels, |kind| {

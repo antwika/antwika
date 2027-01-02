@@ -50,6 +50,15 @@ impl Scene {
         Self(self.0.replacen(&line, &with, 1))
     }
 
+    /// The scene with `who`, in a fight already, going about it that `way`, with `more`.
+    fn way(self, who: &str, way: u32, more: &str) -> Self {
+        let line = self.line(who).to_string();
+        let with = format!(r#""Fighter": {{"way": Int({way}){more}, "#);
+        let after = line.replacen(r#""Fighter": {"#, &with, 1);
+        assert_ne!(line, after);
+        Self(self.0.replacen(&line, &after, 1))
+    }
+
     /// The scene with nothing in the hands of `who`, whose pick is not.
     fn bare_handed(self, pick: &str, who: &str) -> Self {
         let line = self.line(pick).to_string();
@@ -488,4 +497,93 @@ fn a_friend_comforts_one_a_fight_shook() {
     assert!(told);
     let left = value(&world, "Shaken", who).unwrap()[0];
     assert!(u64::from(left) + world.tick() / 15 < 900, "{left}");
+}
+
+/// The scene `name` as of a world of its own, the `nth`: whatever is drawn is drawn anew.
+fn other(name: &str, nth: u32) -> Scene {
+    (0..nth).fold(Scene::new(name), |scene, at| {
+        scene.work_add(&format!(
+            r#"(id: "more-{at}", components: {{"Smell": {{}}}}),"#
+        ))
+    })
+}
+
+#[test]
+fn a_theft_is_known_to_whom_it_was_from_who_weighs_what_was_taken() {
+    // D-657: told of the tick before, and not all of them go after the thief.
+    let stolen = r#"(id: "stolen", components: {"Note": {"who": Signal(Entity("dwarf-1")), "what": Int(20), "other": Signal(Entity("dwarf-0")), "when": Int(1), "amount": Int(6)}}),"#;
+    let known: Vec<Option<Vec<u32>>> = (0..12)
+        .map(|nth| {
+            let scene = other("minds-pair", nth).work_add(stolen);
+            let world = scene.play_with(4, &["melee"]);
+            value(&world, "Reckoning", scene.slot("dwarf-0")).inspect(|it| {
+                // Of whom, and how much of all it has: of its pick and its clothes.
+                assert_eq!(it[0], scene.slot("dwarf-1"));
+                assert!((1..1000).contains(&it[2]), "{it:?}");
+            })
+        })
+        .collect();
+    let some = known.iter().flatten().count();
+    assert!(0 < some && some < 12, "{known:?}");
+}
+
+#[test]
+fn a_thief_punished_strikes_back_now_and_then() {
+    // D-657: and then they brawl over it.
+    let back = (0..40).any(|nth| {
+        let scene = other("camp", nth).at_blows("dwarf-0", 1, "dwarf-1");
+        let scene = scene.at_blows("dwarf-1", 2, "dwarf-0");
+        let scene = scene
+            .way("dwarf-0", 1, ", \"deals\": Int(3)")
+            .way("dwarf-1", 2, "");
+        let thief = scene.slot("dwarf-1");
+        let brawls = |world: &World| fighters(world).get(&thief).is_some_and(|it| it[WAY] == 0);
+        scene.play_until(60, brawls).1
+    });
+    assert!(back);
+}
+
+#[test]
+fn one_that_runs_from_a_fight_gets_away_from_all_of_them() {
+    // While a friend of it fights on, or it would be over.
+    let scene = Scene::new("camp")
+        .at_blows("dwarf-0", 1, "dwarf-2")
+        .at_blows("dwarf-1", 2, "dwarf-0")
+        .at_blows("dwarf-2", 2, "dwarf-0")
+        .way("dwarf-1", 4, "");
+    let (one, other) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    let (world, away) = scene.play_until(200, |world| {
+        let [a, b] = [one, other].map(|slot| value(world, "Walker", slot).unwrap());
+        a[0].abs_diff(b[0]).max(a[1].abs_diff(b[1])) >= 3
+    });
+    assert!(away, "{:?}", fighters(&world));
+}
+
+#[test]
+fn one_that_would_have_killed_may_let_one_be_that_has_given_in() {
+    let spared = (0..12).any(|nth| {
+        let scene = other("camp", nth)
+            .meaning("dwarf-0", 1, "dwarf-1", KILL)
+            .meaning("dwarf-1", 2, "dwarf-0", TEASE)
+            .way("dwarf-1", 3, "");
+        let one = scene.slot("dwarf-0");
+        let hurts = |world: &World| {
+            fighters(world)
+                .get(&one)
+                .is_some_and(|it| it[INTENT] == HURT)
+        };
+        scene.play_until(200, hurts).1
+    });
+    assert!(spared);
+}
+
+#[test]
+fn to_lose_a_hand_shakes_one_with_no_fight_about_it() {
+    let scene = Scene::new("minds-pair").work_add(
+        r#"(id: "lost", components: {"Note": {"who": Signal(Entity("dwarf-0")), "what": Int(40), "other": Signal(None), "when": Int(1)}}),"#,
+    );
+    let world = scene.play_with(4, &["melee"]);
+    let shaken = value(&world, "Shaken", scene.slot("dwarf-0")).unwrap();
+    assert!(shaken[0] > 0 && shaken[OFF] > 0, "{shaken:?}");
+    assert!(value(&world, "Shaken", scene.slot("dwarf-1")).is_none());
 }

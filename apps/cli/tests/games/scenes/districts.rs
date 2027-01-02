@@ -51,3 +51,36 @@ fn a_level_is_laid_out_for_every_area_each_by_what_stands_there() {
     // With no frame to draw it on, there is no map.
     assert!(laid(&scene, 3, 1).1.is_empty());
 }
+
+/// The marks of stockpiles in `world`, by the sort of each.
+fn piles(world: &World) -> Vec<u32> {
+    let marks = values(world, "Mark").into_iter();
+    let piles = marks.filter(|(_, mark)| mark[0] == 3);
+    piles.map(|(_, mark)| mark[1]).collect()
+}
+
+#[test]
+fn once_the_colony_is_old_a_stockpile_among_its_rooms_is_kept_while_it_is_the_only_one() {
+    // D-665, and a grave of the graveyard (D-695), which the plan counts as well.
+    let room = r#"(id: "room-0", components: {"Room": {"door": Signal(Entity("door-0")), "z": Int(0), "x0": Int(16), "y0": Int(14), "x1": Int(18), "y1": Int(16), "tiles": Int(9), "worth": Int(9)}}),"#;
+    let grave = r#"(id: "cairn", at: (21, 13), components: {"Grave": {"of": Signal(None), "yard": Bool(true)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    // One wherever there is a floor for it, all of a sort.
+    let all = (12..23).flat_map(|x| (11..18).map(move |y| (x, y)));
+    let scene = Scene::new("home").work_add(room).work_add(grave);
+    let scene = all.fold(scene, |scene, (x, y)| {
+        scene.work_add(&marked(&format!("pile-{x}-{y}"), 3, (x, y)))
+    });
+    let world = scene.play_composed(40, |text| {
+        text.replace(r#""redraw_every": 9000"#, r#""redraw_every": 5"#)
+            .replace(
+                r#""district_reach": 20"#,
+                r#""district_reach": 20, "frame": 4"#,
+            )
+            .replace(
+                r#""tidy_from": 12, "tidy_after": 36000"#,
+                r#""tidy_from": 1, "tidy_after": 1"#,
+            )
+    });
+    let left = piles(&world).len();
+    assert!((1..77).contains(&left), "{left}");
+}

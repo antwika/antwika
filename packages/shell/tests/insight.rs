@@ -1313,6 +1313,17 @@ fn a_fight_that_is_over_is_told_blow_by_blow() {
     };
     assert_eq!(*struck, [5, 9]);
     assert!(pair[1].1.ends_with(" +1"), "{pair:?}");
+    // Of many, the first two are named, and how many more there were.
+    for who in 3..6 {
+        over(&mut hall, who, 2, [4700, 1, 1]);
+        hall.set(who, "Dead", &[]);
+    }
+    hall.set(2, "Dead", &[]);
+    let words = all(&fight(&hall).unwrap());
+    assert!(words.contains("3 more"), "{words}");
+    for who in 3..6 {
+        over(&mut hall, who, 2, [0, 0, 0]);
+    }
     // One with the wild is not told of so.
     let hunted = [("fight", 8), ("over", 28), ("ended", 4710)];
     hall.set(3, "Fighter", &hunted);
@@ -1976,6 +1987,11 @@ fn it_remembers_those_it_was_with_and_what_was_before() {
     for who in 0..6 {
         hall.set(who, "Mind", &[("task", 0), ("working", 1)]);
         hall.set(who, "Mood", &[("level", 200)]);
+    }
+    // All of one family, it being the parent of each.
+    for who in 1..6 {
+        let (parent, child) = (hall.slot(0), hall.slot(who));
+        hall.add("Kin", &[("parent", parent), ("child", child)]);
     }
     // It slipped before, twice, and so did another.
     hall.note(0, 15, 0, 400);

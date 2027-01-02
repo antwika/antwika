@@ -476,6 +476,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_way_found_in_any_maze_goes_from_tile_to_tile_and_looks_at_none_twice() {
+        let mut found = 0;
+        for maze in 0..60_u32 {
+            let wall = |x: i32, y: i32| {
+                let mixed = (x as u32 * 31 + y as u32 * 17 + maze * 101).wrapping_mul(0x9E37_79B9);
+                (mixed >> 16) % 100 < 34
+            };
+            let all = (0..14).flat_map(|x| (0..14).map(move |y| (x, y)));
+            let ends = [(0, 0), (13, 13)];
+            let open = all.filter(|&(x, y)| ends.contains(&(x, y)) || !wall(x, y));
+            let open: BTreeSet<At> = open.collect();
+            let (seen, way) = searched(ends[0], ends[1], &open).unwrap_or_default();
+            if way.is_empty() {
+                continue;
+            }
+            found += 1;
+            let once: BTreeSet<At> = seen.iter().map(|it| it.0).collect();
+            assert_eq!(once.len(), seen.len(), "maze {maze}");
+            assert_eq!((way.first(), way.last()), (Some(&ends[0]), Some(&ends[1])));
+            let steps = way
+                .windows(2)
+                .map(|it| (it[0].0 - it[1].0, it[0].1 - it[1].1));
+            assert!(steps.into_iter().all(|(x, y)| x.abs().max(y.abs()) == 1));
+        }
+        assert!(found > 5, "{found}");
+    }
+
+    #[test]
     fn a_way_is_shown_by_its_gate_and_to_where_it_leaves_its_level() {
         let (world, assets) = colony();
         let (mut world, who) = bound(world, &assets);

@@ -308,16 +308,15 @@ impl CpuKernel for Injure {
             let parts = links.parts_of(body);
             let mut others = parts.iter().filter(|&&it| it != foot);
             let other = others.any(|it| lames.slots.binary_search(it).is_ok());
-            if !is {
-                let value = Vec::new();
-                commands.push(PluginCommand::Insert {
+            let (keeps, value) = (lost && !other, Vec::new());
+            commands.extend(match is {
+                false => Some(PluginCommand::Insert {
                     entity,
                     write,
                     value,
-                });
-            } else if !lost || other {
-                commands.push(PluginCommand::Remove { entity, write });
-            }
+                }),
+                true => (!keeps).then_some(PluginCommand::Remove { entity, write }),
+            });
         }
         // What bleeds does not mend: the point that would come back as this
         // lands, the next tick, is taken too. And the last of it is told of; what

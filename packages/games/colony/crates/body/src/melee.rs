@@ -569,13 +569,14 @@ impl CpuKernel for Fighting {
                     commands.extend((!known).then(|| told_of(who, told.what, of, 0)));
                 }
                 plot.creeps = creeps && plot.struck == 0;
-            } else if !over {
+            } else {
                 // Found out, or not.
                 if now.wrapping_sub(plot.struck) < SPEAKS / 2 {
                     plot.seen = plot.seen.max(eyes());
                 }
                 let told = |seen: u32| told_of(who, chronicle::ACCUSED, of, seen.max(1));
-                match fate(&plot, lives, now) {
+                let fate = (!over).then(|| fate(&plot, lives, now));
+                match fate.unwrap_or(Fate::Over) {
                     Fate::Waits => {}
                     Fate::Told => {
                         plot.told = true;
@@ -836,7 +837,10 @@ impl CpuKernel for Fighting {
         for (slot, foe, much, lost) in shocks {
             let at = stands(slot).filter(|_| much > 0 && able(slot));
             let Some((x, y, z)) = at else { continue };
-            let it = shook.entry(slot).or_default();
+            let it = shook.entry(slot).or_insert(Shaken {
+                foe: Entity::NONE,
+                ..Shaken::default()
+            });
             it.depth = deepens(it.depth, much);
             it.most = it.depth;
             it.lost |= lost;

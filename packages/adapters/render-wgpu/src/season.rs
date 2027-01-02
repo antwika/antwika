@@ -118,9 +118,7 @@ impl Turning {
             self.shown = Some(now);
             self.due = self.tiles.len();
         }
-        let Some((number, come)) = self.shown else {
-            return Vec::new();
-        };
+        let (number, come) = *self.shown.get_or_insert(now);
         let many = if slowly { A_FRAME } else { self.due };
         let from = self.tiles.len() - self.due;
         self.due = self.due.saturating_sub(many);

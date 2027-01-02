@@ -1188,11 +1188,12 @@ impl Scene {
         let rules = self.rules.iter().enumerate();
         for (index, rule) in rules.filter(|rule| !rule.1.figures.is_empty()) {
             let slots = world.set(rule.component).map_or(&[][..], |set| set.slots());
-            for slot in slots.iter().copied().filter(|slot| here(slot)) {
-                let at = world.set(id).and_then(|set| set.get(slot));
-                let Some((figure, at)) = self.figure(world, index, slot).zip(at) else {
-                    continue;
-                };
+            let drawn = slots.iter().copied().filter(|slot| here(slot));
+            let drawn = drawn.filter_map(|slot| {
+                let at = world.set(id).and_then(|set| set.get(slot))?;
+                Some((slot, self.figure(world, index, slot)?, at))
+            });
+            for (slot, figure, at) in drawn {
                 let whole = (at[x].cast_signed() as f32, at[y].cast_signed() as f32);
                 let more = self.nudge.map_or((0.0, 0.0), |(dx, dy)| {
                     let fraction = |at: u32| at.cast_signed() as f32 / 65536.0;

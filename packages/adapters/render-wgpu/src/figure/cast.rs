@@ -967,9 +967,7 @@ impl Cast {
         next.map(|(_, of)| cells.cell(&self.book, &of));
         let mut sprites: Vec<((bool, f32), Sprite)> = Vec::new();
         for (entity, of) in wants {
-            let Some(actor) = self.actors.get_mut(&entity) else {
-                continue;
-            };
+            let actor = self.actors.get_mut(&entity).expect("wanted by one of them");
             let clip = self.book.clip(&actor.stance);
             let fights = fights_at.get(&entity).copied();
             let (cell, is) = actor.picture(&self.book, &mut cells, of);
@@ -1889,11 +1887,11 @@ mod tests {
         let seen = |cast: &mut Cast, stands: usize| {
             assert_eq!(cast.sprites(1.0).len(), all.len());
             let own = all[stands..].iter().map(|of| &cast.actors[of]);
-            let own = own.map(|actor| match &actor.shown {
-                Some(Of::Pose(stance, frame, _)) => {
-                    (*frame == actor.frame, *stance == actor.stance)
-                }
-                _ => (false, false),
+            let own = own.map(|actor| {
+                let shown = actor.shown.as_ref();
+                let step = |of: &Of| matches!(of, Of::Pose(_, frame, _) if *frame == actor.frame);
+                let coat = |of: &Of| matches!(of, Of::Pose(it, ..) if *it == actor.stance);
+                (shown.is_some_and(step), shown.is_some_and(coat))
             });
             let own: Vec<(bool, bool)> = own.collect();
             (

@@ -551,11 +551,7 @@ impl CpuKernel for Society {
                 // For blood it pays the price of it, and works that off, or sits in
                 // the cell for it, if there is one (D-693).
                 move_by(crime.thief.slot, i64::from(crime.worth).saturating_neg());
-                let ruling = if chained {
-                    SENTENCE_CELL
-                } else {
-                    SENTENCE_WORK
-                };
+                let ruling = vote::blood_ruling(chained);
                 let until = now_tick.saturating_add(crime.worth.saturating_mul(jail_per_coin));
                 sentenced.insert(crime.thief.slot, (ruling, until));
                 Crime { seen: 0, ..crime }.write(words);

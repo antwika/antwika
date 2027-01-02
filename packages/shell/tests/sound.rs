@@ -123,6 +123,7 @@ fn the_colony_is_heard_and_what_the_player_does() {
     assert!(steps > 0, "{:?}", sound.counts());
     assert_eq!(heard(&sound, "bed.sky"), 1);
     let mut out = vec![0.0; 9600];
+    sound.skip();
     sound.render(&mut out);
     assert!(out.iter().any(|sample| sample.abs() > 0.001));
     assert_eq!(sound.mixer().lock().unwrap().rate(), RATE);

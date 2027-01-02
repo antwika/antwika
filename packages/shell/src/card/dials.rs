@@ -22,16 +22,32 @@ struct Dial {
     most: u32,
 }
 
-const fn dial(name: &'static str, least: u32, most: u32) -> Dial {
-    Dial { name, least, most }
-}
-
 const DIALS: [Dial; 5] = [
-    dial("Brightness", 50, 150),
-    dial("Contrast", 50, 150),
-    dial("UI scale", 70, 160),
-    dial("Volume", 0, 100),
-    dial("CRT look", 0, 100),
+    Dial {
+        name: "Brightness",
+        least: 50,
+        most: 150,
+    },
+    Dial {
+        name: "Contrast",
+        least: 50,
+        most: 150,
+    },
+    Dial {
+        name: "UI scale",
+        least: 70,
+        most: 160,
+    },
+    Dial {
+        name: "Volume",
+        least: 0,
+        most: 100,
+    },
+    Dial {
+        name: "CRT look",
+        least: 0,
+        most: 100,
+    },
 ];
 /// The one that is on or off, and nothing between (D-679).
 const SWITCH: usize = 4;
