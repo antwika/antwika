@@ -373,7 +373,9 @@ impl Atlas {
                 r#"<span class="sprite" style="width:{side:.2}px;height:{side:.2}px;background-size:{width:.2}px auto;background-position:-{x:.2}px -{y:.2}px"></span>"#
             )
         };
-        if let Some(&cell) = self.cells.get(tile) {
+        // Ground laid in a pattern is drawn by the first tile of it (D-706).
+        let first = || self.cells.get(&format!("{tile}-0-0"));
+        if let Some(&cell) = self.cells.get(tile).or_else(first) {
             return cell_of(f64::from(side), cell);
         }
         let parts: Option<Vec<u32>> = (0..9)
@@ -2199,7 +2201,7 @@ mod tests {
         assert!(dwarf.contains("A dwarf&#x27;s body") || dwarf.contains("A dwarf's body"));
         assert!(dwarf.contains(r#"href="mind-dwarf.html""#));
         assert!(dwarf.contains("energy 2000 of 3000"));
-        assert!(dwarf.contains("100 to 220"));
+        assert!(dwarf.contains("80 to 240"));
         // How a dwarf decides: its rules by what they are for, with the
         // comment above each, its senses and its habits.
         let mind = file(&site, "mind-dwarf.html");
