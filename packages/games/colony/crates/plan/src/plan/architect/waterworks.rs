@@ -214,16 +214,16 @@ impl Survey {
         }
         let (x, y, z) = at;
         let foot = (x, y, z.saturating_sub(1));
-        if self.stairs.contains(&at) || self.stairs.contains(&foot) {
-            return false;
-        }
+        let stair = self.stairs.contains(&at) || self.stairs.contains(&foot);
         let floor = |at: Spot| self.floor(at) || way.contains(&at);
         if self.unmarked_rock(at) && !way.contains(&at) {
             let reached = self.reached_kept(z);
-            return around(at).iter().any(|side| reached.contains(side));
+            return !stair && around(at).iter().any(|side| reached.contains(side));
         }
         let open = |(x, y): (i32, i32)| floor((x, y, z));
-        (self.free(at) || way.contains(&at)) && colony_core::plan::leaves_joined(open, (x, y))
+        !stair
+            && (self.free(at) || way.contains(&at))
+            && colony_core::plan::leaves_joined(open, (x, y))
     }
 
     /// The least pipes and digging that lead from one of `starts` to the

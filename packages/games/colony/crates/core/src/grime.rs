@@ -18,6 +18,7 @@ antwika_abi::reads! {
         note: crate::Note,
         species: crate::Species,
         dead: crate::Dead,
+        pool: crate::Pool,
     }
 }
 
@@ -40,6 +41,8 @@ pub struct Into {
     pub blood: bool,
     pub soil: bool,
     pub water: bool,
+    /// Whether there is a pool or a well by it.
+    pub by_pool: bool,
     /// How many of its wounds bleed, a deep one three.
     pub bleeds: u32,
     /// A blow landed on it just now, or one of its own did.
@@ -49,14 +52,24 @@ pub struct Into {
     pub told: Option<u32>,
 }
 
+/// How stained one with `grime` is, in thousandths (D-644): as it looks, by the worst
+/// of what it is stained with (D-697), or by all of it, blood whole and dirt and dust by
+/// half. Before, one grey with dust from head to foot was but half stained.
+#[must_use]
+pub fn stains(grime: Grime) -> u32 {
+    let ground = grime.dirt.saturating_add(grime.dust) / 2;
+    let worst = grime.blood.max(grime.dirt).max(grime.dust);
+    grime.blood.saturating_add(ground).max(worst).min(MOST)
+}
+
 /// `grime` after such a moment, of `rate` ticks.
 #[must_use]
 pub fn soiled(grime: Grime, into: Into, rate: u32) -> Grime {
     let (mut blood, mut dirt, mut dust) = (0_u32, 0_u32, 0_u32);
     let more = |to: &mut u32, much: u32| *to = to.saturating_add(much);
     match into.at {
-        Some(MINE) => more(&mut dust, rate / 2),
-        Some(BUILD) => more(&mut dust, rate / 2),
+        Some(MINE) => more(&mut dust, rate / 3),
+        Some(BUILD) => more(&mut dust, rate / 3),
         Some(SOW | BURY | CHOP) => more(&mut dirt, rate),
         Some(HEAL | SCRUB) => more(&mut blood, rate),
         _ => {}
@@ -76,10 +89,14 @@ pub fn soiled(grime: Grime, into: Into, rate: u32) -> Grime {
         Some(chronicle::SLEW) => more(&mut blood, 600),
         _ => {}
     }
-    // At a well it washes, and wading too.
-    let washes = match (into.at == Some(DRINK), into.water) {
-        (true, _) => rate.saturating_mul(6),
+    // Washing, it is clean in some seconds (D-644); wading it takes longer, and as
+    // it drinks no more than its hands and its face get wet.
+    let washes = match (into.at, into.water) {
+        (Some(WASH), _) if into.by_pool => rate.saturating_mul(8),
+        // Far from any, it wipes itself as it can (D-697).
+        (Some(WASH), _) => rate.saturating_mul(2),
         (_, true) => rate.saturating_mul(3),
+        (Some(DRINK), _) => rate,
         _ => 0,
     };
     let of = |had: u32, more: u32| had.saturating_add(more).min(MOST).saturating_sub(washes);
@@ -93,6 +110,14 @@ pub fn soiled(grime: Grime, into: Into, rate: u32) -> Grime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blood_stains_more_than_the_ground_does() {
+        let of = |blood, dirt, dust| stains(Grime { blood, dirt, dust });
+        assert_eq!((of(400, 0, 0), of(200, 400, 200)), (400, 500));
+        assert_eq!(of(0, 0, 700), 700, "grey with dust");
+        assert_eq!(of(900, 900, 900), MOST);
+    }
 
     #[test]
     fn each_thing_one_does_and_gets_into_leaves_its_own_mark_and_water_takes_it_off() {
@@ -129,7 +154,12 @@ mod tests {
             water: true,
             ..Into::default()
         };
-        let (wet, washed) = (soiled(worn, wades, 6), soiled(worn, at(DRINK), 6));
-        assert!(washed.blood < wet.blood && wet.blood < worn.blood);
+        let washes = Into {
+            by_pool: true,
+            ..at(WASH)
+        };
+        let [wet, sips, washed, wiped] =
+            [wades, at(DRINK), washes, at(WASH)].map(|into| soiled(worn, into, 6).blood);
+        assert!(washed < wet && wet < wiped && wiped < sips && sips < worn.blood);
     }
 }

@@ -8,8 +8,10 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// The cells across and down the texture: two thousand pixels at the most
-/// each way, which any screen's card has.
-pub const ACROSS: u32 = 16;
+/// each way, which any screen's card has. The shaders have how many across too.
+/// With half as many, thirty that walked wanted more than there were, and each
+/// picture was thrown out before it was wanted again (D-671).
+pub const ACROSS: u32 = 32;
 pub const DOWN: u32 = 32;
 /// What a cell's number has set, where a tile's is meant, to be told from one.
 pub const FIGURE: u16 = 0x8000;
@@ -161,6 +163,6 @@ mod tests {
         }
         assert!(cells.found(&of(0, Some((0, 0)))).is_none());
         assert!(cells.found(&of(0, None)).is_some());
-        assert_eq!(corner(FIGURE | 17), (64, 64));
+        assert_eq!(corner(FIGURE | 33), (64, 64));
     }
 }

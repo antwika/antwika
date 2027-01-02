@@ -6,6 +6,7 @@ use antwika_domain::command::Command;
 use antwika_domain::schema::FieldKind;
 use antwika_domain::storage::SparseSet;
 use antwika_domain::world::World;
+use std::collections::BTreeMap;
 
 /// The components each entity of a mind has one of: all of them replaced.
 const MINDS: [&str; 5] = ["Rule", "Habit", "Branch", "Op", "Sense"];
@@ -234,4 +235,109 @@ pub fn at_what(look: &Look, who: &str) -> Option<(String, String)> {
         hands.join(" / ")
     );
     Some((doing, format!("{x},{y} L{z}")))
+}
+
+/// How often dwarves are on one tile (D-651): of all ticks, those in which two
+/// or more living ones are, awake; all of them standing, or one on its way; and
+/// what those who stood so were at.
+#[derive(Default)]
+pub struct Stacks {
+    ticks: u64,
+    shared: u64,
+    standing: u64,
+    walking: u64,
+    dwarves: u64,
+    stood_on: u64,
+    walked_on: u64,
+    at: BTreeMap<String, u64>,
+    tiles: BTreeMap<(i32, i32, i32), u64>,
+    /// The steps made aside, those of them back to the tile the last was from,
+    /// and of each dwarf that tile.
+    asides: u64,
+    back: u64,
+    from: BTreeMap<u32, (i32, i32, i32)>,
+}
+
+impl Stacks {
+    pub fn look(&mut self, look: &Look) {
+        let mut on: BTreeMap<(i32, i32, i32), Vec<(u32, bool)>> = BTreeMap::new();
+        for dwarf in look.dwarves().into_iter().filter(|&d| look.alive(d)) {
+            if look.get("Rest", dwarf).is_some_and(|rest| rest[2] == 1) {
+                continue;
+            }
+            self.dwarves += 1;
+            let to = look.get("Destination", dwarf).unwrap_or_default();
+            if let [x, y, 0, z, _, 1] = to[..] {
+                let to = (x as i32, y as i32, z as i32);
+                let at = look.walker(dwarf);
+                if to != at {
+                    self.asides += 1;
+                    self.back += u64::from(self.from.insert(dwarf, at) == Some(to));
+                }
+            }
+            // Mid-step, or with one just taken.
+            let walks = look
+                .get("Walker", dwarf)
+                .is_some_and(|w| w[3] > 0 || w[7] == 1);
+            on.entry(look.walker(dwarf))
+                .or_default()
+                .push((dwarf, walks));
+        }
+        self.ticks += 1;
+        let (mut still, mut moving) = (false, false);
+        for (tile, who) in on.into_iter().filter(|(_, who)| who.len() > 1) {
+            let stand: Vec<u32> = who.iter().filter(|it| !it.1).map(|it| it.0).collect();
+            if stand.len() > 1 {
+                still = true;
+                self.stood_on += stand.len() as u64;
+                let mut doing: Vec<String> = stand
+                    .iter()
+                    .filter_map(|&d| look.get("Mind", d))
+                    .map(|mind| {
+                        let at = if mind[1] == 1 { "" } else { " (not at it)" };
+                        format!("{}{at}", Words::of(&look.words.doing, mind[0]))
+                    })
+                    .collect();
+                doing.sort();
+                *self.at.entry(doing.join(" + ")).or_default() += 1;
+                *self.tiles.entry(tile).or_default() += 1;
+            } else {
+                moving = true;
+                self.walked_on += who.len() as u64;
+            }
+        }
+        self.shared += u64::from(still || moving);
+        self.standing += u64::from(still);
+        self.walking += u64::from(moving);
+    }
+
+    pub fn told(&self) -> String {
+        let share = |part: u64, of: u64| part as f64 * 100.0 / of.max(1) as f64;
+        let mut out = format!(
+            "of {} ticks, two or more on a tile in {:.1}%: standing {:.1}%, one walking {:.1}%\n\
+             of each dwarf's time awake: {:.2}% standing on a tile with another standing, \
+             {:.2}% passing\n",
+            self.ticks,
+            share(self.shared, self.ticks),
+            share(self.standing, self.ticks),
+            share(self.walking, self.ticks),
+            share(self.stood_on, self.dwarves),
+            share(self.walked_on, self.dwarves),
+        );
+        out.push_str(&format!(
+            "{} steps aside, {} of them back to where the last was from\n",
+            self.asides, self.back
+        ));
+        let mut most: Vec<_> = self.at.iter().collect();
+        most.sort_by_key(|&(_, count)| std::cmp::Reverse(*count));
+        for (doing, count) in most.into_iter().take(16) {
+            out.push_str(&format!("  {count:>6} {doing}\n"));
+        }
+        let mut most: Vec<_> = self.tiles.iter().collect();
+        most.sort_by_key(|&(_, count)| std::cmp::Reverse(*count));
+        for ((x, y, z), count) in most.into_iter().take(6) {
+            out.push_str(&format!("  {count:>6} at {x},{y} level {z}\n"));
+        }
+        out
+    }
 }

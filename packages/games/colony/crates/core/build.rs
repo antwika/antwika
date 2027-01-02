@@ -522,10 +522,11 @@ fn smelling(smells: &str, kinds: &str, workshops: &str) -> String {
         each.collect::<Vec<String>>().join(", ")
     };
     format!(
-        "#[allow(dead_code)]\npub mod smells {{\n    pub const REACH: u32 = {};\n    pub const BLOOD: i32 = {};\n    pub const CORPSE: i32 = {};\n    pub const KINDS: &[(u32, i32)] = &[{}];\n    pub const WORKSHOPS: &[(u32, i32)] = &[{}];\n}}\n",
+        "#[allow(dead_code)]\npub mod smells {{\n    pub const REACH: u32 = {};\n    pub const BLOOD: i32 = {};\n    pub const CORPSE: i32 = {};\n    pub const PLOT: i32 = {};\n    pub const KINDS: &[(u32, i32)] = &[{}];\n    pub const WORKSHOPS: &[(u32, i32)] = &[{}];\n}}\n",
         one("reach"),
         one("blood"),
         one("corpse"),
+        one("plot"),
         list(&smells[..split], &named(kinds)),
         list(&smells[split..], &named(workshops)),
     )
@@ -549,13 +550,14 @@ fn fighting(text: &str) -> String {
             .position(|it| *it == by.trim_matches('"'))
             .unwrap_or_else(|| panic!("{name} is made with {by}, which nothing has"));
         let has = [
-            "reach", "lands", "after", "power", "odds", "wild", "push", "strikes",
+            "reach", "lands", "after", "power", "odds", "wild", "push", "floors", "strikes",
+            "least", "most",
         ];
         let has = has.map(|key| field(line, key).unwrap_or_else(|| panic!("{name}'s {key}")));
         rows.push(format!("[{by}, {}]", has.join(", ")));
     }
     let rows = rows.join(", ");
-    writeln!(code, "    pub const ALL: &[[u32; 9]] = &[{rows}];\n}}").unwrap();
+    writeln!(code, "    pub const ALL: &[[u32; 12]] = &[{rows}];\n}}").unwrap();
     code
 }
 

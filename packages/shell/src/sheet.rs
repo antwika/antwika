@@ -10,6 +10,7 @@ use antwika_domain::world::World;
 use antwika_gui::{Item, Paint, Panel, Side};
 use antwika_render_wgpu::appearance::{Board, Field, Inspect, Order, Row, Rows, Section, Stat};
 use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::tongue::{fill, say, settle};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One line of a sheet.
@@ -88,6 +89,25 @@ thread_local! {
     /// and every reader sorted all its links again, which for a crowd
     /// took longer than the frame.
     static HUNG: std::cell::RefCell<std::rc::Rc<Hung>> = std::cell::RefCell::default();
+}
+
+/// `parts` one after another; where one says `{rest}`, what comes after it goes there,
+/// for a language that has its verbs last (D-711).
+fn phrase(parts: &[String]) -> String {
+    let mut told = String::new();
+    for part in parts.iter().rev() {
+        told = match part.split_once("{rest}") {
+            // Nothing goes there: nor does what ties it to the words about it.
+            Some((before, after)) if told.trim().is_empty() => {
+                let after = after.split_once(' ').map_or("", |it| it.1);
+                let before = before.trim_end_matches([' ', ',', ':']);
+                format!("{before}{after}")
+            }
+            Some((before, after)) => format!("{before}{}{after}", told.trim_end()),
+            None => format!("{part}{told}"),
+        };
+    }
+    settle(told)
 }
 
 /// The links of `world`, sorted: those kept, if they were read from the
@@ -295,15 +315,14 @@ impl<'a> Reader<'a> {
     ) -> Option<(String, Option<Entity>)> {
         self.value(component, slot)?;
         let mut link = None;
-        let text = fields
+        let texts = fields
             .iter()
             .filter_map(|field| self.show(component, slot, field))
             .map(|(text, named)| {
                 link = link.or(named);
                 text
-            })
-            .collect();
-        Some((text, link))
+            });
+        Some((phrase(&texts.collect::<Vec<_>>()), link))
     }
 
     /// The kind entity of the thing in `slot`, if it has one (D-146).
@@ -380,10 +399,10 @@ impl<'a> Reader<'a> {
 
     fn name(&self, entity: Entity) -> String {
         if entity == Entity::NONE {
-            return "nobody".into();
+            return say("nobody");
         }
         if !self.world.entities().is_alive(entity) {
-            return "gone".into();
+            return say("gone");
         }
         let slot = entity.slot;
         self.inspect
@@ -535,7 +554,7 @@ impl<'a> Reader<'a> {
                 let worn = self
                     .hanging(slot, links.worn)
                     .into_iter()
-                    .map(|item| ("worn".to_string(), item));
+                    .map(|item| (say("worn"), item));
                 for (holder, item) in held.chain(worn) {
                     // A thing alone is no count; how full it is, if it
                     // says (D-424).
@@ -546,7 +565,8 @@ impl<'a> Reader<'a> {
                         .as_ref()
                         .and_then(|(component, field)| self.word(component, item, field))
                     {
-                        line.text.push_str(&format!(" ({full}% full)"));
+                        line.text
+                            .push_str(&fill(" ({full}% full)", &[("full", &full.to_string())]));
                     }
                     lines.push(line);
                     // Things inside by name, a stack as many.
@@ -564,15 +584,15 @@ impl<'a> Reader<'a> {
                 lines
             }
             Rows::Inside => [
-                (links.held, "held: "),
-                (links.worn, "worn: "),
-                (links.inside, ""),
+                (links.held, say("held: ")),
+                (links.worn, say("worn: ")),
+                (links.inside, String::new()),
             ]
             .into_iter()
             .flat_map(|(how, prefix)| {
                 self.hanging(slot, how)
                     .into_iter()
-                    .map(move |item| self.thing(prefix, item))
+                    .map(move |item| self.thing(&prefix, item))
             })
             .collect(),
             Rows::Holder => {
@@ -594,18 +614,18 @@ impl<'a> Reader<'a> {
                     // Lying loose, it hangs from nothing, whatever its link
                     // names (D-424): before, "in #0".
                     let word = match how {
-                        h if h == links.part => "part of",
-                        h if h == links.held => "held by",
-                        h if h == links.worn => "worn by",
-                        h if h == links.inside => "in",
+                        h if h == links.part => "part of {name}",
+                        h if h == links.held => "held by {name}",
+                        h if h == links.worn => "worn by {name}",
+                        h if h == links.inside => "in {name}",
                         _ => break,
                     };
-                    lines
-                        .push(Line::text(format!("{word} {}", self.name(holder))).to(Some(holder)));
+                    let text = fill(word, &[("name", &self.name(holder))]);
+                    lines.push(Line::text(text).to(Some(holder)));
                     at = holder.slot;
                 }
                 if lines.is_empty() {
-                    lines.push(Line::text("lying loose"));
+                    lines.push(Line::text(say("lying loose")));
                 }
                 lines
             }
@@ -1025,7 +1045,10 @@ pub fn kind_name(inspect: &Inspect, kind: u32) -> String {
             .filter(|naming| naming.component == kinds.component && naming.field == kinds.field)
             .find_map(|naming| naming.values.get(usize::try_from(kind).ok()?))
     });
-    named.map_or_else(|| format!("kind {kind}"), String::clone)
+    named.map_or_else(
+        || fill("kind {kind}", &[("kind", &kind.to_string())]),
+        String::clone,
+    )
 }
 
 /// What a kind of thing shows held under the pointer, `count` of the
@@ -1389,7 +1412,7 @@ const SIDE: i32 = 16;
 
 /// The chunks of bits of `component` on `level`, each where it is and its rows
 /// of bits.
-fn chunks(world: &World, component: &str, level: i32) -> Vec<((i32, i32), Vec<u32>)> {
+pub(crate) fn chunks(world: &World, component: &str, level: i32) -> Vec<((i32, i32), Vec<u32>)> {
     let found = rows(world, component, ["cx", "cy", "z", "row0"]);
     let all = found.into_iter().flat_map(|([cx, cy, z, first], rows, _)| {
         let here = rows.filter(move |row| row[z].cast_signed() == level);
@@ -1403,7 +1426,7 @@ fn chunks(world: &World, component: &str, level: i32) -> Vec<((i32, i32), Vec<u3
 }
 
 /// Whether the tile `(x, y)` has its bit set in `chunks`.
-fn bit(chunks: &[((i32, i32), Vec<u32>)], (x, y): (i32, i32)) -> bool {
+pub(crate) fn bit(chunks: &[((i32, i32), Vec<u32>)], (x, y): (i32, i32)) -> bool {
     let at = (x.div_euclid(SIDE), y.div_euclid(SIDE));
     let (across, down) = (x.rem_euclid(SIDE), y.rem_euclid(SIDE) as usize);
     let mut here = chunks.iter().filter(|chunk| chunk.0 == at);
@@ -1678,6 +1701,14 @@ pub fn status(world: &World, inspect: &Inspect) -> Vec<String> {
         .collect()
 }
 
+/// The season, as it is called (D-662), if the world has one.
+#[must_use]
+pub fn season(world: &World, inspect: &Inspect) -> Option<String> {
+    let (component, field, called) = inspect.season.as_ref()?;
+    let number = field_words(world, component, field).first().copied()?;
+    called.get(usize::try_from(number).ok()?).cloned()
+}
+
 /// What the bar along the top counts, each its label and its value, as
 /// a number, to show and to draw over time (D-420).
 #[must_use]
@@ -1828,6 +1859,7 @@ pub fn paint(overlay: &mut Overlay, paints: &[Paint]) {
 #[allow(clippy::too_many_lines)]
 mod tests {
     use super::*;
+
     use antwika_domain::command::Command;
     use antwika_domain::schema::{ComponentSchema, FieldSchema};
     use antwika_render_wgpu::appearance::{Counting, Links, Naming, Row, Section};
@@ -2125,6 +2157,21 @@ mod tests {
             }),
             ..Inspect::default()
         }
+    }
+
+    #[test]
+    fn what_comes_after_goes_where_a_word_says() {
+        // D-711.
+        let told =
+            |parts: &[&str]| phrase(&parts.iter().map(ToString::to_string).collect::<Vec<_>>());
+        assert_eq!(told(&["digging ", "granite "]), "digging granite ");
+        assert_eq!(
+            told(&["9:00  ", "{rest} dug ", "granite "]),
+            "9:00  granite dug "
+        );
+        // And with nothing to come after, what would have tied it is not there either.
+        assert_eq!(told(&["{rest}(x)y dug"]), "dug");
+        assert_eq!(told(&["looks for: {rest}"]), "looks for");
     }
 
     #[test]

@@ -97,6 +97,15 @@ pub fn debt_ruling(mercy: i64, ready: bool) -> u32 {
     }
 }
 
+/// The ruling on one that went for another to kill it (D-693): the cell, if there is
+/// one `ready`, else work, and mercy in neither.
+pub fn blood_ruling(ready: bool) -> u32 {
+    match ready {
+        true => super::SENTENCE_CELL,
+        false => super::SENTENCE_WORK,
+    }
+}
+
 /// Whom each voter, of `voters`, would have in an office: of the
 /// `candidates` but itself, the one it feels warmest to, by `warmth`;
 /// of equals, the first; none, if it feels nothing for any.
@@ -284,6 +293,11 @@ mod tests {
     #[test]
     fn a_merciful_judge_dismisses_a_debtor_and_the_rest_have_it_work() {
         assert_eq!(debt_ruling(900, true), 0);
+        let blood = [true, false].map(blood_ruling);
+        assert_eq!(
+            blood,
+            [super::super::SENTENCE_CELL, super::super::SENTENCE_WORK]
+        );
         assert_eq!(debt_ruling(600, true), super::super::SENTENCE_WORK);
         assert_eq!(debt_ruling(400 + 300, true), 0, "warm to it");
         assert_eq!(

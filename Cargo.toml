@@ -19,6 +19,7 @@ members = [
     "packages/adapters/storage-fs",
     "packages/adapters/compute-wgpu",
     "packages/adapters/render-wgpu",
+    "packages/adapters/audio",
     "packages/adapters/storage-web",
     "apps/cli",
     "apps/desktop",
@@ -51,6 +52,7 @@ antwika-engine = { path = "packages/engine/runtime" }
 antwika-ports = { path = "packages/engine/ports" }
 antwika-use-cases = { path = "packages/engine/use-cases" }
 antwika-abi = { path = "packages/plugin/abi" }
+antwika-audio = { path = "packages/adapters/audio" }
 antwika-codegen = { path = "packages/schema/codegen" }
 antwika-composition = { path = "packages/composition" }
 antwika-compute-wgpu = { path = "packages/adapters/compute-wgpu" }
@@ -83,8 +85,10 @@ libloading = "0.9"
 png = "0.18"
 pollster = "1"
 proptest = "1"
+lewton = "0.10"
 ron = "0.10"
 tempfile = "3"
+sys-locale = "0.3"
 wgpu = "30"
 winit = "0.30"
 serde = { version = "1", features = ["derive"] }

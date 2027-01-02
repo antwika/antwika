@@ -93,7 +93,7 @@ fn solid(tile: u32, aside: f32, up: f32) -> bool {
     let off = vec2<i32>(floor(vec2<f32>(aside, -up)));
     if ((tile & 0x8000u) != 0u) {
         let cell = tile & 0x7fffu;
-        let corner = vec2<i32>(vec2<u32>(cell % 16u, cell / 16u) * 64u);
+        let corner = vec2<i32>(vec2<u32>(cell % 32u, cell / 32u) * 64u);
         return textureLoad(figures, corner + off + vec2<i32>(32, 50), 0).a > 0.7;
     }
     let columns = u32(view.params.y);
@@ -106,8 +106,8 @@ fn solid(tile: u32, aside: f32, up: f32) -> bool {
 @fragment
 fn shadow_fragment(in: Cast) -> @location(0) vec4<f32> {
     let world = view.screen_center.zw + (in.position.xy - view.screen_center.xy * 0.5) / view.params.x;
-    // By whole pixels of the art, counted from its foot.
-    let off = floor((world - in.at) * 32.0) + 0.5;
+    // In pixels of the art, counted from its foot.
+    let off = (world - in.at) * 32.0;
     let most = reach(in.tile);
     // The lowest of it that is between here and the light; told of at the end, as the
     // compiler of Windows would have a value on every way out.
@@ -125,25 +125,33 @@ fn shadow_fragment(in: Cast) -> @location(0) vec4<f32> {
     return vec4<f32>(vec3<f32>(0.0018, 0.0004, 0.0094) * much, much);
 }
 
+// A pixel of a picture, of a creature's or of the atlas, for `smoothed`.
+fn art(cell: vec4<i32>, at: vec2<i32>) -> vec4<f32> {
+    if (cell.w != 0) {
+        return textureLoad(figures, cell.xy + at, 0);
+    }
+    return textureLoad(atlas, cell.xy + at, 0);
+}
+
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     let screen = view.screen_center.xy;
     let zoom = view.params.x;
     if ((in.tile & 0x8000u) != 0u) {
         let cell = in.tile & 0x7fffu;
-        let corner = vec2<i32>(vec2<u32>(cell % 16u, cell / 16u) * 64u);
+        let corner = vec2<i32>(vec2<u32>(cell % 32u, cell / 32u) * 64u);
         let from_ = view.screen_center.zw + (in.position.xy - screen * 0.5) / zoom;
         let within = clamp((from_ - in.at) / in.scale, vec2<f32>(0.0), vec2<f32>(1.0));
-        var at = vec2<i32>(min(floor(within * 64.0), vec2<f32>(63.0)));
+        let at = clamp(within * 64.0, vec2<f32>(0.0), vec2<f32>(63.999));
         // Far off, one colour, its body's, on its own tile alone.
         if (zoom < 2.0) {
-            if (any(at < vec2<i32>(16, 22)) || any(at >= vec2<i32>(48, 54))) {
+            if (any(at < vec2<f32>(16.0, 22.0)) || any(at >= vec2<f32>(48.0, 54.0))) {
                 discard;
             }
-            at = vec2<i32>(32, 40);
+            let color = textureLoad(figures, corner + vec2<i32>(32, 40), 0);
+            return vec4<f32>(color.rgb * color.a, color.a);
         }
-        let color = textureLoad(figures, corner + at, 0);
-        return vec4<f32>(color.rgb * color.a, color.a);
+        return smoothed(vec4<i32>(corner, 64, 1), at, 64.0 / zoom / in.scale);
     }
     if (zoom < 2.0) {
         return textureLoad(colors, vec2<i32>(i32(in.tile), 0), 0);
@@ -153,7 +161,6 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     let size = view.params.z;
     let columns = u32(view.params.y);
     let origin = vec2<u32>(in.tile % columns, in.tile / columns) * u32(size);
-    let pixel = vec2<i32>(origin) + vec2<i32>(min(floor(inside * size), vec2<f32>(size - 1.0)));
-    let color = textureLoad(atlas, pixel, 0);
-    return vec4<f32>(color.rgb * color.a, color.a);
+    let at = clamp(inside * size, vec2<f32>(0.0), vec2<f32>(size - 0.001));
+    return smoothed(vec4<i32>(vec2<i32>(origin), i32(size), 0), at, size / zoom / in.scale);
 }

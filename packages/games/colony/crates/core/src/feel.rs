@@ -274,6 +274,7 @@ antwika_abi::reads! {
         worth: crate::Worth,
         room: crate::Room,
         youth: crate::Youth,
+        shaken: crate::Shaken,
     }
 }
 
@@ -334,6 +335,26 @@ pub fn nurses(harm: u32, fought: bool, wounds: u32, roll: u32) -> Option<u32> {
         long.min(260).saturating_add(more)
     })
 }
+
+/// What a fight that one is shaken by, `it`, does to its mood, `mood`, at `now` (D-658):
+/// a blow as it is over, and then it draws it down, but no lower than two fifths as far
+/// as it is shaken.
+#[must_use]
+pub fn troubles(it: &Shaken, mood: i32, now: u32) -> i32 {
+    let depth = i32::try_from(it.depth).unwrap_or(0);
+    if now.wrapping_sub(it.since) == 1 {
+        return depth.checked_div(-4).unwrap_or(0);
+    }
+    let least = depth.saturating_mul(2).checked_div(-5).unwrap_or(0);
+    if now.is_multiple_of(8) && mood > least {
+        depth.checked_div(-300).unwrap_or(0).saturating_sub(1)
+    } else {
+        0
+    }
+}
+
+/// How shaken one must be to sleep badly for it.
+pub const SLEEPLESS: u32 = 300;
 
 /// For how many ticks one sits down now: one that fell or was pushed over, a moment;
 /// one with nothing at hand that is weary, or by the draw `roll`, for a breather.
@@ -651,6 +672,20 @@ pub fn regard(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fight_goes_on_troubling_one_but_only_so_far() {
+        let it = Shaken {
+            depth: 600,
+            since: 99,
+            ..Shaken::default()
+        };
+        assert_eq!(troubles(&it, 0, 100), -150);
+        assert_eq!(troubles(&it, 0, 104), -3);
+        assert_eq!(troubles(&it, 0, 105), 0);
+        assert_eq!(troubles(&it, -240, 104), 0);
+        assert_eq!(troubles(&Shaken { depth: 90, ..it }, 0, 104), -1);
+    }
 
     #[test]
     fn one_runs_if_it_must_and_skips_if_it_is_very_happy() {

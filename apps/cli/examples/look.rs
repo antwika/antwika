@@ -28,6 +28,7 @@
 //!                 how long, any two asleep in one bed, and what share of
 //!                 its time each task has (D-505); with TOLD set, each one
 //!                 stuck is told of on stderr
+//! stacked N       play N ticks: how often dwarves stand on one tile, and at what
 //! spikes N        play N ticks timing each: how slow the slowest are, and
 //!                 what took the time in them
 //! save FILE       the world as a snapshot, and the session's own counts
@@ -56,12 +57,20 @@
 //! branch N CHANGE [; CHANGE]   the next N ticks as they are and changed, each
 //!                 CHANGE a `set` or a `poke`: where they part, and how each
 //!                 fares, beside what luck alone makes; the colony stays
+//! listen FILE SECONDS X Y Z [X2 Y2]   play SECONDS on and write what is heard
+//!                 over the tile X Y of level Z to FILE, a WAV; with X2 Y2,
+//!                 the listener goes there the while (D-705)
+//! sounds N [X Y Z]   play N ticks and count how often each slot of
+//!                 `data/sounds.ron` sounded, heard from X Y Z or not, and
+//!                 those that never did
 //! follow NAME [N] play N ticks (600), telling of one dwarf each time what
 //!                 it does, holds or is thinking of changes
 //! quit
 
 #[path = "look/branch.rs"]
 mod branch;
+#[path = "look/listen.rs"]
+mod listen;
 #[path = "look/tape.rs"]
 mod tape;
 #[path = "look/tools.rs"]
@@ -2680,6 +2689,18 @@ fn main() {
                 );
                 out
             }
+            // The colony's sound, played on and written to a WAV file.
+            "listen" => {
+                let out = listen::listen(&games, &mut world, &schedule, per_second, args);
+                tick = world.tick();
+                out
+            }
+            // How often each of the colony's sounds is heard.
+            "sounds" => {
+                let out = listen::sounds(&games, &mut world, &schedule, args);
+                tick = world.tick();
+                out
+            }
             "time" => format!(
                 "tick {tick} ({}m{:02}s of play)\n",
                 tick / per_second / 60,
@@ -2796,6 +2817,62 @@ fn main() {
             // N ticks played: who stands by a coffer, at what task and for
             // how long at a time; the beds two sleep in at once; and by
             // task, how much of the time is spent (D-505).
+            // How long the dwarves go about stained (D-697): each second the
+            // worst stain of each that lives, as the picture has it from 90, 300 and
+            // 650, the time spent washing, how long those covered stay so, and what
+            // has happened, by the numbers of the notes.
+            "stained" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(900);
+                let (mut seen, mut wash, mut bands) = (0_u64, 0_u64, [0_u64; 3]);
+                let mut covered: BTreeMap<u32, u64> = BTreeMap::new();
+                let mut spells: Vec<u64> = Vec::new();
+                let mut told: BTreeMap<u32, u64> = BTreeMap::new();
+                for tick in 0..ticks {
+                    tick_timed(&mut world, &schedule, None, &mut Timings::default())
+                        .expect("the colony runs");
+                    let look = Look::of(&world, &words);
+                    let now = world.tick();
+                    for (_, note) in look.column("Note") {
+                        // Who, what, whom, when: an entity is two words.
+                        if u64::from(note[5]) + 1 == now {
+                            *told.entry(note[2]).or_default() += 1;
+                        }
+                    }
+                    if tick % 15 != 0 {
+                        continue;
+                    }
+                    for (slot, grime) in look.column("Grime") {
+                        if look.get("Dead", slot).is_some() {
+                            continue;
+                        }
+                        let worst = grime.iter().copied().max().unwrap_or(0);
+                        seen += 1;
+                        for (band, from) in bands.iter_mut().zip([90, 300, 650]) {
+                            *band += u64::from(worst >= from);
+                        }
+                        let mind = look.get("Mind", slot).unwrap_or_default();
+                        wash += u64::from(mind.first() == Some(&50));
+                        if worst >= 650 {
+                            *covered.entry(slot).or_default() += 1;
+                        } else {
+                            spells.extend(covered.remove(&slot));
+                        }
+                    }
+                }
+                spells.extend(covered.into_values());
+                spells.sort_unstable();
+                let share = |of: u64| of * 1000 / seen.max(1);
+                format!(
+                    "stained {}‰ from 90, {}‰ from 300, {}‰ from 650; washing {}‰; covered {} times, {} s at the median, {} s at the most\nnotes: {told:?}\n",
+                    share(bands[0]),
+                    share(bands[1]),
+                    share(bands[2]),
+                    share(wash),
+                    spells.len(),
+                    spells.get(spells.len() / 2).copied().unwrap_or(0),
+                    spells.last().copied().unwrap_or(0),
+                )
+            }
             "stands" => {
                 let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(900);
                 let set = |world: &World, name: &str| -> BTreeMap<u32, Vec<u32>> {
@@ -3067,6 +3144,21 @@ fn main() {
                     ));
                 }
                 out
+            }
+            // Plays N ticks and says how often dwarves are on one tile.
+            "stacked" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(1800);
+                let mut stacks = tools::Stacks::default();
+                for _ in 0..ticks {
+                    tick_timed(&mut world, &schedule, None, &mut Timings::default())
+                        .expect("the colony runs");
+                    stacks.look(&Look {
+                        world: &world,
+                        words: &words,
+                    });
+                }
+                tick += ticks;
+                stacks.told()
             }
             // Plays N ticks timing each, and says how far the slowest
             // stand above the rest, and what took the time in them: the

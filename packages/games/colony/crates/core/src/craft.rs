@@ -216,6 +216,37 @@ pub fn stock(
 /// A dwarf's pace with bare hands, in hundredths of a tick's work.
 /// Not tuning: a unit numbers are counted in (D-390).
 pub const PACE: u32 = 100;
+/// What nobody is to stand on or step onto as it is built, or would be shut in
+/// (D-197, D-496).
+pub const SHUTS: [u32; 8] = [
+    WALL_MARK,
+    WELL_MARK,
+    DOOR_MARK,
+    CISTERN_MARK,
+    PUMP_MARK,
+    PIPE_MARK,
+    VALVE_MARK,
+    GRAVE_MARK,
+];
+/// How much more than all of it is done on what cannot be finished before it is let
+/// be, some three seconds of work (D-709).
+const HELD_UP: u32 = 45 * PACE;
+
+/// Whether work that `needs` so much is done, `progress` of it, and could not be
+/// finished for a while: something is in its way.
+#[must_use]
+pub fn held_up(progress: u32, needs: u32) -> bool {
+    needs > 0 && progress > needs.saturating_add(HELD_UP)
+}
+
+/// Whether the site `mark` that is held up is worth another try at `now`: for some
+/// while of each minute, not all of them at once, and the longer if something `lies`
+/// there, which is to be taken off first.
+#[must_use]
+pub fn tried_again(mark: u32, lies: bool, now: u32) -> bool {
+    let long = if lies { 500 } else { 150 };
+    now.wrapping_add(mark.wrapping_mul(37)) % 900 < long
+}
 
 /// What a recipe takes: each kind and how many, of those it names.
 pub fn makings(recipe: &Recipe) -> Makings {

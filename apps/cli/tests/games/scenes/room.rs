@@ -52,7 +52,9 @@ fn short_of_rooms_the_architect_plans_a_bedroom_and_it_is_dug_its_door_and_bed_b
                 })
         })
     };
-    let (world, done) = scene.play_until(6000, bedded);
+    // Six thousand ticks were enough till they stood otherwise at their sites and went
+    // by other tiles (D-669, D-670): it was then done at 6301.
+    let (world, done) = scene.play_until(8000, bedded);
     assert!(done, "a bedroom with its bed");
     // No more doors than grown dwarves, a door built counting as its room
     // (D-191).
@@ -212,6 +214,13 @@ fn a_mason_builds_a_wall_where_the_plan_marks_one() {
     assert!(built);
     let wall = values(&world, "Wall")[0].0;
     assert_eq!(value(&world, "Tile", wall).unwrap()[..2], [19, 15]);
+    // From straight beside it, not from across a corner (D-669).
+    let walkers = values(&world, "Walker");
+    let apart = walkers
+        .iter()
+        .map(|(_, at)| (at[0].abs_diff(19), at[1].abs_diff(15)));
+    let by: Vec<(u32, u32)> = apart.filter(|at| at.0.max(at.1) <= 1).collect();
+    assert!(by.iter().any(|at| at.0 + at.1 == 1), "{by:?}");
 }
 
 #[test]
@@ -641,6 +650,28 @@ fn rock_dug_out_leaves_no_smooth_face_behind_to_keep_a_door_from_its_place() {
 }
 
 #[test]
+fn a_mason_with_no_pack_clears_the_site_of_what_lies_there() {
+    // D-709: the blocks for a wall in its hand, as it has no pack, and a stone where
+    // that is to stand. Before, it stood there with them, all but done, without end:
+    // it would put them in its pack before anything else.
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(&marked("wall-a", 6, (19, 15)))
+        .work_add(&left_at("stone", "stone", (19, 15)));
+    let scene = ["backpack-0", "backpack-1"]
+        .into_iter()
+        .fold(scene, |scene, pack| {
+            // What was in it lies about.
+            let inside = format!(r#""to": Signal(Entity("{pack}")), "how": Int({INSIDE})"#);
+            let loose = format!(r#""to": Signal(None), "how": Int({LOOSE})"#);
+            Scene(scene.without(pack).0.replace(&inside, &loose))
+        });
+    let (world, built) = scene.play_until(1200, |world| !values(world, "Wall").is_empty());
+    assert!(built);
+    assert!(!lies_at(&world, kind_number("stone"), [19, 15]));
+}
+
+#[test]
 fn what_was_to_stand_in_the_bay_of_a_workshop_built_since_is_withdrawn() {
     // D-496: a torch marked in the bay of the mason's bench, where it may
     // never stand (D-405): the plan rubs the mark out. Before, a mason
@@ -684,7 +715,7 @@ fn a_mason_at_a_site_it_cannot_finish_gives_it_up_for_a_while() {
     // D-496: a thing nobody can lift lies where a wall is marked. The
     // mason works the wall to its last stroke, waits a while, and sets the
     // place aside for other work (D-298). Before, standing there was
-    // headway, and it stood for good.
+    // headway, and it stood for good. It stands straight beside it (D-669).
     let scene = Scene::new("plan-pair")
         .work_stack("blocks", "stone-block", 3, "workshop-2")
         .work_add(&marked("wall-mark", 6, (19, 15)))
@@ -692,7 +723,7 @@ fn a_mason_at_a_site_it_cannot_finish_gives_it_up_for_a_while() {
         .work_add(&left_at("litter", "stone-wall", (19, 15)));
     let mason = scene.slot("dwarf-1");
     let (world, set_aside) = scene.play_until(3000, |world| {
-        value(world, "Mind", mason).is_some_and(|mind| mind[14..17] == [18, 14, 0])
+        value(world, "Mind", mason).is_some_and(|mind| mind[14..17] == [19, 14, 0])
     });
     assert!(set_aside);
     assert!(values(&world, "Wall").is_empty());

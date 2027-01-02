@@ -416,6 +416,10 @@ antwika_abi::reads! {
         solid: crate::Solid,
         size: crate::Size,
         tile: crate::Tile,
+        founder: crate::Founder,
+        rest: crate::Rest,
+        beast: crate::Beast,
+        looks: crate::Looks,
     }
 }
 
@@ -490,6 +494,8 @@ antwika_abi::writes! {
         age: crate::Age,
         beast: crate::Beast,
         species: crate::Species,
+        maimed: crate::Maimed,
+        looks: crate::Looks,
     }
 }
 
@@ -514,6 +520,63 @@ pub struct Newcomer {
     pub lamp: (u32, u32),
     /// How old it is, and how long it is to live (D-523).
     pub age: Age,
+    /// What its years before it came have left it with (D-648): how practised it is,
+    /// and the scars it bears.
+    pub skill: Skill,
+    pub scars: u32,
+    /// How it looks (D-698).
+    pub looks: Looks,
+}
+
+/// How practised one of `years` is at the `role` it comes for, by `roll` (D-648):
+/// the more the older, and none before it was old enough to be taken on.
+pub fn practised(role: u32, years: u32, roll: u32) -> Skill {
+    /// Not tuning: the age one is taken on at, the jobs of a year, and by how many
+    /// one has done more than another.
+    const FROM: u32 = 16;
+    const LUCK: u32 = 6;
+    let mut words = Skill::default().to_words();
+    let done = (years.saturating_sub(FROM) / 2).saturating_add(roll % LUCK);
+    let at = usize::try_from(role).ok();
+    let word = at.and_then(|at| words.get_mut(at));
+    word.into_iter().for_each(|word| *word = done);
+    Skill::read(&words)
+}
+
+/// The scars one of `years` bears (D-648), by `roll`: most none.
+pub fn scars(years: u32, roll: u32) -> u32 {
+    u32::from(roll % 100 < years)
+}
+
+/// A name for one of `sex` that none of `taken` has (D-649), of the first `names`, by
+/// `roll`, the `nth` of those who come together another than those before it; once all
+/// are, one past them.
+pub fn name_of(sex: Sex, taken: &BTreeSet<u32>, names: u32, (roll, nth): (u32, u32)) -> u32 {
+    let fits = |name: &u32| nature::name_from(*name, sex) == *name;
+    let free: Vec<u32> = (0..names)
+        .filter(|name| fits(name) && !taken.contains(name))
+        .collect();
+    // In an order of its own for each `roll`, not one after another in the list
+    // (D-698).
+    let mut free = free;
+    free.sort_by_key(|&name| (crate::random_u32(u64::from(roll), 0, name, 54), name));
+    let at = usize::try_from(nth).unwrap_or(0);
+    let last = taken.last().map_or(0, |last| last.saturating_add(1));
+    at.checked_rem(free.len())
+        .and_then(|at| free.get(at).copied())
+        .unwrap_or_else(|| nature::name_from(last, sex).saturating_add(nth.saturating_mul(2)))
+}
+
+/// What one of those who came together thinks of another (D-648), by the draw the two
+/// have in common and its own: well, more or less, and of one in twelve ill.
+pub fn first_regard(together: u32, own: u32) -> i32 {
+    let signed =
+        |roll: u32, most: u32| i32::try_from(roll.checked_rem(most).unwrap_or(0)).unwrap_or(0);
+    let between = match together % 12 {
+        0 => -90,
+        _ => signed(together / 12, 200).saturating_add(70),
+    };
+    between.saturating_add(signed(own, 50)).saturating_sub(25)
 }
 
 /// Whether two are kin too near to have a child (D-523): parent and child,
@@ -632,7 +695,7 @@ pub fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> 
         (ArriveWrites::temper, newcomer.temper.to_words()),
         (ArriveWrites::sex, newcomer.sex.to_words()),
         (ArriveWrites::mood, Mood::default().to_words()),
-        (ArriveWrites::skill, Skill::default().to_words()),
+        (ArriveWrites::skill, newcomer.skill.to_words()),
         (
             ArriveWrites::light,
             Light {
@@ -682,6 +745,7 @@ pub fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> 
             }
             .to_words(),
         ),
+        (ArriveWrites::looks, newcomer.looks.to_words()),
         (
             ArriveWrites::name,
             Name {
@@ -749,6 +813,12 @@ pub fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> 
             .nature
             .map(|nature| (ArriveWrites::nature, nature.to_words())),
     );
+    let scars = newcomer.scars;
+    let maimed = Maimed {
+        scars,
+        ..Maimed::default()
+    };
+    parts.extend((scars > 0).then(|| (ArriveWrites::maimed, maimed.to_words())));
     parts
 }
 

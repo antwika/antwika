@@ -9,12 +9,13 @@ use super::{Director, Event, Eyes, Making, Of, Shot, reading};
 use crate::insight::About;
 use antwika_domain::entity::Entity;
 use antwika_render_wgpu::appearance::Tone;
+use antwika_render_wgpu::tongue::{fill, say};
 use std::collections::BTreeMap;
 
 /// How long a part lasts, in seconds: at the least, unless there is nothing
 /// more to show of it; and at the most, but for what is under way.
-const LEAST: f32 = 26.0;
-const MOST: f32 = 64.0;
+const LEAST: f32 = 34.0;
+const MOST: f32 = 75.0;
 const STAKES_MOST: f32 = 110.0;
 /// How long it stays on after the last there was to tell of it.
 const AFTER: f32 = 9.0;
@@ -34,10 +35,22 @@ pub(super) const TELLING: i32 = 40;
 pub(super) const GRAVE: i32 = 90;
 /// What a scene weighs in which much is at stake, a fight or a flight.
 const STAKES: i32 = 70;
-/// How often it looks for what would cut in, in seconds, and how long what
-/// is on is left alone at the least.
+/// How often it looks for what would cut in, in seconds.
 const LOOKS: f32 = 0.7;
-const HOLD: f32 = 2.6;
+/// How long it stays with one before something grave of another takes it away from it
+/// (D-683): so much time, however much happens. Of what comes meanwhile the weightiest is
+/// told of, and the rest runs by along the foot.
+const SETTLED: f32 = 22.0;
+/// How long after it came on, and how often, in seconds, the colony as a whole is told
+/// of (D-685); and how long there is between two fights that are counted, unless one
+/// was of many.
+const SUMS: (f32, f32) = (5.0, 170.0);
+const COUNTS: f32 = 100.0;
+/// How soon one that goes up or down goes on doing so, for it to be one way, in seconds
+/// of play; and how long one must be on a level to have stopped there, if what comes is
+/// not known.
+const GOES_ON: f32 = 5.0;
+const STOPPED: f32 = 0.6;
 /// How little time there is before something happens to say anything else first,
 /// and how much there must be to look behind the one it is with, in seconds.
 pub(super) const SHORT: f32 = 3.0;
@@ -56,6 +69,8 @@ const LED: usize = 6;
 /// round it all (D-563).
 const ADVERTS: usize = 5;
 const TOURS: usize = 6;
+/// And after how many comes how the game itself works (D-631).
+const WORKS: usize = 6;
 /// How high the view is on a walk, in tiles, and how far along what one makes
 /// must have been to be done when it is gone, in thousandths.
 const WALKS: f32 = 15.0;
@@ -119,7 +134,12 @@ pub(super) struct Coming {
     stakes: BTreeMap<Entity, u64>,
     /// What each is at, from when till when (D-585).
     pub(super) runs: Vec<Run>,
+    /// To which level, and where on it, each comes when (D-689), the first first.
+    levels: BTreeMap<Entity, Vec<Comes>>,
 }
+
+/// One that comes to another level: when, where, and to which.
+type Comes = (u64, (f32, f32), i32);
 
 /// Something that goes on for a while: as it was first seen, and the last tick it
 /// was.
@@ -203,6 +223,19 @@ impl Director {
         coming.events.retain(|event| event.when >= kept);
         coming.runs.retain(|run| run.to >= kept);
         coming.stakes.retain(|_, until| *until >= now);
+        // The last of each is where it is.
+        for comes in coming.levels.values_mut() {
+            let old = comes.iter().rposition(|it| it.0 < kept).unwrap_or(0);
+            comes.drain(..old);
+        }
+        let people = ahead.people().into_iter().map(|slot| ahead.entity(slot));
+        let found = people.filter_map(|who| Some((who, ahead.find(who)?.1)));
+        for (who, (at, level)) in found {
+            let all = coming.levels.entry(who).or_default();
+            if all.last().is_none_or(|last| last.2 != level) {
+                all.push((to, at, level));
+            }
+        }
         let every = SAMPLED.saturating_mul(u64::from(ahead.cast.clock.max(1)));
         if to < coming.sampled.saturating_add(every) {
             return;
@@ -244,15 +277,18 @@ impl Director {
         // What it began to say it says out.
         let held = on.is_none_or(|shot| {
             let said = shot.lines.first().map_or(0.0, |line| reading(line));
-            shot.age >= HOLD.max(said)
+            shot.age >= super::ON.max(said)
         });
         self.looked += passed;
-        if !over && (!held || self.looked < LOOKS) {
+        // Nor is it called away from what is told away from the colony, which waits.
+        let studio = on.is_some_and(|shot| shot.studio);
+        if !over && (studio || !held || self.looked < LOOKS) {
             return;
         }
         self.looked = 0.0;
         let weighs = |event: &Event| eyes.story(event).map_or(0, |it| it.weight);
         let part = self.part.clone();
+        let settled = part.as_ref().is_none_or(|part| part.age >= SETTLED);
         let mine = |event: &Event| part.as_ref().is_some_and(|part| part.of(event));
         // Something grave, of another: a part of its own; as it is about to
         // happen, or, that being missed, back to when it did.
@@ -266,7 +302,8 @@ impl Director {
         let shown = on.map_or(0, |shot| shot.weight);
         // Between two lines, not amid one.
         let between = over || on.is_none_or(|shot| shot.at().1 < LOOKS * 1.5);
-        if let Some(event) = best.filter(|event| between && weighs(event) > shown) {
+        let best = best.filter(|event| settled && between && weighs(event) > shown);
+        if let Some(event) = best {
             // Whether it leaves another's part before that is over.
             let amid = part.as_ref().is_some_and(|part| part.age < part.lasts);
             self.begin(eyes, event.who, event.other);
@@ -279,8 +316,7 @@ impl Director {
             return;
         }
         // What a fight came to, as soon as it is over (D-563).
-        let fought = over && self.owes == FIGHT;
-        if fought && crate::deeper::fight(eyes, 0).is_some() && self.feature(eyes) {
+        if over && self.owes == FIGHT && self.counts(eyes) {
             return;
         }
         // What the one it is with has just made.
@@ -306,18 +342,18 @@ impl Director {
             let grave = !mine(event) && event.when <= within && weighs(event) >= GRAVE;
             grave && eyes.find(event.who).is_some()
         });
-        if let Some(event) = eve.filter(|_| !stakes) {
+        if let Some(event) = eve.filter(|_| !stakes && settled) {
             self.begin(eyes, event.who, event.other);
             self.enters(eyes);
             return;
         }
         // A fight goes on elsewhere: to that (D-615).
-        if let Some((who, foe)) = self.missed(eyes).filter(|_| !stakes) {
+        if let Some((who, foe)) = self.missed(eyes).filter(|_| !stakes && settled) {
             self.begin(eyes, who, foe);
             self.goes_on(eyes, true);
             return;
         }
-        if self.goes_on(eyes, stakes) {
+        if self.goes_on(eyes, stakes) || self.sums_up(eyes) {
             return;
         }
         if self.part.take().is_some() {
@@ -333,6 +369,12 @@ impl Director {
             }
             if self.parts.checked_rem(ADVERTS) == Some(ADVERTS - 1) && free && self.advertises(eyes)
             {
+                return;
+            }
+            let due = self.parts >= self.revealed + WORKS;
+            let whom = if due { Vec::new() } else { eyes.people() };
+            let whom: Vec<Entity> = whom.into_iter().map(|slot| eyes.entity(slot)).collect();
+            if (due || self.seeks()) && free && self.reveals(eyes, &whom) {
                 return;
             }
             if (self.urgent(eyes) || turn) && self.feature(eyes) {
@@ -376,6 +418,81 @@ impl Director {
         }
     }
 
+    /// Counts the fight that is over, if it is time to: one of many always, one of two
+    /// not if another was just counted. Whether it did.
+    fn counts(&mut self, eyes: &Eyes<'_>) -> bool {
+        let told = crate::deeper::fight(eyes, &self.almanac.brawls, 0);
+        let crowd = |it: &crate::insight::Insight| matches!(it.card, crate::Card::Sides { .. });
+        let rested = self.counted.is_none_or(|last| self.age >= last + COUNTS);
+        let due = told.map(|it| rested || crowd(&it));
+        // Else it is let go of: that is no news any more by then.
+        (due == Some(false)).then(|| self.owes.clear());
+        due == Some(true) && self.feature(eyes)
+    }
+
+    /// Tells of the colony as a whole, if it is time to (D-685): soon after the channel
+    /// came on, and then now and then.
+    fn sums_up(&mut self, eyes: &Eyes<'_>) -> bool {
+        let due = self.summed.map_or(SUMS.0, |last| last + SUMS.1);
+        if self.age < due || self.fights(eyes) {
+            return false;
+        }
+        let lot = self.lot() as usize;
+        let told = crate::deeper::colony(eyes, &self.almanac, lot);
+        let told = told.and_then(|it| Some((eyes.find(it.who)?.1, it)));
+        let any = told.is_some();
+        told.into_iter().for_each(|(place, it)| {
+            self.summed = Some(self.age);
+            self.present(eyes, it, Entity::NONE, place);
+        });
+        any
+    }
+
+    /// Where `who`, on `level` and on its way through more, comes to stop, as far as that
+    /// is known: the last of the levels it comes to one right after another.
+    pub(super) fn stops(
+        &self,
+        eyes: &Eyes<'_>,
+        who: Entity,
+        level: i32,
+    ) -> Option<((f32, f32), i32)> {
+        let now = eyes.world.tick();
+        let (soon, hence) = (self.ticks(eyes, GOES_ON), self.ticks(eyes, 0.7));
+        let all = self.coming.levels.get(&who)?;
+        // From where it is: what is ahead is looked at every few ticks.
+        let on = all
+            .iter()
+            .rposition(|it| it.0 <= now + hence && it.2 == level)?;
+        let mut last = all[on];
+        let mut from = now.max(last.0);
+        for next in &all[on + 1..] {
+            if next.0 > from + soon {
+                break;
+            }
+            (last, from) = (*next, next.0);
+        }
+        Some((last.1, last.2)).filter(|it| it.1 != level)
+    }
+
+    /// Lets `passed` seconds go by of whom it is with being on its level.
+    pub(super) fn stands_still(&mut self, eyes: &Eyes<'_>, passed: f32) {
+        let who = self.shot.as_ref().map(|shot| shot.event.who);
+        let level = who.and_then(|who| eyes.find(who)).map(|it| it.1.1);
+        self.steady = match level {
+            Some(level) if level == self.steady.0 => (level, self.steady.1 + passed),
+            level => (level.unwrap_or(self.steady.0), 0.0),
+        };
+    }
+
+    /// Whether whom it is with has stopped on the level it is on: what comes says so, or,
+    /// that not being known, it has been there for a moment.
+    pub(super) fn stays(&self, eyes: &Eyes<'_>) -> bool {
+        let who = self.shot.as_ref().map(|shot| shot.event.who);
+        let known = who.is_some_and(|who| self.coming.levels.contains_key(&who));
+        let ahead = self.coming.known > eyes.world.tick() + self.ticks(eyes, GOES_ON);
+        (known && ahead) || self.steady.1 >= STOPPED
+    }
+
     /// Says a word for the game, if there is any.
     fn advertises(&mut self, eyes: &Eyes<'_>) -> bool {
         // One after another, not the same twice.
@@ -387,6 +504,39 @@ impl Director {
             .into_iter()
             .for_each(|(place, it)| self.present(eyes, it, Entity::NONE, place));
         told
+    }
+
+    /// Shows how the game itself works, one piece of it after another (D-631), or, of
+    /// `whom`, if that is anybody, how one finds its way: whether there was any to show.
+    fn reveals(&mut self, eyes: &Eyes<'_>, whom: &[Entity]) -> bool {
+        let lot = self.lot() as usize;
+        let told = if whom.is_empty() {
+            crate::works::told(eyes, self.last.0, |about| self.told_at(about), lot)
+        } else {
+            crate::works::way(eyes, whom, lot)
+        };
+        let told = told.and_then(|it| Some((eyes.find(it.who)?.1, it)));
+        let any = told.is_some();
+        told.into_iter().for_each(|(place, it)| {
+            self.revealed = self.parts;
+            let of = if it.studio { Entity::NONE } else { it.who };
+            self.present(eyes, it, of, place);
+        });
+        any
+    }
+
+    /// When `about` was last told of, by how much was before it, if it was.
+    fn told_at(&self, about: About) -> Option<usize> {
+        self.used.get(&format!("{about:?}")).copied()
+    }
+
+    /// Whether it is time to show how one finds its way, as soon as the one it is with
+    /// has far to go: seldom is anybody on a long way just as a part ends.
+    fn seeks(&self) -> bool {
+        let others = [About::Mind, About::Tick, About::Ports];
+        let turn = others.map(|about| self.told_at(about)).into_iter().min();
+        turn.is_some_and(|others| self.told_at(About::Search) <= others)
+            && self.parts >= self.revealed + WORKS / 2
     }
 
     /// How far from its middle the view reaches on a walk, across and down, in tiles.
@@ -435,14 +585,14 @@ impl Director {
             level: stop.level,
         };
         self.shown(&event);
-        let lasts = reading(&stop.line).max(3.8) + 0.9;
+        let lasts = reading(&stop.line).max(4.0) + super::BREATH;
         self.air(Shot {
             event,
             title: stop.title.to_uppercase(),
             link: match left {
-                0 => "The last stop".to_string(),
-                1 => "One more stop".to_string(),
-                left => format!("{left} more stops"),
+                0 => say("The last stop"),
+                1 => say("One more stop"),
+                left => fill("{left} more stops", &[("left", &left.to_string())]),
             },
             lines: vec![stop.line],
             tone: Tone::Warm,
@@ -581,6 +731,10 @@ impl Director {
         // Nor right after something grave: first what comes of it.
         let grave = self.shot.as_ref().is_some_and(|shot| shot.weight >= STAKES);
         let room = self.until(eyes, stakes);
+        let calm = !stakes && !grave && room >= BEHIND && !self.fights(eyes);
+        if calm && self.seeks() && self.reveals(eyes, &[part.lead]) {
+            return true;
+        }
         let behind = !stakes && !grave && part.insights < INSIGHTS && room >= BEHIND;
         if behind && part.beats % 2 == 1 && self.behind(eyes, part.lead) {
             return true;
@@ -645,6 +799,12 @@ impl Director {
 
     /// Begins a part with `lead`, and with `with`, if that is anybody.
     fn begin(&mut self, eyes: &Eyes<'_>, lead: Entity, with: Entity) {
+        // What it has to do with whom it was with (D-684).
+        let place = eyes.find(lead).map(|it| it.1);
+        let from = Some(self.last.0).filter(|&from| from != lead && eyes.find(from).is_some());
+        self.bond = place
+            .zip(from)
+            .map(|(at, from)| (self.bonds(eyes).of((lead, with), at), from));
         self.led.push_back(lead);
         let over = self.led.len().saturating_sub(LED);
         self.led.drain(..over);
@@ -689,31 +849,22 @@ impl Director {
                 (it.0, it.2) = (weight, event.other);
             }
         }
-        let (last, with) = self.last;
-        let from = self.camera;
+        let bonds = self.bonds(eyes);
         // An animal has no life to tell of, only what it does to others.
         let people = eyes.people();
         let known = |who: Entity, most: i32| most >= TELLING || people.contains(&who.slot);
         let scored = best.into_iter().filter_map(|(who, (most, sum, other))| {
             known(who, most).then_some(())?;
-            let (_, (at, level)) = eyes.find(who)?;
-            let kin = who == with || (last != Entity::NONE && other == last);
-            let (near, here) = from.map_or((false, false), |(camera, on)| {
-                let (dx, dy) = (at.0 - camera.center.0, at.1 - camera.center.1);
-                (dx.hypot(dy) < NEAR, on == level)
-            });
+            let bond = bonds.of((who, other), eyes.find(who)?.1).worth();
+            // Nothing is too far off for what is grave.
+            let bond = if most >= GRAVE { bond.max(0) } else { bond };
             // The later it was, the more it is held against it.
             let led = self.led.iter().rposition(|&it| it == who);
             let led = led.map_or(0, |at| {
                 let since = self.led.len().saturating_sub(at);
                 48_i32 >> i32::try_from(since.min(6)).unwrap_or(6).saturating_sub(1)
             });
-            let score = most
-                + sum.saturating_sub(most).min(100) / 5
-                + if kin { 18 } else { 0 }
-                + if here { 10 } else { 0 }
-                + if here && near { 6 } else { 0 }
-                - led;
+            let score = most + sum.saturating_sub(most).min(100) / 5 + bond - led;
             Some((score, std::cmp::Reverse(who.slot), who, other))
         });
         scored
@@ -740,15 +891,15 @@ impl Director {
         let follow = &eyes.cast.follow;
         let role = eyes.does(lead.slot);
         let known = self.met.contains(&lead);
-        let say = if known { &follow.again } else { &follow.meet };
-        let fill = |line: &str| {
+        let meets = if known { &follow.again } else { &follow.meet };
+        let fills = |line: &str| {
             let line = match &role {
                 Some(role) => line.replace("{role}", role),
                 None => line.to_string(),
             };
             eyes.fill(&line, &event)
         };
-        let mut lines: Vec<String> = self.turn(say, fill).into_iter().collect();
+        let mut lines: Vec<String> = self.turn(meets, fills).into_iter().collect();
         // How it has fared since it was last with it (D-568).
         let now = eyes.world.tick();
         let fares = eyes.fares(lead.slot).unwrap_or(0);
@@ -758,19 +909,22 @@ impl Director {
         let left = self.left.insert(lead, (now, fares, worth));
         if let Some((when, was, had)) = left.filter(|_| known) {
             // By whichever has turned the more, a coin as ten of the other.
+            // How it feels in words (D-686).
             let mood = (fares - was).abs() >= (worth - had).abs() * 10;
             let (what, from, to) = if mood {
-                ("mood", was, fares)
+                let feels = |fares: i64| eyes.scale("mood", fares);
+                (say("mood"), feels(was), feels(fares))
             } else {
-                ("fortune", had, worth)
+                let coins = |much: i64| crate::report::many(much, "coin");
+                (say("fortune"), coins(had), coins(worth))
             };
             let ago = super::ago(now, when, eyes.cast.clock);
             let turned = from != to;
             let since = if turned { &follow.since[..] } else { &[] };
             lines.extend(self.turn(since, |line| {
-                let line = line.replace("{what}", what).replace("{ago}", &ago);
-                let line = line.replace("{from}", &from.to_string());
-                eyes.fill(&line.replace("{to}", &to.to_string()), &event)
+                let line = line.replace("{what}", &what).replace("{ago}", &ago);
+                let line = line.replace("{from}", &from);
+                eyes.fill(&line.replace("{to}", &to), &event)
             }));
         }
         // Something of its own, before how it is.
@@ -796,9 +950,14 @@ impl Director {
             lines.extend(self.turn(&follow.soon, |line| eyes.fill(line, &event)));
         }
         let link = self.link(eyes, &event, false, last == Some(lead));
+        // Who it is, what matters of it, and its own words or what is to come.
+        while lines.len() > super::TOLD + 1 {
+            lines.remove(super::TOLD - 1);
+        }
         self.fit(eyes, &mut lines);
         self.shown(&event);
-        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(4.6);
+        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>() + super::BREATH;
+        let lasts = lasts.max(super::ON);
         // As it fares: glad, sorry, or neither.
         let glad = (fares >= 400).then_some(Tone::Warm);
         let felt = glad.or((fares <= -250).then_some(Tone::Sad));
@@ -832,5 +991,62 @@ impl Director {
             lasts,
         });
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::works::tests::{colony, looking, set};
+
+    /// How often the view went to another level, and where it is in the end, while one
+    /// goes down three levels, each `each` seconds after the last, what comes being
+    /// `known` or not.
+    fn goes_down(each: f32, known: bool) -> (u32, i32, u32) {
+        let (mut world, assets) = colony();
+        let who = looking(&world, &assets);
+        let who = who.entity(who.people()[0]);
+        let began = world.tick();
+        let (_, (at, level)) = looking(&world, &assets).find(who).unwrap();
+        let mut shot = Shot::of(Tone::Plain, &["A line."], 0.0);
+        shot.event.who = who;
+        (shot.event.at, shot.event.level, shot.lasts) = (at, level, 99.0);
+        let mut director = Director::airing(shot);
+        if known {
+            let comes = (0..4).map(|down| {
+                let when = began + (down as f32 * each * 15.0) as u64;
+                (when, at, level + down)
+            });
+            director.coming.levels.insert(who, comes.collect());
+            director.coming.known = began + 900;
+        }
+        let (mut ways, mut on, mut seen) = (0, false, 0);
+        for frame in 0..(each * 3.0 + 6.0) as u32 * 15 {
+            world.set_tick(began + u64::from(frame));
+            let down = ((frame as f32 / 15.0 / each) as i32).min(3);
+            for component in ["Position", "Walker"] {
+                set(&mut world, who, component, &[("z", level + down)]);
+            }
+            let eyes = looking(&world, &assets);
+            director.step(&eyes, 1.0 / 15.0, (640.0, 360.0), &|_| None);
+            let goes = director.travel.as_ref().is_some_and(|it| it.age < it.lasts);
+            ways += u32::from(goes && !on);
+            on = goes;
+            seen += u32::from(director.camera().unwrap().1 == level + 3);
+        }
+        (ways, director.camera().unwrap().1 - level, seen)
+    }
+
+    #[test]
+    fn down_many_levels_at_once_it_is_gone_with_once_to_where_it_stops() {
+        // D-689: known, the view is there before it; not, once it has stopped.
+        let (ways, last, seen) = goes_down(1.0, true);
+        assert_eq!((ways, last), (1, 3));
+        assert!(seen > 6 * 15, "{seen}");
+        let (ways, last, later) = goes_down(0.4, false);
+        assert_eq!((ways, last), (1, 3));
+        assert!(later < seen);
+        // With a good while on each, it is gone with each time.
+        assert_eq!(goes_down(7.0, true).0, 3);
     }
 }

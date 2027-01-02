@@ -1,13 +1,12 @@
 //! The `slip` system.
 
-use colony_core::slip::{Footing, HEAD, HIPS, SURE, SlipReads, SlipWrites, feet_of};
-#[allow(unused_imports)]
-use colony_core::*;
+use colony_core::slip::{Footing, HEAD, HIPS, SURE, SlipReads, SlipWrites, feet_of, lands_on};
 #[allow(unused_imports)]
 use colony_core::*;
 
 /// The slip kernel. Settings: `wet_odds`, `feet_odds`, `load_odds`,
-/// `pile_odds`, `harm` and `harm_load`, as the module says; each nothing unless set.
+/// `pile_odds`, `harm` and `harm_load`, as the module says; each nothing unless set;
+/// and `fall_each` and `fall_luck`, the harm of a fall, as [`lands_on`] has them.
 pub struct Slip;
 
 impl CpuKernel for Slip {
@@ -25,6 +24,7 @@ impl CpuKernel for Slip {
         };
         let frailty = colony_core::aging::Frailty::of(|key| tuned(kernel, key))?;
         let age_odds: u64 = tuned(kernel, "age_odds")?;
+        let fall: (u32, u32) = (tuned(kernel, "fall_each")?, tuned(kernel, "fall_luck")?);
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -156,9 +156,93 @@ impl CpuKernel for Slip {
                 )]));
             });
         }
+        // Those that landed last tick, after a fall from a level or more up (D-694).
+        let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let notes = entries(reading.note).map(|(_, words)| Note::read(words));
+        let landed =
+            notes.filter(|note| note.what == chronicle::FELL && note.when.wrapping_add(1) == when);
+        let mut hurt = |part: u32, more: u32| {
+            value_mut(harms, part).into_iter().for_each(|words| {
+                let amount = Harm::read(words).amount.saturating_add(more);
+                Harm { amount }.write(words);
+            });
+        };
+        for note in landed {
+            let (body, levels) = (note.who.slot, u32::try_from(note.amount).unwrap_or(0));
+            let roll = |salt: u32| random_u32(seed, tick, body, salt.saturating_add(80));
+            let parts = links.parts_of(body);
+            let limbs = |kind: u32| -> Vec<u32> {
+                let of = parts.iter().copied().filter(|&part| {
+                    let limb = reading.limb.get(part).map(Limb::read);
+                    limb.is_some_and(|limb| limb.kind == kind)
+                });
+                of.collect()
+            };
+            let feet = parts.iter().copied();
+            let feet: Vec<u32> = feet
+                .filter(|&part| reading.foot.get(part).is_some())
+                .collect();
+            let whole = parts.iter().copied();
+            let whole: Vec<u32> = whole
+                .filter(|&part| reading.health.get(part).is_some())
+                .collect();
+            for (hit, hard) in lands_on(levels, fall, &roll) {
+                let (limb, side) = hit.limb();
+                let of = limb.map_or_else(|| feet.clone(), &limbs);
+                // What has no such part lands on another.
+                let of = if of.is_empty() { &whole } else { &of };
+                let at = usize::from(side).checked_rem(of.len());
+                let part = at.and_then(|at| of.get(at));
+                part.into_iter().for_each(|&part| hurt(part, hard));
+            }
+            // And whoever was under it, if it but stepped aside since.
+            let was = |it: Walker| {
+                let left = if it.wait > 0 {
+                    (it.step_x, it.step_y)
+                } else {
+                    (0, 0)
+                };
+                let (x, y) = (it.x.saturating_sub(left.0), it.y.saturating_sub(left.1));
+                [(it.x, it.y, it.z), (x, y, it.z)]
+            };
+            let at = reading
+                .walker
+                .get(body)
+                .map(|words| was(Walker::read(words)));
+            let under = entries(reading.walker).filter(|&(other, words)| {
+                let its = was(Walker::read(words));
+                other != body && at.iter().flatten().any(|at| its.contains(at))
+            });
+            for (other, _) in under {
+                let parts = links.parts_of(other);
+                let whole = parts.iter().copied();
+                let whole: Vec<u32> = whole
+                    .filter(|&part| reading.health.get(part).is_some())
+                    .collect();
+                let draw = random_u32(seed, tick, other, 90);
+                let which = usize::try_from(draw).unwrap_or(0).checked_rem(whole.len());
+                let which = which.unwrap_or(0);
+                let hard = lands_on(levels, fall, &|_| draw >> 8)
+                    .first()
+                    .map_or(0, |hit| hit.1 / 2);
+                let part = whole.get(which).into_iter();
+                part.for_each(|&part| hurt(part, hard));
+                let told = note_of_landing(entity(generations, other), note.who, when, hard);
+                commands.push(PluginCommand::Spawn(vec![(
+                    SlipWrites::note,
+                    told.to_words(),
+                )]));
+            }
+        }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
+}
+
+/// A note that `faller` landed on `under`, which hurt that one so.
+fn note_of_landing(under: Entity, faller: Entity, when: u32, hard: u32) -> Note {
+    let hard = i32::try_from(hard).unwrap_or(i32::MAX);
+    note(under, chronicle::LANDED_ON, faller, when, hard)
 }
 
 #[cfg(test)]

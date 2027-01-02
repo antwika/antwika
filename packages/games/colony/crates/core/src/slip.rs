@@ -13,6 +13,12 @@
 //! more a kilogram carried; the health system takes it from the part's
 //! health, and it mends as any harm does (D-90). Each fall is noted.
 
+//!
+//! And falling (D-694): one that fell from level to level is hurt the tick after it
+//! landed, by how many they were: its shins and feet first, so that one level up
+//! breaks a leg as often as not, and the farther the more of it, its hips, its
+//! hands and at last its head; and so is whoever it landed on.
+
 use super::*;
 
 /// What a slip's odds and harm read, as the settings say.
@@ -58,6 +64,62 @@ impl Footing {
     }
 }
 
+/// What a fall hits: a shin or a foot, on the side it lands on or the other, its
+/// hips, a thigh or its head.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hit {
+    Shin(bool),
+    Foot(bool),
+    Hips,
+    Head,
+    Thigh(bool),
+}
+
+impl Hit {
+    /// The kind of limb that is, but for a foot, which is none; and on which side.
+    pub fn limb(self) -> (Option<u32>, bool) {
+        match self {
+            Self::Shin(side) => (Some(SHIN), side),
+            Self::Foot(side) => (None, side),
+            Self::Hips => (Some(HIPS), false),
+            Self::Head => (Some(HEAD), false),
+            Self::Thigh(side) => (Some(THIGH), side),
+        }
+    }
+}
+
+/// What one that fell `levels` levels hits as it lands, and how hard, each by `roll`
+/// of its own number: `each` a level, and up to `luck` more (D-694). Two of it for
+/// each level, its legs first.
+pub fn lands_on(
+    levels: u32,
+    (each, luck): (u32, u32),
+    roll: &dyn Fn(u32) -> u32,
+) -> Vec<(Hit, u32)> {
+    let side = roll(0).is_multiple_of(2);
+    // Each, how much less hard than the first of them, in hundredths of `each`, and
+    // the share of the luck it has: a foot is stood on, and hardly breaks.
+    let hits = [
+        (Hit::Shin(side), 0, 100),
+        (Hit::Foot(!side), 60, 40),
+        (Hit::Shin(!side), 20, 100),
+        (Hit::Hips, 100, 100),
+        (Hit::Head, 200, 100),
+        (Hit::Thigh(side), 120, 100),
+    ];
+    let many = usize::try_from(levels.saturating_mul(2)).unwrap_or(usize::MAX);
+    let whole = each.saturating_mul(levels);
+    (1_u32..)
+        .zip(hits)
+        .take(many)
+        .map(|(nth, (hit, less, share))| {
+            let more = roll(nth).checked_rem(luck.saturating_add(1)).unwrap_or(0);
+            let hard = whole.saturating_sub(each.saturating_mul(less) / 100);
+            (hit, hard.saturating_add(more.saturating_mul(share) / 100))
+        })
+        .collect()
+}
+
 antwika_abi::reads! {
     /// The components `slip` reads.
     pub struct SlipReads {
@@ -76,6 +138,9 @@ antwika_abi::reads! {
         limb: crate::Limb,
         hand: crate::Hand,
         age: crate::Age,
+        note: crate::Note,
+        foot: crate::Foot,
+        health: crate::Health,
     }
 }
 
@@ -115,3 +180,42 @@ pub fn feet_of(
 pub const HIPS: u32 = 4;
 /// Not tuning: a number that names it (D-390).
 pub const HEAD: u32 = 0;
+/// And those of its legs. Not tuning: numbers that name them.
+pub const THIGH: u32 = 7;
+pub const SHIN: u32 = 8;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fall_hits_the_legs_first_and_the_farther_the_harder_and_the_more() {
+        let of = |levels, salt: u32| {
+            let roll = |nth: u32| crate::random_u32(7, 1, salt, nth);
+            lands_on(levels, (10, 30), &roll)
+        };
+        // A bone breaks from 25 on: one level up, as often as not.
+        let broken = |levels| {
+            let all = (0..400).filter(|&salt| {
+                let hits = of(levels, salt);
+                hits.iter().any(|&(_, hard)| hard >= 25)
+            });
+            all.count()
+        };
+        assert!((160..260).contains(&broken(1)), "{}", broken(1));
+        assert!(broken(2) > 340 && broken(3) == 400);
+        let heads = |levels| of(levels, 1).iter().any(|it| it.0 == Hit::Head);
+        assert_eq!([1, 2, 3, 9].map(heads), [false, false, true, true]);
+        assert_eq!([1, 2, 3, 9].map(|levels| of(levels, 1).len()), [2, 4, 6, 6]);
+        assert!(of(0, 1).is_empty());
+        // From high enough, every kind of limb there is to hit, and the feet.
+        let limbs: Vec<Option<u32>> = of(9, 1).iter().map(|it| it.0.limb().0).collect();
+        let kinds: std::collections::BTreeSet<&Option<u32>> = limbs.iter().collect();
+        assert_eq!((limbs.len(), kinds.len()), (6, 5), "{limbs:?}");
+        assert!(
+            of(1, 1)
+                .iter()
+                .all(|it| !matches!(it.0, Hit::Foot(_)) || it.1 < 25)
+        );
+    }
+}

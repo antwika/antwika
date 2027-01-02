@@ -1,0 +1,4 @@
+// The season of the land above (D-662), on an entity of its own: its `number`,
+// 0 spring, 1 summer, 2 autumn and 3 winter; and how much of it has `come`, in
+// hundredths, as its colours creep over the last one's.
+(name: "Season", version: 1, fields: [(name: "number", kind: U32), (name: "come", kind: U32)])

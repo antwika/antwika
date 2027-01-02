@@ -3,13 +3,14 @@
 //! An awake body's Rest runs down by `wear` every `wear_every` ticks. It falls asleep when
 //! its mind asks it to Lie down, or when it has no rest left, wherever it
 //! is; asleep, its rest comes back by `regain` a tick, or `fitful` where it
-//! is disturbed (D-502), and it wakes when fully rested.
+//! is disturbed (D-502), and it wakes when fully rested, or when a part of it is
+//! hurt by `wakes` or more at once (D-693).
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use common_components::hold::{Links, Living};
-use common_components::{Lie, Rest};
+use common_components::{Harm, Lie, Rest};
 
-/// The rest kernel. Settings: `wear`, `regain` and `fitful`.
+/// The rest kernel. Settings: `wear`, `regain`, `fitful` and `wakes`, none of no harm.
 pub struct Sleep;
 
 antwika_abi::reads! {
@@ -19,6 +20,7 @@ antwika_abi::reads! {
         attached: crate::Attached,
         health: crate::Health,
         vital: crate::Vital,
+        harm: crate::Harm,
     }
 }
 
@@ -45,6 +47,12 @@ impl CpuKernel for Sleep {
         // The dead neither tire nor sleep (D-531).
         let links = Links::shared(kernel.frame(), reading.attached, kernel.generations());
         let living = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
+        let wakes = u32::try_from(kernel.setting("wakes", 0)).unwrap_or(0);
+        let hurt = |slot: u32| {
+            let parts = links.parts_of(slot);
+            let mut harms = parts.iter().filter_map(|&part| reading.harm.get(part));
+            wakes > 0 && harms.any(|words| Harm::read(words).amount >= wakes)
+        };
         let Some(SleepWrites { rest: rests, .. }) = SleepWrites::of(kernel) else {
             return Err(1);
         };
@@ -60,7 +68,7 @@ impl CpuKernel for Sleep {
             if rest.asleep {
                 let gained = if lie.fitful { fitful } else { regain };
                 rest.amount = rest.amount.saturating_add(gained).min(rest.most);
-                rest.asleep = rest.amount < rest.most;
+                rest.asleep = rest.amount < rest.most && !hurt(slot);
             } else {
                 rest.amount = rest.amount.saturating_sub(if wearing { wear } else { 0 });
                 rest.asleep = lying || rest.amount == 0;

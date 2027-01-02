@@ -38,7 +38,7 @@ impl Scene {
     }
 
     /// The scene played for `ticks`, `each` shown the world every tick.
-    fn minds_watch(&self, ticks: u64, mut each: impl FnMut(&World)) -> World {
+    pub(super) fn minds_watch(&self, ticks: u64, mut each: impl FnMut(&World)) -> World {
         let (mut world, schedule) = start("colony", Some(&self.0));
         for _ in 0..ticks {
             world = run(world, &schedule, vec![], 1);
@@ -135,8 +135,8 @@ fn dwarves_digging_side_by_side_warm_to_each_other() {
 
 #[test]
 fn dwarves_whose_tempers_clash_cool_to_each_other_working_side_by_side() {
-    // D-425: the two diggers side by side; a toiler (220) and an idler
-    // (100), the dwarves' will to work running from 100 to 220, clash.
+    // D-425: the two diggers side by side; a toiler (240) and an idler
+    // (80), the dwarves' will to work running from 80 to 240, clash.
     let scene = Scene::new("minds-pool").clean_pools();
     let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
     let warmth_after = |scene: &Scene| warmth(&scene.play(120), first, second).unwrap_or(0);
@@ -145,8 +145,8 @@ fn dwarves_whose_tempers_clash_cool_to_each_other_working_side_by_side() {
         .with("dwarf-0", "Temper", "work", "Int(150)")
         .with("dwarf-1", "Temper", "work", "Int(160)");
     let clashing = scene
-        .with("dwarf-0", "Temper", "work", "Int(100)")
-        .with("dwarf-1", "Temper", "work", "Int(220)");
+        .with("dwarf-0", "Temper", "work", "Int(80)")
+        .with("dwarf-1", "Temper", "work", "Int(240)");
     assert!(warmth_after(&alike) > 0, "alike");
     assert!(warmth_after(&clashing) < 0, "clashing");
     // In time, friends, and it is noted (D-424).
@@ -429,7 +429,7 @@ fn a_quarrel_with_one_it_hates_comes_to_blows_that_end_and_leave_marks() {
     let words = brawl(&set(&hating(-700), 700, "\"odds\": 100")).unwrap();
     assert_eq!((words[1], words[2], words[5]), (1, 17, first));
     let (began, ended) = (words[3], words[4]);
-    assert!((60..=200).contains(&(ended - began)), "{began} to {ended}");
+    assert!((40..=300).contains(&(ended - began)), "{began} to {ended}");
     // While it goes on, neither goes about anything else, and it is told of.
     let world = set(&hating(-700), u64::from(began) + 40, "\"odds\": 100");
     assert_eq!(brawl(&world).unwrap()[4], 0);

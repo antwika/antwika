@@ -3,13 +3,16 @@
 //! is much, why it does what it does; a walk through the colony; and the game's
 //! own works. All of it is read from the world as it is, nothing made up.
 
+use crate::brawl::{Brawl, Member};
 use crate::broadcast::Eyes;
 use crate::card::{Card, Look};
-use crate::insight::{About, Insight, joined, said};
+use crate::insight::{About, Almanac, Insight, joined, said};
 use crate::report::{Pages, Says, many, one};
 use crate::sheet::{column, heat_tiles, named, word};
+use crate::zones::SURFACE;
 use antwika_domain::entity::Entity;
 use antwika_render_wgpu::appearance::{Deeper, Fights, Figure, Rows, Stop, Tone};
+use antwika_render_wgpu::tongue::say;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// For how many seconds of play a fight that is over is news.
@@ -17,6 +20,10 @@ const FOUGHT: u64 = 240;
 /// How many rows a picture of what one owns has, and how many stops a tour has
 /// at the least and the most.
 const OWNS: usize = 6;
+/// How many wounds of a fight are listed, and how well a part is, in hundredths, that
+/// stops one.
+const WOUNDS: usize = 6;
+const BAD: u32 = 50;
 /// How far off it looks for a tile that is seen.
 const LOOKS: i32 = 24;
 const STOPS: (usize, usize) = (3, 5);
@@ -47,7 +54,7 @@ impl Eyes<'_> {
     }
 
     /// The words a sheet has for the values of `field` of `component`.
-    fn labels(&self, component: &str, field: &str) -> &[String] {
+    pub(crate) fn labels(&self, component: &str, field: &str) -> &[String] {
         let sheets = self.inspect.sheets.iter().flat_map(|sheet| &sheet.sections);
         let all = self.inspect.sections.iter().chain(sheets);
         let rows = all.flat_map(|section| match &section.rows {
@@ -193,7 +200,7 @@ impl Eyes<'_> {
         let pays = if price > 0 {
             (Look::Kind(deal.coin), many(price, "coin"))
         } else {
-            (Look::One(event.who.slot), "goods of its own".to_string())
+            (Look::One(event.who.slot), say("goods of its own"))
         };
         Some(Bargain {
             seller: event.other.slot,
@@ -294,14 +301,14 @@ impl Eyes<'_> {
         let worth = self.worths().get(&kind).copied().unwrap_or(1);
         let made = recipes.iter().find(|recipe| recipe.makes(kind));
         let mut facts = vec![
-            ("there are".to_string(), stock.to_string()),
-            ("worth, each".to_string(), many(worth, "coin")),
-            ("worth, in all".to_string(), many(worth * stock, "coin")),
+            (say("there are"), stock.to_string()),
+            (say("worth, each"), many(worth, "coin")),
+            (say("worth, in all"), many(worth * stock, "coin")),
         ];
-        facts.extend(made.map(|recipe| ("made at".to_string(), self.shop_name(recipe.at))));
+        facts.extend(made.map(|recipe| (say("made at"), self.shop_name(recipe.at))));
         let goes = self.use_of(&recipes, kind);
-        facts.extend(goes.map(|it| ("goes into".to_string(), one(&self.kind(it)))));
-        facts.extend(self.purpose(kind).map(|say| ("good for".to_string(), say)));
+        facts.extend(goes.map(|it| (say("goes into"), one(&self.kind(it)))));
+        facts.extend(self.purpose(kind).map(|it| (say("good for"), it)));
         Card::Focus {
             title,
             look: Look::Kind(kind),
@@ -313,16 +320,16 @@ impl Eyes<'_> {
     /// One dwarf out of a graph, larger, and who it is.
     pub(crate) fn person(&self, title: String, who: u32) -> Card {
         let entity = self.entity(who);
-        let fact = |label: &str, key: &str| Some((label.to_string(), self.fact(key, entity)?));
+        let fact = |label: &str, key: &str| Some((say(label), self.fact(key, entity)?));
         let fortunes = self.fortunes();
         let worth = fortunes.iter().find(|it| it.0 == who).map_or(0, |it| it.1);
         let facts = [
-            self.does(who).map(|does| ("works as".to_string(), does)),
+            self.does(who).map(|does| (say("works as"), does)),
             fact("years", "years"),
             fact("jobs done", "jobs"),
             self.fares(who)
-                .map(|fares| ("mood".to_string(), fares.to_string())),
-            Some(("is worth".to_string(), many(worth, "coin"))),
+                .map(|fares| (say("mood"), fares.to_string())),
+            Some((say("is worth"), many(worth, "coin"))),
             fact("dear friend", "friend"),
             fact("cannot stand", "foe"),
         ];
@@ -488,43 +495,50 @@ pub(crate) fn estate(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight
     })
 }
 
-/// One side of a fight that is over (D-584): the one of it that struck home the
-/// most, all of them by name, their blows, and the harm in them.
+/// One side of a fight that is over (D-584): all of them, the one that struck home the
+/// most first; by name; their blows, and the harm in them.
 struct Band {
-    first: Entity,
-    all: Vec<Entity>,
+    all: Vec<u32>,
     names: String,
-    short: String,
     struck: i64,
     harm: i64,
 }
 
-fn band(eyes: &Eyes<'_>, fights: &Fights, slots: &[u32]) -> Option<Band> {
+fn band(eyes: &Eyes<'_>, fights: &Fights, mut all: Vec<u32>) -> Option<Band> {
     let get = |slot: u32, field: &str| {
         i64::from(word(eyes.world, &fights.component, slot, field).unwrap_or(0))
     };
-    let sum = |field: &str| slots.iter().map(|&slot| get(slot, field)).sum();
-    let mut slots = slots.to_vec();
-    slots.sort_by_key(|&slot| (-get(slot, &fights.struck), slot));
-    let all: Vec<Entity> = slots.iter().map(|&slot| eyes.entity(slot)).collect();
-    let names: Vec<String> = all.iter().map(|it| eyes.called(it.slot)).collect();
-    let short = match names.len() {
-        0 | 1 => names.first()?.clone(),
-        many => format!("{} +{}", names[0], many - 1),
-    };
-    Some(Band {
-        first: *all.first()?,
-        names: joined(&names),
-        short,
-        struck: sum(&fights.struck),
-        harm: sum(&fights.harm),
+    let sum = |field: &str| all.iter().map(|&slot| get(slot, field)).sum();
+    let (struck, harm) = (sum(&fights.struck), sum(&fights.harm));
+    all.sort_by_key(|&slot| (-get(slot, &fights.struck), slot));
+    (!all.is_empty()).then(|| Band {
+        names: few(eyes, &all),
+        struck,
+        harm,
         all,
     })
 }
 
-/// What a fight that is over came to: over what, how long, who struck whom how
-/// often, and what it left.
-pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
+/// Those in `slots` by name, or, of many, the first and how many more.
+pub(crate) fn few(eyes: &Eyes<'_>, slots: &[u32]) -> String {
+    let named =
+        |slots: &[u32]| -> Vec<String> { slots.iter().map(|&it| eyes.called(it)).collect() };
+    if slots.len() <= 3 {
+        return joined(&named(slots));
+    }
+    let mut names = named(&slots[..2]);
+    let says = eyes.report().map(|report| Says { report, lot: 0 });
+    let many = [("many", (slots.len() - 2).to_string())];
+    names.extend(says.and_then(|says| says.of("few_more", &many)));
+    joined(&names)
+}
+
+/// What a fight that is over came to (D-687), a page for each thing there is to it: who
+/// was in it, by sides, who began it, over what, and who came into it after; their
+/// blows; the worst wounds; and how it ended, who was lost or maimed, and who stood by.
+/// `kept` are the fights as they were seen while they went on.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn fight(eyes: &Eyes<'_>, kept: &[Brawl], lot: usize) -> Option<Insight> {
     let fights = &eyes.deeper()?.fights;
     let says = Says {
         report: eyes.report()?,
@@ -541,86 +555,268 @@ pub(crate) fn fight(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
     let ended = ended.filter(|&(_, when)| when > 0 && u64::from(when) >= since);
     let ended = ended.filter(|&(slot, _)| cause(slot).is_some());
     let (row, end) = ended.max_by_key(|&(row, when)| (when, row))?;
-    let get = |field: &str| i64::from(word(eyes.world, of, row, field).unwrap_or(0));
+    let number = word(eyes.world, of, row, &fights.fight)?;
+    // As it is now, with what was seen of it before.
+    let mut all = kept.to_vec();
+    eyes.brawls(&mut all);
+    let it = all.into_iter().find(|it| it.fight == number)?;
     // All who were in it, by their sides.
     let mut sides: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
-    let same = column(eyes.world, of, &fights.fight).into_iter();
-    for (slot, _) in same.filter(|it| i64::from(it.1) == get(&fights.fight)) {
-        let side = word(eyes.world, of, slot, &fights.side).unwrap_or(0);
-        sides.entry(side).or_default().push(slot);
+    for member in &it.members {
+        sides.entry(member.side).or_default().push(member.who.slot);
     }
-    let mut bands = sides.values().filter_map(|side| band(eyes, fights, side));
+    let bands = sides.into_values();
+    let mut bands = bands.filter_map(|side| band(eyes, fights, side));
     let bands = [bands.next()?, bands.next()?];
-    let (one_, other) = (bands[0].first, bands[1].first);
     let struck = [bands[0].struck, bands[1].struck];
     let harm = [bands[0].harm, bands[1].harm];
-    let names = [bands[0].names.clone(), bands[1].names.clone()];
     let many = bands[0].all.len() + bands[1].all.len();
-    let wounds = [one_, other].map(|it| -> Vec<String> {
-        let hurts = eyes.hurts(it.slot).into_iter();
-        let hurts = hurts.filter(|hurt| !hurt.2.is_empty()).take(3);
-        hurts
-            .map(|(part, _, what)| format!("{what}: {part}"))
-            .collect()
+    // Who began it, as it was noted down; else the first of the first side.
+    let notes = eyes.events(it.began, it.began + 1).into_iter();
+    let mut notes = notes.filter(|event| it.members.iter().any(|member| member.who == event.who));
+    let began = notes.find(|event| eyes.story(event).is_some_and(|it| it.report == "fight"));
+    let first = |side: &Band| eyes.entity(side.all[0]);
+    let (starter, target) = began.map_or((first(&bands[0]), first(&bands[1])), |event| {
+        (event.who, event.other)
     });
-    let seconds = (i64::from(end) - get(&fights.began)) / i64::try_from(clock).unwrap_or(1);
-    let all = bands.iter().flat_map(|band| &band.all);
-    let dead: Vec<String> = all
-        .filter(|it| !eyes.is_one(it.slot))
-        .map(|it| eyes.called(it.slot))
-        .collect();
+    let late: Vec<&Member> = it.late(clock * 2).collect();
+    let after = late.iter().map(|it| it.since).min().unwrap_or(it.began);
+    let joined_: Vec<u32> = late.iter().map(|it| it.who.slot).collect();
+    // The worst wounds it left, the worst first.
+    let wounds = it.members.iter().flat_map(|member| {
+        let all = member.wounds(eyes).into_iter();
+        all.map(|(part, well, what)| (well, member.who.slot, part, what))
+    });
+    let mut wounds: Vec<(u32, u32, String, String)> = wounds.collect();
+    wounds.sort();
+    let gone = it.members.iter().filter(|it| !eyes.is_one(it.who.slot));
+    let dead: Vec<u32> = gone.map(|it| it.who.slot).collect();
+    let lost = it.members.iter().filter_map(|member| {
+        let lost = member.lost(eyes);
+        let with = [
+            ("who", eyes.called(member.who.slot)),
+            ("what", joined(&lost)),
+        ];
+        says.of("fight_lost_one", &with)
+            .filter(|_| !lost.is_empty())
+    });
+    let lost: Vec<String> = lost.collect();
+    let worst = wounds.first();
     let won = usize::from(harm[1] > harm[0]);
-    let worst = eyes.hurts([other, one_][won].slot).into_iter().next();
-    let worst = worst.filter(|hurt| !hurt.2.is_empty());
+    let best = bands.iter().flat_map(|band| &band.all);
+    let blows = |slot: u32| word(eyes.world, of, slot, &fights.struck).unwrap_or(0);
+    let best = best.map(|&slot| (blows(slot), std::cmp::Reverse(slot)));
+    let best = best.max()?;
+    // By what they did there: those who watched, and those who did more.
+    let does = fights.by.as_ref().map_or(&[][..], |by| &by.3[..]);
+    let stood = (1..does.len()).map(|nth| {
+        let did = it.by.iter().filter(|by| *by.1 as usize == nth);
+        // Not one that then went into it.
+        let did = did.filter(|by| !it.members.iter().any(|member| member.who == *by.0));
+        let did = did.filter(|by| eyes.is_one(by.0.slot));
+        (nth, did.map(|by| by.0.slot).collect::<Vec<u32>>())
+    });
+    let stood: Vec<(usize, Vec<u32>)> = stood.filter(|it| !it.1.is_empty()).collect();
+    let by: Vec<u32> = stood.iter().flat_map(|it| it.1.clone()).collect();
+    // What who began it meant by it, and who got out of it how (D-655).
+    let meant = fights.meant.as_ref().and_then(|(field, words)| {
+        let meant = word(eyes.world, of, starter.slot, field)?;
+        words.get(usize::try_from(meant).ok()?).cloned()
+    });
+    let ways = fights.ways.iter().flat_map(|(field, ways)| {
+        ways.iter().map(|(number, how)| {
+            let all = it.members.iter().map(|member| member.who.slot);
+            let all = all.filter(|&slot| word(eyes.world, of, slot, field) == Some(*number));
+            (how.clone(), all.collect::<Vec<u32>>())
+        })
+    });
+    let out: Vec<(String, Vec<u32>)> = ways.filter(|it| !it.1.is_empty()).collect();
+    let (how, whom) = out.last().cloned().unwrap_or_default();
+    let in_seconds = |ticks: u64| (ticks / clock).max(1).to_string();
     let with = [
-        ("who", names[0].clone()),
-        ("other", names[1].clone()),
+        ("who", bands[0].names.clone()),
+        ("other", bands[1].names.clone()),
+        ("starter", eyes.called(starter.slot)),
+        ("target", eyes.called(target.slot)),
         ("cause", cause(row).map_or(String::new(), |it| it.1.clone())),
-        ("seconds", seconds.max(1).to_string()),
-        ("struck", struck[0].to_string()),
-        ("struck2", struck[1].to_string()),
-        ("winner", names[won].clone()),
-        ("loser", names[1 - won].clone()),
-        ("dead", joined(&dead)),
         (
-            "wound",
-            worst.as_ref().map_or(String::new(), |hurt| one(&hurt.2)),
+            "seconds",
+            in_seconds(u64::from(end).saturating_sub(it.began)),
         ),
-        ("part", worst.map_or(String::new(), |hurt| hurt.0)),
+        ("after", in_seconds(after.saturating_sub(it.began))),
+        ("joined", few(eyes, &joined_)),
+        ("best", eyes.called(best.1.0)),
+        ("most", best.0.to_string()),
+        ("winner", bands[won].names.clone()),
+        ("loser", bands[1 - won].names.clone()),
+        ("dead", few(eyes, &dead)),
+        ("lost", joined(&lost)),
+        ("hurt", worst.map_or(String::new(), |it| eyes.called(it.1))),
+        ("wound", worst.map_or(String::new(), |it| one(&it.3))),
+        ("part", worst.map_or(String::new(), |it| it.2.clone())),
+        ("watched", few(eyes, &by)),
         ("many", many.to_string()),
+        ("meant", meant.unwrap_or_default()),
+        ("how", how),
+        ("whom", few(eyes, &whom)),
     ];
     let when = |holds: bool, key: &str| holds.then(|| says.of(key, &with)).flatten();
-    let hurt = !with[9].1.is_empty();
-    let lines = vec![
-        says.of("fight", &with),
-        when(many > 2, "fight_band"),
-        says.of("fight_blows", &with),
-        says.of(
-            if harm[0] == harm[1] {
-                "fight_even"
-            } else {
-                "fight_won"
-            },
-            &with,
-        ),
-        when(hurt && dead.is_empty(), "fight_hurt"),
-        when(!dead.is_empty(), "fight_dead"),
-        when(dead.is_empty(), "fight_after"),
-    ];
+    let crowd = many > 2;
+    let who = |band: &Band| -> Vec<(u32, String, bool)> {
+        let all = band.all.iter();
+        all.map(|&it| (it, eyes.called(it), joined_.contains(&it)))
+            .collect()
+    };
     let mut pages = Pages::default();
+    if crowd {
+        pages.add(
+            Card::Sides {
+                title: says.title("fight_sides_title"),
+                sides: [who(&bands[0]), who(&bands[1])],
+            },
+            vec![
+                says.of("fight", &with),
+                when(!late.is_empty(), "fight_joins"),
+                when(late.is_empty(), "fight_sides"),
+            ],
+        );
+    }
+    let even = harm[0] == harm[1];
+    let lines = vec![
+        when(!crowd, "fight"),
+        eyes.motive(starter, lot),
+        when(crowd && best.0 > 1, "fight_best"),
+        says.of(if even { "fight_even" } else { "fight_won" }, &with),
+    ];
     pages.add(
         Card::Fight {
             title: says.title("fight_title"),
-            pair: bands.map(|band| (band.first.slot, band.short)),
+            pair: [0, 1].map(|side: usize| {
+                let band = &bands[side];
+                let more = band.all.len() - 1;
+                let name = eyes.called(band.all[0]);
+                let name = if more > 0 {
+                    format!("{name} +{more}")
+                } else {
+                    name
+                };
+                (band.all[0], name)
+            }),
             struck,
             harm,
-            wounds,
+            labels: [says.title("fight_blows"), says.title("fight_harm")],
         },
         lines,
     );
-    let told = pages.told(About::Fight, one_, &says.title("fight_title"), 62)?;
+    let rows = wounds.iter().take(WOUNDS);
+    let rows = rows.map(|(_, who, part, what)| (eyes.called(*who), format!("{what}: {part}")));
+    pages.add(
+        Card::List {
+            title: says.title("fight_hurt_title"),
+            rows: rows.collect(),
+        },
+        vec![when(worst.is_some(), "fight_hurt")],
+    );
+    // A bad wound stops it, as one that will not heal by itself is.
+    let hurt = worst.is_some_and(|it| it.0 < BAD);
+    let end = match (dead.is_empty(), hurt) {
+        (false, _) => "fight_row_end_dead",
+        _ if !whom.is_empty() => "fight_row_end_ways",
+        (_, true) => "fight_row_end_hurt",
+        _ => "fight_row_end_spent",
+    };
+    let row = |key: &str, told: Option<String>| Some((says.title(key), told?));
+    let rows = [
+        row("fight_row_end", says.of(end, &with)),
+        row("fight_row_long", says.of("fight_row_seconds", &with)),
+        row(
+            "fight_row_dead",
+            (!dead.is_empty()).then(|| few(eyes, &dead)),
+        ),
+        row("fight_row_lost", (!lost.is_empty()).then(|| joined(&lost))),
+    ];
+    let out = out.iter().map(|(how, who)| (how.clone(), few(eyes, who)));
+    let did = stood
+        .iter()
+        .map(|(nth, who)| (does[*nth].clone(), few(eyes, who)));
+    pages.add(
+        Card::List {
+            title: says.title("fight_end_title"),
+            rows: rows.into_iter().flatten().chain(out).chain(did).collect(),
+        },
+        vec![
+            when(!dead.is_empty(), "fight_dead"),
+            when(dead.is_empty() && !whom.is_empty(), "fight_ways"),
+            when(
+                dead.is_empty() && whom.is_empty(),
+                if hurt { "fight_stopped" } else { "fight_spent" },
+            ),
+            when(!lost.is_empty(), "fight_lost"),
+            when(!by.is_empty(), "fight_by"),
+            when(by.is_empty(), "fight_alone"),
+        ],
+    );
+    let told = pages.told(About::Fight, starter, &says.title("fight_title"), 62)?;
     Some(Insight {
         tone: Tone::Tense,
+        ..told
+    })
+}
+
+/// The colony in a few figures (D-685): how many they are and since when, what it has
+/// come to, and what has come to it.
+pub(crate) fn colony(eyes: &Eyes<'_>, almanac: &Almanac, lot: usize) -> Option<Insight> {
+    let report = eyes.report()?;
+    let says = Says { report, lot };
+    let people = eyes.people();
+    let clock = u64::from(eyes.cast.clock.max(1));
+    let count = |many: usize| i64::try_from(many).unwrap_or(0);
+    let minutes = i64::try_from(eyes.world.tick() / clock / 60).unwrap_or(0);
+    let tally = almanac.tally(eyes);
+    let of = |name: &str| tally.iter().find(|it| it.0 == name).map_or(0, |it| it.1);
+    let learned = count(crate::report::learned(eyes, almanac));
+    let deep = eyes.lived().into_iter().max().unwrap_or(0).max(0);
+    let mut rows = vec![
+        (says.title("colony_people"), count(people.len())),
+        (says.title("colony_minutes"), minutes),
+    ];
+    // In its first minute it is new, and not none old.
+    let new = minutes < 1;
+    rows.truncate(if new { 1 } else { 2 });
+    // Nothing of what there is none of yet, but that nobody died.
+    let counted = report.tally.iter().map(|it| (it, of(&it.0)));
+    let counted = counted.filter(|(it, many)| *many > 0 || it.0 == "deaths");
+    rows.extend(counted.map(|(it, many)| (it.1.clone(), many)));
+    let more = [("colony_made", learned), ("colony_levels", i64::from(deep))];
+    let more = more.into_iter().filter(|it| it.1 > 0);
+    rows.extend(more.map(|(key, many)| (says.title(key), many)));
+    let with = [
+        ("people", people.len().to_string()),
+        ("minutes", minutes.to_string()),
+        ("fights", of("fights").to_string()),
+        ("deaths", of("deaths").to_string()),
+    ];
+    let title = says.title("colony_title");
+    let mut pages = Pages::default();
+    let sum = if of("deaths") > 0 {
+        "colony_dead"
+    } else {
+        "colony_calm"
+    };
+    pages.add(
+        Card::Figures {
+            title: title.clone(),
+            rows,
+        },
+        vec![
+            says.of(if new { "colony_new" } else { "colony" }, &with),
+            says.of(sum, &with),
+        ],
+    );
+    let who = eyes.entity(*people.first()?);
+    let told = pages.told(About::Colony, who, &title, 50)?;
+    Some(Insight {
+        tone: Tone::Grand,
         ..told
     })
 }
@@ -644,9 +840,8 @@ pub(crate) fn choice(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight
     let with = [
         ("who", eyes.called(who.slot)),
         ("first", first.0.clone()),
-        ("score", first.1.to_string()),
+        ("score", eyes.scale("wish", first.1)),
         ("second", second.0.clone()),
-        ("score2", second.1.to_string()),
         ("rules", rules.len().to_string()),
     ];
     let mut pages = Pages::default();
@@ -688,10 +883,10 @@ pub(crate) fn inside(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
         Figure::Named(component, field) => eyes.labels(component, field).len(),
         Figure::Ticks => usize::try_from(eyes.world.tick()).unwrap_or(0),
     };
-    let rows: Vec<(String, i64)> = deeper
+    let rows: Vec<(&str, i64)> = deeper
         .figures
         .iter()
-        .map(|(figure, name)| (name.clone(), i64::try_from(count(figure)).unwrap_or(0)))
+        .map(|(figure, name)| (&**name, i64::try_from(count(figure)).unwrap_or(0)))
         .collect();
     let with: Vec<(&str, String)> = rows
         .iter()
@@ -704,7 +899,7 @@ pub(crate) fn inside(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
     pages.add(
         Card::Figures {
             title: says.title("inside_title"),
-            rows: rows.clone(),
+            rows: rows.iter().map(|it| (say(it.0), it.1)).collect(),
         },
         vec![
             says.of("inside", &with),
@@ -790,7 +985,7 @@ pub(crate) fn trivia(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
     let from = lot % facts.len();
     facts.rotate_left(from);
     facts.truncate(3);
-    let rows = facts.iter().map(|it| (it.1.to_string(), it.3)).collect();
+    let rows = facts.iter().map(|it| (say(it.1), it.3)).collect();
     let told = facts.iter().map(|(key, _, with, _)| says.of(key, with));
     let lines = [says.of("facts", &[])].into_iter().chain(told).collect();
     let mut pages = Pages::default();
@@ -825,6 +1020,9 @@ pub(crate) fn map(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
     for (who, (_, (_, level))) in people.filter_map(|who| Some((who, eyes.find(who)?))) {
         levels.entry(level).or_default().push(who);
     }
+    // The surface is laid out for nothing (D-623).
+    let plan = deeper.districts.as_ref().is_some_and(|it| it.0 == *key);
+    levels.retain(|&level, _| !plan || level != SURFACE);
     let (&level, there) = levels.iter().max_by_key(|(_, there)| there.len())?;
     let tiles = heat_tiles(eyes.world, eyes.inspect, heat, level);
     let most = tiles.values().copied().max()?;
@@ -835,10 +1033,10 @@ pub(crate) fn map(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
         ("most", most.to_string()),
     ];
     let mut rows = vec![
-        ("tiles counted".to_string(), tiles.len() as i64),
-        ("the most".to_string(), most),
+        (say("tiles counted"), tiles.len() as i64),
+        (say("the most"), most),
     ];
-    rows.extend((least < 0).then(|| ("the least".to_string(), least)));
+    rows.extend((least < 0).then(|| (say("the least"), least)));
     let mut pages = Pages::default();
     pages.add(
         Card::Figures {
@@ -946,7 +1144,7 @@ pub(crate) fn tour(eyes: &Eyes<'_>, view: (f32, f32), lot: usize) -> Option<Vec<
 }
 
 /// A walk from district to district, as the architect has laid them out: each
-/// where the most of it is, on whichever level (D-564).
+/// where the most of it is, on whichever level under the surface (D-564, D-623).
 pub(crate) fn districts(eyes: &Eyes<'_>, view: (f32, f32), lot: usize) -> Option<Vec<Stopover>> {
     let (key, says) = eyes.deeper()?.districts.as_ref()?;
     let at = eyes.inspect.heats.iter().position(|it| it.key == *key)?;
@@ -954,6 +1152,7 @@ pub(crate) fn districts(eyes: &Eyes<'_>, view: (f32, f32), lot: usize) -> Option
     let maps: Vec<(i32, Tiles)> = eyes
         .lived()
         .into_iter()
+        .filter(|&level| level != SURFACE)
         .map(|level| (level, heat_tiles(eyes.world, eyes.inspect, heat, level)))
         .collect();
     let mut walk = Vec::new();

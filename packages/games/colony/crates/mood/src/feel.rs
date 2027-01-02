@@ -94,6 +94,14 @@ impl CpuKernel for Feel {
             tuned(kernel, "outdoors")?,
             tuned::<u64>(kernel, "outdoors_every")?.max(1),
         );
+        // The cold of winter in the open, and what keeps it out (D-662).
+        let winter = colony_core::season::now(kernel)?
+            .is_some_and(|(season, _)| season == colony_core::season::WINTER);
+        let (cold, cold_every): (i32, u64) = (
+            tuned(kernel, "cold")?,
+            tuned::<u64>(kernel, "cold_every")?.max(1),
+        );
+        let warm_worn: u32 = tuned(kernel, "warm_worn")?;
         let (unpaid, unpaid_every): (i32, u64) = (
             tuned(kernel, "unpaid")?,
             tuned::<u64>(kernel, "unpaid_every")?.max(1),
@@ -225,14 +233,16 @@ impl CpuKernel for Feel {
         let alive = Living::shared(kernel.frame(), &links, healths, vitals);
         let living = |slot: u32| alive.lives(slot);
         // The creatures of the caverns alive (D-538): where, how each gladdens
-        // who sees it, and whether it is fierce.
-        let beasts: Vec<(Spot, i32, bool)> = entries(reading.beast)
+        // who sees it, and, if it is fierce, how near one must be to fear it: a
+        // tile more than it sees (D-663).
+        let beasts: Vec<(Spot, i32, Option<u32>)> = entries(reading.beast)
             .filter(|&(slot, _)| alive.lives(slot))
             .filter_map(|(slot, words)| {
                 let beast = Beast::read(words);
                 let walker = Walker::read(walkers.get(slot)?);
                 let charm = i32::try_from(beast.charm).unwrap_or(0);
-                Some(((walker.x, walker.y, walker.z), charm, beast.fierce))
+                let feared = beast.fierce.then(|| beast.sees.saturating_add(1));
+                Some(((walker.x, walker.y, walker.z), charm, feared))
             })
             .collect();
         let where_lies = |slot: u32| {
@@ -598,6 +608,10 @@ impl CpuKernel for Feel {
                 colony_core::melee::CHEERS => 1,
                 _ => 0,
             });
+            // The fight it was in, or saw, goes on troubling it (D-658).
+            let shaken = reading.shaken.get(slot).map(Shaken::read);
+            let troubles = shaken.map_or(0, |it| colony_core::feel::troubles(&it, mood, when));
+            feeling = feeling.saturating_add(troubles);
             // What it sees lying about out of place sinks it, the more the
             // more it cares (D-422): a thing loose in a workshop or on the
             // floor, each; on a stockpile, a share of one.
@@ -631,13 +645,17 @@ impl CpuKernel for Feel {
             .unwrap_or(0);
             feeling = feeling.saturating_add(i32::try_from(sunk).unwrap_or(0));
             // What it wears lifts it by its finery (D-166).
-            let finery: u32 = links
+            let wears: Vec<Garb> = links
                 .worn(slot)
                 .into_iter()
                 .filter_map(|item| {
                     let kind = catalogue.entity(catalogue.kind(item)?)?;
-                    Some(Garb::read(reading.garb.get(kind)?).finery)
+                    Some(Garb::read(reading.garb.get(kind)?))
                 })
+                .collect();
+            let finery = wears
+                .iter()
+                .map(|garb| garb.finery)
                 .fold(0, u32::saturating_add);
             feeling = feeling.saturating_add(i32::try_from(finery).unwrap_or(i32::MAX));
             // Wet feet, in boots or bare, a little a tick (D-218).
@@ -673,8 +691,12 @@ impl CpuKernel for Feel {
             // A fierce creature in sight frightens it, and a gentle one does
             // it good (D-538).
             let seen = beasts.iter().filter(|(at, ..)| sees(*at));
-            for (_, charm, fierce) in seen.filter(|_| species.get(slot).is_none()) {
-                feeling = feeling.saturating_add(if *fierce { fright } else { *charm });
+            for (at, charm, feared) in seen.filter(|_| species.get(slot).is_none()) {
+                let far = at.0.abs_diff(stands.0).max(at.1.abs_diff(stands.1));
+                feeling = feeling.saturating_add(match feared {
+                    Some(near) if far <= *near => fright,
+                    _ => *charm,
+                });
             }
             // The deaths it knows of, and those it misses (D-532): a blow on
             // the day it learns of one, and a weight for as long as it grieves.
@@ -821,6 +843,18 @@ impl CpuKernel for Feel {
             if !rest.asleep && outdoors && tick.is_multiple_of(outdoors_every) {
                 feeling = feeling.saturating_add(outdoors_drain);
             }
+            // And winter's cold, asleep or awake, the less the more it has on
+            // (D-662).
+            let wraps = wears
+                .iter()
+                .filter(|garb| colony_core::season::warms(garb.on));
+            let bare = colony_core::season::cold(winter && outdoors, wraps.count(), warm_worn);
+            let turn = tick.checked_div(cold_every).unwrap_or(0);
+            let bites = tick.is_multiple_of(cold_every)
+                && turn.checked_rem(u64::from(warm_worn.max(1))) < Some(u64::from(bare));
+            if bites {
+                feeling = feeling.saturating_add(cold);
+            }
             if spent || rest.asleep || !living(slot) {
                 return Felt {
                     // The dead feel nothing (D-531).
@@ -839,7 +873,12 @@ impl CpuKernel for Feel {
             }
             // Miserable, it now and then shoves one beside it, living and
             // no friend of its, which thinks the worse of it (D-95).
+            // Not one at blows, or still shaken by it: it has had its fill (D-658).
+            let shook = shaken.is_some_and(|it| it.depth >= colony_core::melee::MOPES);
+            let fights = reading.fighter.get(slot).map(Fighter::read);
+            let subdued = shook || fights.is_some_and(|it| it.ended == 0);
             let lashing = mind::look(mood, faces) == 0
+                && !subdued
                 && tick
                     .wrapping_add(u64::from(slot))
                     .is_multiple_of(lash_every);
@@ -864,7 +903,7 @@ impl CpuKernel for Feel {
             if let Some((other, (x, y), _)) = victim {
                 let away = (x.saturating_sub(here.0), y.saturating_sub(here.1));
                 let (dx, dy) = if away == (0, 0) { (1, 0) } else { away };
-                shove = Some((other, Shove { dx, dy }));
+                shove = Some((other, Shove { dx, dy, dz: 0 }));
                 warm(&mut warms, (other, slot), felt.wronged);
                 noted.push(note(thing(other), chronicle::SHOVED, thing(slot), when, 0));
                 // Caring little, it strikes too, harming a part of it.
@@ -882,7 +921,7 @@ impl CpuKernel for Feel {
             let turn = tick
                 .wrapping_add(u64::from(slot))
                 .is_multiple_of(lash_every);
-            let glum = mind::look(mood, faces) == 1;
+            let glum = mind::look(mood, faces) == 1 && !subdued;
             let argued = (glum && turn)
                 .then(|| {
                     beside(here).into_iter().find(|&(other, at, _)| {
@@ -1032,6 +1071,9 @@ impl CpuKernel for Feel {
                     .lie
                     .get(slot)
                     .is_some_and(|words| Lie::read(words).broken > broken_most);
+                // Nor does one rest that has a fight on its mind (D-658).
+                let restless = shaken.is_some_and(|it| it.depth >= colony_core::feel::SLEEPLESS);
+                let broken = broken || restless;
                 feeling = feeling.saturating_add(if broken {
                     felt.slept_badly
                 } else {
@@ -1151,6 +1193,8 @@ impl CpuKernel for Feel {
             let weary = weary.is_some_and(|it| {
                 !it.asleep && it.amount.saturating_mul(5) < it.most.saturating_mul(2)
             });
+            let broods = reading.shaken.get(slot).map(Shaken::read);
+            let weary = weary || broods.is_some_and(|it| it.broods(slot, when));
             let new = tick
                 .wrapping_add(u64::from(slot).wrapping_mul(37))
                 .is_multiple_of(SPELL);
@@ -1160,7 +1204,11 @@ impl CpuKernel for Feel {
             // Hurt, or out of a fight, it is not fit for anything for a while (D-612).
             let fight = reading.fighter.get(slot).map(Fighter::read);
             let fights = fight.is_some_and(|it| it.ended == 0);
-            let fought = fight.is_some_and(|it| it.ended > 0 && when.wrapping_sub(it.ended) == 1);
+            // Once it is well away from there (D-660), and not before.
+            let shaken = reading.shaken.get(slot).map(Shaken::read);
+            let shaken = shaken.filter(|it| it.foe != Entity::NONE);
+            let leaves = shaken.is_some_and(|it| it.off == 0);
+            let fought = shaken.is_some_and(|it| it.off > 0 && when.wrapping_sub(it.off) == 1);
             let harm = hurts.get(&slot).copied().unwrap_or(0);
             let long = colony_core::feel::nurses(
                 harm,
@@ -1168,7 +1216,7 @@ impl CpuKernel for Feel {
                 wounds.get(&slot).copied().unwrap_or(0),
                 random_u32(kernel_seed, tick, slot, 69),
             );
-            let long = long.filter(|_| !fights && living(slot));
+            let long = long.filter(|_| !fights && !leaves && living(slot));
             let was = if let Some(long) = long {
                 // Not sooner well for another knock.
                 let until = was.filter(|it| it.how == colony_core::feel::NURSES);
@@ -1229,6 +1277,22 @@ impl CpuKernel for Feel {
                 if by && friend && slot != turn.by.slot && living(slot) {
                     warming.push(((slot, turn.by.slot), change));
                     sided.insert((slot, turn.by.slot), turn.to);
+                }
+            }
+        }
+        // One known to have gone for another's life (D-693) is hated by that one and by
+        // all who were fond of it, wherever they are, and thought ill of by the rest;
+        // and one that is thought to have, by whoever thinks so.
+        let notes_now = entries(notes).map(|(_, words)| Note::read(words));
+        for note in notes_now.filter(|note| when.wrapping_sub(note.when) == 1) {
+            let (who, other) = (note.who.slot, note.other.slot);
+            if note.what == chronicle::SUSPECTED {
+                warming.push(((who, other), felt.suspects.saturating_neg()));
+            } else if note.what == chronicle::ACCUSED {
+                for &(slot, _, _) in others.iter().filter(|it| it.0 != who && living(it.0)) {
+                    let dear = slot == other || warmth(slot, other) >= fond;
+                    let much = if dear { felt.abhors } else { felt.abhors / 5 };
+                    warming.push(((slot, who), much.saturating_neg()));
                 }
             }
         }

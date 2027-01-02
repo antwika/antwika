@@ -36,6 +36,7 @@ impl CpuKernel for Soiling {
                 .collect()
         };
         let (soil, water) = (on(reading.soil), on(reading.puddle));
+        let pools = on(reading.pool);
         let mut bleeds: BTreeMap<u32, u32> = BTreeMap::new();
         for (part, words) in entries(reading.wound) {
             let wound = Wound::read(words);
@@ -79,10 +80,16 @@ impl CpuKernel for Soiling {
             };
             let fight = fights.get(&slot).filter(|it| it.ended == 0);
             let into = Into {
-                at: mind.working.then_some(mind.task),
+                // Kept from going to the water, as one that cannot walk is, it wipes
+                // itself where it is (D-697).
+                at: (mind.working || mind.task == WASH && !steps).then_some(mind.task),
                 blood: steps && blood.contains(&at),
                 soil: steps && soil.contains(&at),
                 water: water.contains(&at),
+                by_pool: mind.task == WASH
+                    && pools
+                        .iter()
+                        .any(|&(x, y, z)| z == at.2 && x.abs_diff(at.0).max(y.abs_diff(at.1)) <= 1),
                 bleeds: bleeds.get(&slot).copied().unwrap_or(0),
                 hit: hit(slot),
                 hits: fight.is_some_and(|it| hit(it.foe.slot)),

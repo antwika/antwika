@@ -448,7 +448,9 @@ fn a_death_is_found_by_who_sees_it_and_told_to_those_who_do_not() {
     assert!(sets_out, "to tell it");
     let (world, told) = base.play_until(900, |world| loss(world, far, body).is_some());
     assert!(told);
-    assert_eq!(loss(&world, far, body).unwrap()[8], near, "by the second");
+    // By the second, or by another that had learned of it.
+    let by = loss(&world, far, body).unwrap()[8];
+    assert!(by == near || loss(&world, by, body).is_some(), "{by}");
 }
 
 #[test]

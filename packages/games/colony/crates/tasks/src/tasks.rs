@@ -176,6 +176,11 @@ fn mind<'a>(
         let (width, height) = (tuned_i32("width")?, tuned_i32("height")?);
         // Whether the top level lies under the open sky (D-463).
         let sky = tuned_i32("sky")? != 0;
+        // Winter in the open (D-662): what its cold, and ice on a pool, weigh.
+        let winter = colony_core::season::over(tuned("sky")?, tuned("season_lasts")?, tick)
+            .is_some_and(|(season, _)| season == colony_core::season::WINTER);
+        let (cold_shy, ice_shy) = (tuned_i32("cold_shy")?, tuned_i32("ice_shy")?);
+        let warm_worn = tuned_u32("warm_worn")?;
         // What weighs in a choice (D-103).
         let (inertia, distance) = (tuned_i32("inertia")?, tuned_i32("distance")?);
         // Whether a task taken up is kept to till it is done (D-482).
@@ -197,7 +202,9 @@ fn mind<'a>(
         let drag_every = tuned_u32("drag_every")?;
         let (attend_from, wake_lasts) = (tuned_u32("attend_from")?, tuned_u32("wake_lasts")?);
         let stand_by = tuned_u32("stand_by")?;
+        let ward_reach = tuned_u32("ward_reach")?;
         let prowl_spell = tuned_u32("prowl_spell")?;
+        let (bolt_far, scents_from) = (tuned_i32("bolt_far")?, tuned_u32("scents_from")?);
         let (scent_spell, scent_odds) = (tuned_u32("scent_spell")?, tuned_u32("scent_odds")?);
         let (wary, bold) = (tuned_u32("wary")?, tuned_u32("bold")?);
         // How long what is heard is acted on, how far one lying spent is
@@ -2070,6 +2077,23 @@ fn mind<'a>(
                     .entity(kind)
                     .is_some_and(|entity| reading.sprouts.get(entity).is_some())
         };
+        // The ground about the hospital beds (D-653): no food is left lying
+        // there, nor anything growing, but what comes up on a plot not dug up
+        // yet.
+        let hospital: BTreeSet<Spot> = {
+            let beds: Vec<Spot> = reading
+                .hospital
+                .slots
+                .iter()
+                .filter_map(|&bed| place_of(bed))
+                .collect();
+            let mut round = colony_core::district::round_beds(&beds, ward_reach);
+            for plot in reading.soil.slots.iter().filter_map(|&plot| place_of(plot)) {
+                round.remove(&plot);
+            }
+            round
+        };
+        let by_the_hurt = |item: u32, at: Spot| hospital.contains(&at) && catalogue.edible(item);
         // Nothing a dwarf owns (D-167).
         let loads = || {
             common.loads.get_or_init(|| {
@@ -2081,7 +2105,7 @@ fn mind<'a>(
                         // Off a stockpile, only what a torch burns, for one
                         // that wants it (D-483), and what lies on a pile
                         // for any while its own has room (D-493).
-                        (material(kind) || stock().stows(kind))
+                        (material(kind) || stock().stows(kind) || by_the_hurt(item, at))
                             && (!piles.contains(&at)
                                 || (burns(kind) && torch_wants.is_some())
                                 || stock().misplaced(at, kind, catalogue.stacks(kind)))
@@ -2090,6 +2114,7 @@ fn mind<'a>(
                     // Wild, only to a workshop's store that takes it.
                     .filter(|&(_, at, kind)| {
                         !wild(kind, at)
+                            || hospital.contains(&at)
                             || store_for(kind).is_some_and(|(store, _)| room_for_input(store, kind))
                     })
                     // Not the blocks carried to a site for it (D-320), nor
@@ -2161,6 +2186,14 @@ fn mind<'a>(
         // level when none has rock it can reach: with a plan, its first
         // miner, or else its architect; without, the first that lives.
         let level_of = |slot: u32| walkers.get(slot).map_or(0, |words| Walker::read(words).z);
+        let stands_at = |slot: u32| {
+            let walker = walkers.get(slot).map(Walker::read);
+            walker.map(|it| (it.x, it.y, it.z))
+        };
+        let sleeps = |slot: u32| {
+            let rest = rests.get(slot).map(Rest::read);
+            rest.is_some_and(|it| it.asleep)
+        };
         // With a plan, a miner opens the way, so that the architect is
         // free to draft the next corridor to ore; with none, the
         // architect (D-151).
@@ -2287,6 +2320,32 @@ fn mind<'a>(
             .iter()
             .filter(|it| it.what == 0)
             .map(|it| it.at.slot)
+            .collect();
+        // The sites whose work is done and that could not be finished (D-709):
+        // something is in the way. They are let be, and tried again now and then;
+        // and where one shuts somebody in, nobody stands about by it meanwhile.
+        let (build_work, fit_work) = (tuned_u32("build_work")?, tuned_u32("fit_work")?);
+        let held_up: BTreeSet<u32> = {
+            let now_at = entries(reading.crafting)
+                .map(|(_, words)| Crafting::read(words))
+                .filter(|job| craft::held_up(job.progress, job.needs))
+                .map(|job| job.on.slot);
+            let left = left_begun.iter().filter_map(|it| {
+                let mark = reading.mark.get(it.at.slot).map(Mark::read)?;
+                let soon = [FIT_MARK, PIPE_MARK, PLOT_MARK].contains(&mark.kind);
+                let needs = if soon { fit_work } else { build_work };
+                let needs = needs.saturating_mul(craft::PACE);
+                craft::held_up(it.progress, needs).then_some(it.at.slot)
+            });
+            now_at.chain(left).collect()
+        };
+        let in_the_way: BTreeSet<Spot> = marks
+            .iter()
+            .filter(|(mark, kind, _)| held_up.contains(mark) && craft::SHUTS.contains(&kind.kind))
+            .flat_map(|&(.., (x, y, z))| {
+                let about = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (dx, dy)));
+                about.map(move |(dx, dy)| (x.saturating_add(dx), y.saturating_add(dy), z))
+            })
             .collect();
         // The recipes as every dwarf weighs them alike, worked out once
         // (D-137): those making each kind; what each workshop's store holds
@@ -3496,8 +3555,17 @@ fn mind<'a>(
             })
             .map(|((_, kind), _)| kind)
             .collect();
+        // And whatever lies by the hurt goes before the rest (D-653).
+        let by_beds: BTreeSet<u32> = loads
+            .iter()
+            .filter(|(_, at, _)| hospital.contains(at))
+            .map(|&(item, ..)| item)
+            .collect();
         let load_want = |item: u32, kind: u32| -> i32 {
-            let part = if part_kinds.contains(&kind) || gear_makings.contains(&kind) {
+            let part = if by_beds.contains(&item)
+                || part_kinds.contains(&kind)
+                || gear_makings.contains(&kind)
+            {
                 1000
             } else {
                 0
@@ -3653,24 +3721,30 @@ fn mind<'a>(
             .filter_map(|&slot| where_lies(slot))
             .collect();
         // The colony's dead, not at rest yet, each with where it lies and
-        // the grave marked for one on its level (D-524), the nearest, if it
-        // is not there already.
-        let graves: Vec<Spot> = marks
+        // the grave marked for it (D-524), on whatever level that is: the one
+        // it lies in, or the first nobody lies in, each its own (D-695).
+        let graves: BTreeSet<Spot> = marks
             .iter()
             .filter(|(_, mark, _)| mark.kind == GRAVE_MARK)
             .map(|&(_, _, at)| at)
             .collect();
-        let unburied: BTreeMap<u32, (Spot, Option<Spot>)> = dwarves
+        let the_dead: Vec<(u32, Spot)> = dwarves
             .slots
             .iter()
             .filter(|&&slot| reading.species.get(slot).is_none() && !alive_now.lives(slot))
             .filter(|&&slot| reading.buried.get(slot).is_none())
             .filter_map(|&slot| {
                 let walker = Walker::read(walkers.get(slot)?);
-                let lies = (walker.x, walker.y, walker.z);
-                let far = |at: &Spot| at.0.abs_diff(lies.0).max(at.1.abs_diff(lies.1));
-                let here = graves.iter().copied().filter(|at| at.2 == lies.2);
-                Some((slot, (lies, here.min_by_key(|at| (far(at), *at)))))
+                Some((slot, (walker.x, walker.y, walker.z)))
+            })
+            .collect();
+        let filled: BTreeSet<Spot> = the_dead.iter().map(|&(_, lies)| lies).collect();
+        let mut open = graves.iter().copied().filter(|at| !filled.contains(at));
+        let unburied: BTreeMap<u32, (Spot, Option<Spot>)> = the_dead
+            .iter()
+            .map(|&(slot, lies)| {
+                let own = graves.contains(&lies).then_some(lies);
+                (slot, (lies, own.or_else(|| open.next())))
             })
             .collect();
         // Every dwarf as it was: where, at what, working or not, and whom
@@ -3717,6 +3791,29 @@ fn mind<'a>(
         // leisure or with nothing to do, or missing company itself.
         let brawling = colony_core::melee::brawling(reading.fighter);
         let bystanders = colony_core::melee::bystanders(reading.witness);
+        // Those a fight shook (D-658), and those after a thief (D-657).
+        let shaken = colony_core::melee::shaken(reading.shaken);
+        let robbed = colony_core::melee::after(reading.reckoning, now);
+        // And those that plot to kill another (D-693).
+        let plots = colony_core::plot::plots(reading.plot);
+        // Who stands where, that none stands on another who need not (D-651):
+        // one asleep is at its place as one at work is.
+        let standing = colony_core::tasks::aside::Standing::of(
+            dwarves
+                .entries()
+                .filter(|&(slot, _)| alive_now.lives(slot))
+                .filter_map(|(slot, words)| {
+                    let walker = Walker::read(walkers.get(slot)?);
+                    let at = (walker.x, walker.y, walker.z);
+                    let mut to = Destination::read(value_mut(destinations, slot)?);
+                    let asleep = rests
+                        .get(slot)
+                        .is_some_and(|words| Rest::read(words).asleep);
+                    to.set |= asleep;
+                    Some((slot, at, to, asleep || Mind::read(words).working))
+                }),
+        )
+        .clear_of(in_the_way);
         let talkers: BTreeMap<u32, Talker> = dwarves
             .entries()
             .filter(|&(slot, _)| alive_now.lives(slot))
@@ -3736,6 +3833,7 @@ fn mind<'a>(
                     || words::tasks::URGENT.contains(&mind.task);
                 let between = lonely && !kept;
                 let talker = Talker {
+                    at_work: mind.working && words::tasks::WORK.contains(&mind.task),
                     task: mind.task,
                     aid: mind.aid,
                     free: !asleep && mind.task != SLEEP && (idle || between),
@@ -3788,6 +3886,48 @@ fn mind<'a>(
         // whom it is after; and where each has its lair.
         let beasts: BTreeMap<u32, Beast> = entries(reading.beast)
             .map(|(slot, words)| (slot, Beast::read(words)))
+            .collect();
+        // Where a creature lives (D-538): its cavern; or, of none, all the land
+        // under the open sky (D-663).
+        let lair_of = |beast: &Beast| {
+            let open = || Cavern {
+                x: width.div_euclid(2),
+                y: height.div_euclid(2),
+                z: 0,
+                rx: width,
+                ry: height,
+                high: 1,
+                ..Cavern::default()
+            };
+            match reading.cavern.get(beast.home.slot).map(Cavern::read) {
+                None if beast.home == Entity::NONE => Some(open()),
+                lair => lair,
+            }
+        };
+        // The timid ones of each place (D-663), where each is.
+        let timid: Vec<(u32, Spot, Entity)> = beasts
+            .iter()
+            .filter(|&(&slot, beast)| beast.sees > 0 && beast.harm == 0 && alive_now.lives(slot))
+            .filter_map(|(&slot, beast)| {
+                let walker = Walker::read(walkers.get(slot)?);
+                Some((slot, (walker.x, walker.y, walker.z), beast.home))
+            })
+            .collect();
+        // And the lights that burn: torches, and lamps carried.
+        let burning: Vec<Spot> = entries(reading.light)
+            .filter(|(_, words)| Light::read(words).fuel > 0)
+            .filter_map(|(slot, _)| {
+                let walker = walkers.get(slot).map(Walker::read);
+                let carried = walker.map(|walker| (walker.x, walker.y, walker.z));
+                let stood = || {
+                    tiles
+                        .get(slot)
+                        .map(Tile::read)
+                        .map(|tile| (tile.x, tile.y, tile.z))
+                };
+                carried.or_else(stood)
+            })
+            .filter(|_| !beasts.is_empty())
             .collect();
         let after: Vec<(u32, Spot, u32)> = beasts
             .iter()
@@ -3913,7 +4053,8 @@ fn mind<'a>(
         // The living with a wound that wants tending, and where (D-427):
         // a deep cut or a broken bone not tended; whether it has been
         // looked at, and the role that treats it (D-428), of its worst.
-        let mut worst: BTreeMap<u32, Wound> = BTreeMap::new();
+        // One that is grave, a cut of the heart or the head, before all (D-645).
+        let mut worst: BTreeMap<u32, (bool, Wound)> = BTreeMap::new();
         for (&part, words) in reading
             .wound
             .slots
@@ -3921,12 +4062,16 @@ fn mind<'a>(
             .zip(reading.wound.values.chunks(Wound::WORDS))
         {
             let wound = Wound::read(words);
-            if colony_core::injury::needs_tending(wound.kind)
+            let vital = reading.vital.get(part).is_some();
+            let grave = colony_core::injury::grave(wound.kind, vital);
+            if (grave || colony_core::injury::needs_tending(wound.kind))
                 && !wound.tended
                 && let Some(body) = links.body(part)
             {
-                let had = worst.entry(body).or_insert(wound);
-                *had = if wound.kind > had.kind { wound } else { *had };
+                let had = worst.entry(body).or_insert((grave, wound));
+                if (grave, wound.kind) > (had.0, had.1.kind) {
+                    *had = (grave, wound);
+                }
             }
         }
         // Those with a wound that will not heal of itself, not yet healed,
@@ -3939,29 +4084,37 @@ fn mind<'a>(
             .filter(|&(_, words)| colony_core::injury::wants_bed(&Wound::read(words)))
             .filter_map(|(&part, _)| links.body(part))
             .collect();
-        let wounded: Vec<(u32, (i32, i32), bool, u32)> = worst
+        let wounded: Vec<Wounded> = worst
             .into_iter()
             // None of the wild (D-584): a healer bled out on its way to bandage
             // the creature that had mauled it.
             .filter(|&(body, _)| living(body) && reading.species.get(body).is_none())
-            .filter_map(|(body, wound)| {
+            .filter_map(|(body, (grave, wound))| {
                 let (_, at) = where_lies(body)?;
                 Some((
                     body,
                     at,
-                    wound.known,
+                    wound.known || grave,
                     colony_core::injury::treated_by(wound.kind),
+                    grave,
                 ))
             })
             .collect();
         // Those a healer or a diagnostician goes to.
-        let healed: Vec<u32> = dwarves
-            .values
-            .chunks(Mind::WORDS)
-            .map(Mind::read)
-            .filter(|dwarf| dwarf.task == HEAL || dwarf.task == DIAGNOSE)
-            .map(|dwarf| dwarf.aid.slot)
+        let healed: Vec<(u32, u32)> = dwarves
+            .entries()
+            .map(|(slot, words)| (slot, Mind::read(words)))
+            .filter(|(_, dwarf)| dwarf.task == HEAL || dwarf.task == DIAGNOSE)
+            .map(|(slot, dwarf)| (slot, dwarf.aid.slot))
             .collect();
+        // How far one is from another, a level as far as it is to climb (D-645).
+        let between = |one: u32, other: u32| {
+            let at = |slot: u32| others.get(&slot).copied().unwrap_or_default();
+            let (a, b) = (at(one), at(other));
+            let down = level_of(one).abs_diff(level_of(other));
+            let up = down.saturating_mul(level_climb.unsigned_abs());
+            a.0.abs_diff(b.0).max(a.1.abs_diff(b.1)).saturating_add(up)
+        };
         // Sowing (D-454): the tree a seed's kind plants; while a barrel
         // has room for lamp oil and the colony has fewer trees of what is
         // pressed for it, sown or grown, than a `grove_share`th of its
@@ -5208,9 +5361,20 @@ fn mind<'a>(
             let with = (dwarf.task == CHAT && calls(dwarf.aid.slot))
                 .then(|| Some((dwarf.aid.slot, *others.get(&dwarf.aid.slot)?)))
                 .flatten();
+            // One it is fond of that a fight shook, to comfort it (D-658).
+            let shook = || {
+                let all = shaken.iter().filter(|(_, it)| it.most >= MOVING);
+                all.filter(|&(&other, _)| {
+                    let free = talkers.get(&other).is_some_and(|it| it.free);
+                    free && warmth(slot, other) >= fond && fellow(other)
+                })
+                .max_by_key(|&(&other, it)| (it.depth, other))
+                .and_then(|(&other, _)| Some((other, *others.get(&other)?)))
+            };
             let friend = with
                 .or_else(caller)
                 .or_else(courted)
+                .or_else(shook)
                 .or_else(|| company_on(true, true))
                 .or_else(|| company_on(false, true))
                 // Missing company, with nobody it likes, it puts up with one
@@ -5816,7 +5980,19 @@ fn mind<'a>(
                     many(mop_held.most.saturating_sub(mop_held.amount)),
                 ),
                 (sensors::FEET_WET, many(feet_wet)),
+                // What sticks to it, to wash off (D-644).
+                (sensors::WASHING, so(dwarf.task == WASH)),
+                (
+                    sensors::STAINS,
+                    many(
+                        reading
+                            .grime
+                            .get(slot)
+                            .map_or(0, |words| colony_core::grime::stains(Grime::read(words))),
+                    ),
+                ),
                 (sensors::OUTSIDE, so(level == 0)),
+                (sensors::WINTER, so(winter)),
                 (
                     sensors::LOAD,
                     many(u32::try_from(links.borne(slot, &weigh)).unwrap_or(u32::MAX)),
@@ -5980,9 +6156,26 @@ fn mind<'a>(
                     .kind(thing)
                     .map_or(0, |kind| nature::liking(nature, kind))
             };
+            // What going out in winter's cold weighs with a dwarf, the more the
+            // less it has on, as a walk does (D-662).
+            let bare = colony_core::season::cold(
+                winter && reading.species.get(slot).is_none(),
+                worn_on
+                    .iter()
+                    .filter(|&&on| colony_core::season::warms(on))
+                    .count(),
+                warm_worn,
+            );
+            let chill = many(bare)
+                .saturating_mul(cold_shy)
+                .checked_div(many(warm_worn))
+                .unwrap_or(0);
+            let chilled = |z: i32| if z == 0 { chill } else { 0 };
             let place = |set: u32, at: (i32, i32), first: bool, aid: u32, more: &[(u32, i32)]| {
                 let mut senses: PlaceSenses = [0; place_sensors::NAMES.len()];
-                sense(&mut senses, place_sensors::AWAY, away(at));
+                let on = if first { 0 } else { level };
+                let far = away(at).saturating_add(chilled(on));
+                sense(&mut senses, place_sensors::AWAY, far);
                 sense(
                     &mut senses,
                     place_sensors::CLIMB,
@@ -6004,6 +6197,8 @@ fn mind<'a>(
             let place_on = |set: u32, (x, y, z): Spot, aid: u32, more: &[(u32, i32)]| {
                 let mut there = place(set, (x, y), false, aid, more);
                 there.level = z;
+                let far = away((x, y)).saturating_add(chilled(z));
+                sense(&mut there.senses, place_sensors::AWAY, far);
                 let climb = i32::try_from(level.abs_diff(z))
                     .unwrap_or(i32::MAX)
                     .saturating_mul(level_climb)
@@ -6215,19 +6410,22 @@ fn mind<'a>(
                         .saturating_mul(distance);
                     let mut senses = sensed(thing, at, z);
                     senses.push((place_sensors::CLIMB, up));
+                    senses.push((place_sensors::AWAY, away(at).saturating_add(chilled(z))));
                     let mut there = place(gathered.set, at, false, aid(thing), &senses);
                     there.level = z;
                     there
                 }));
                 weighed.extend(found.into_iter().map(|(thing, at, first)| {
-                    place(
-                        gathered.set,
-                        at,
-                        first,
-                        aid(thing),
-                        // On the surface, if `first`, a climb away.
-                        &sensed(thing, at, if first { 0 } else { level }),
-                    )
+                    // On the surface, if `first`, a climb away.
+                    let z = if first { 0 } else { level };
+                    let mut senses = sensed(thing, at, z);
+                    // Frozen over, it is sooner drunk of elsewhere (D-662).
+                    let wild = |words| !Pool::read(words).clean;
+                    if winter && z == 0 && reading.pool.get(thing).is_some_and(wild) {
+                        let far = away(at).saturating_add(chilled(0)).saturating_add(ice_shy);
+                        senses.push((place_sensors::AWAY, far));
+                    }
+                    place(gathered.set, at, first, aid(thing), &senses)
                 }));
             }
             weighed.extend(can_buy.map(|(at, cost)| {
@@ -6260,19 +6458,31 @@ fn mind<'a>(
             }));
             // A wound another has that wants tending, where it is, the
             // healer's (D-427).
-            weighed.extend(wounded.iter().map(|&(other, at, known, treater)| {
+            weighed.extend(wounded.iter().map(|&(other, at, known, treater, grave)| {
                 let held = role_of(slot);
                 let senses = [
                     (place_sensors::SAME_LEVEL, so(level_of(other) == level)),
                     (place_sensors::NOT_ME, so(other != slot)),
                     (
                         place_sensors::FREE,
-                        so(dwarf.aid.slot == other || !healed.contains(&other)),
+                        // To one that bleeds to death another goes too, if it is
+                        // much the nearer (D-645).
+                        so(dwarf.aid.slot == other
+                            || !healed.iter().any(|&(healer, of)| {
+                                let nearer = between(slot, other).saturating_add(NEARER)
+                                    < between(healer, other);
+                                of == other && !(grave && nearer)
+                            })),
                     ),
                     // Looked at, and whether this dwarf treats it or looks
                     // at it (D-428).
                     (place_sensors::KNOWN, so(known)),
-                    (place_sensors::TREATS, so(trades::holds(held, treater))),
+                    // What is grave anyone does (D-645).
+                    (
+                        place_sensors::TREATS,
+                        so(grave || trades::holds(held, treater)),
+                    ),
+                    (place_sensors::GRAVE, so(grave)),
                     (
                         place_sensors::DIAGNOSES,
                         so(trades::holds(held, roles::DIAGNOSTICIAN)),
@@ -6691,7 +6901,7 @@ fn mind<'a>(
                         // By one that knows of it (D-532).
                         weighed_open
                             && knows_dead.contains(&(slot, **body))
-                            && grave.is_some_and(|grave| grave != *lies)
+                            && grave.is_some_and(|grave| grave != *lies && reaches(grave))
                             && reaches(*lies)
                     })
                     .map(|(&body, &(lies, _))| {
@@ -6706,12 +6916,7 @@ fn mind<'a>(
             // Somewhere in its cavern a creature goes, by lot, for a spell: the
             // first floor of a few draws it can walk to, near its level
             // (D-538).
-            if let Some(lair) = beasts
-                .get(&slot)
-                .filter(|_| weighed_open)
-                .and_then(|beast| reading.cavern.get(beast.home.slot))
-                .map(Cavern::read)
-            {
+            if let Some(lair) = beasts.get(&slot).filter(|_| weighed_open).and_then(lair_of) {
                 let spell = u64::from(now.checked_div(prowl_spell.max(1)).unwrap_or(0));
                 let draw = |nth: u32, wide: i32| {
                     let span = u32::try_from(wide.max(0)).unwrap_or(0);
@@ -6740,7 +6945,7 @@ fn mind<'a>(
             // A fierce creature's prey: the nearest dwarf it sees by its lair,
             // awake or not (D-539).
             if let Some(beast) = beasts.get(&slot).filter(|beast| beast.fierce) {
-                let lair = reading.cavern.get(beast.home.slot).map(Cavern::read);
+                let lair = lair_of(beast);
                 // In sight; or, in a spell by lot, by the scent of it anywhere
                 // in its cavern, up and down its stairs.
                 let spell = now.checked_div(scent_spell.max(1)).unwrap_or(0);
@@ -6749,7 +6954,7 @@ fn mind<'a>(
                     == Some(0);
                 let near = |&(x, y, z): &Spot| {
                     let far = x.abs_diff(here.0).max(y.abs_diff(here.1));
-                    scents || (z == level && far <= beast.sees)
+                    (scents && beast.sees >= scents_from) || (z == level && far <= beast.sees)
                 };
                 let prey = others
                     .iter()
@@ -6761,6 +6966,58 @@ fn mind<'a>(
                     })
                     .min_by_key(|&(other, (x, y, _))| (away((x, y)), other));
                 weighed.extend(prey.map(|(other, at)| place_on(places::PREY, at, other, &[])));
+            }
+            // What the rest of them go to, or from (D-663).
+            if let Some(beast) = beasts.get(&slot).filter(|beast| beast.sees > 0) {
+                let far =
+                    |(x, y, _): Spot, from: (i32, i32)| x.abs_diff(from.0).max(y.abs_diff(from.1));
+                let sees = |at: Spot| at.2 == level && far(at, here) <= beast.sees;
+                let about = |(x, y): (i32, i32), wide: i32, nth: u32| {
+                    let spell = u64::from(now.checked_div(NOT_LONG).unwrap_or(0));
+                    let draw = random_u32(seed, spell, slot, nth.wrapping_add(200));
+                    let span = wide.unsigned_abs().saturating_mul(2).saturating_add(1);
+                    let off = |draw: u32| {
+                        i32::try_from(draw.checked_rem(span).unwrap_or(0))
+                            .unwrap_or(0)
+                            .saturating_sub(wide)
+                    };
+                    let to = (
+                        x.saturating_add(off(draw & 0xffff)),
+                        y.saturating_add(off(draw >> 16)),
+                    );
+                    let on = ground.get(&level)?.grid.open(to);
+                    (on && reaches((to.0, to.1, level))).then_some((to.0, to.1, level))
+                };
+                // Of what bites, and of any dwarf: as far from the nearest as it
+                // can get in one bound.
+                let scare = (beast.harm == 0)
+                    .then(|| {
+                        let dwarf = |&(&other, _): &(&u32, &(i32, i32))| {
+                            let bites = beasts.get(&other).is_some_and(|it| it.harm > 0);
+                            (bites || reading.species.get(other).is_none()) && living(other)
+                        };
+                        let them = others.iter().filter(dwarf);
+                        let them = them.map(|(&other, &(x, y))| (x, y, level_of(other)));
+                        them.filter(|&at| sees(at))
+                            .min_by_key(|&at| (far(at, here), at))
+                    })
+                    .flatten();
+                let covert = scare.and_then(|(x, y, _)| {
+                    let spots = (0..HAUNT_DRAWS).filter_map(|nth| about(here, bolt_far, nth));
+                    spots.max_by_key(|&at| (far(at, (x, y)), at))
+                });
+                weighed.extend(covert.map(|at| place_on(places::COVERTS, at, u32::MAX, &[])));
+                let quarry = timid.iter().filter(|_| beast.harm > 0 && !beast.fierce);
+                let quarry = quarry
+                    .filter(|&&(_, at, home)| home == beast.home && sees(at) && reaches(at))
+                    .min_by_key(|&&(other, at, _)| (far(at, here), other));
+                weighed
+                    .extend(quarry.map(|&(_, at, _)| place_on(places::QUARRY, at, u32::MAX, &[])));
+                let lit = burning.iter().copied().filter(|&at| sees(at));
+                let glow = lit.min_by_key(|&at| (far(at, here), at));
+                let glow = glow
+                    .and_then(|(x, y, _)| (0..HAUNT_DRAWS).find_map(|nth| about((x, y), 1, nth)));
+                weighed.extend(glow.map(|at| place_on(places::GLOWS, at, u32::MAX, &[])));
             }
             // And a dwarf's foes: the nearest that is after one of them; and
             // the nearest stair away from it (D-539).
@@ -7514,6 +7771,19 @@ fn mind<'a>(
                         && (z == level
                             || (levels_reached.contains(&z) && levels_reached.contains(&level)))
                 })
+                // Nor one held up, but for a try now and then, which one on its way
+                // to it makes (D-709).
+                .filter(|&&(mark, _, site)| {
+                    let tries = || {
+                        let at_it = reading.crafting.get(slot).map(Crafting::read);
+                        let at_it = at_it.is_some_and(|job| job.on.slot == mark);
+                        // What lies there it has to take off first.
+                        let lies = loose.iter().any(|&(_, at, _)| at == site);
+                        let on_its_way = dwarf.aid.slot == mark && !at_it;
+                        craft::tried_again(mark, lies, now) && (lies || !at_it) || on_its_way
+                    };
+                    !held_up.contains(&mark) || tries()
+                })
                 .filter(|&&(mark, kind, at)| {
                     to_build_at(kind.kind)
                         && drawn_by.get(&mark).is_none_or(|&by| by == slot)
@@ -7585,10 +7855,11 @@ fn mind<'a>(
                     .iter()
                     .filter(|_| planning && worker.is_some())
                     .filter_map(|&&(mark, kind, (x, y, z))| {
-                        let stand = (-1..=1)
-                            .flat_map(|dy| {
-                                (-1..=1).map(move |dx| (x.saturating_add(dx), y.saturating_add(dy)))
-                            })
+                        // Straight beside it before across a corner from it
+                        // (D-669).
+                        let stand = about((x, y))
+                            .into_iter()
+                            .chain([(x, y)])
                             // Not on any site or bed's place of the plan, where
                             // it would stand in another's way.
                             // And one it can walk to (D-490): it stood before
@@ -8062,7 +8333,16 @@ fn mind<'a>(
             // Thinking, it weighs its choices and writes what it chose;
             // acting, it takes what it chose the tick before (D-131).
             if think {
-                let choices = weighing.choices(policy, &settings);
+                let mut choices = weighing.choices(policy, &settings);
+                // With a fight on its mind (D-658, D-660).
+                let own = shaken.get(&slot);
+                let foe = own.and_then(|it| stands_at(it.foe.slot));
+                colony_core::melee::weighs(
+                    &mut choices,
+                    own.map(|it| (it, foe)),
+                    &|other| shaken.get(&other).map_or(0, |it| it.depth),
+                    &|other| warmth(slot, other) >= fond,
+                );
                 // What it weighs against is what it will be doing when what
                 // it chooses is carried out: what it chose last, unless it is
                 // busy; weighed against what it does now, a choice and the
@@ -8169,9 +8449,13 @@ fn mind<'a>(
             // and all but one turned round. One at such a task already
             // keeps it; else by turns, as the tick has it, since the one
             // whose turn it is may be busy.
+            // But to one hurt the nearest (D-645).
             let turn = |slot: u32| {
-                slot.wrapping_mul(TURNS)
-                    .wrapping_add(now.wrapping_mul(TURNS))
+                let far = (chosen.task == HEAL).then(|| between(slot, chosen.aid));
+                let turn = slot
+                    .wrapping_mul(TURNS)
+                    .wrapping_add(now.wrapping_mul(TURNS));
+                (far, turn)
             };
             // At this very job, not another of its kind (D-496): one hauling
             // something else, with this load in mind next, kept it from all
@@ -8192,10 +8476,83 @@ fn mind<'a>(
                             its.ready
                                 && its.choice().same(&chosen)
                                 && its.aid == chosen.aid
-                                && (at_it(other) || turn(other) < turn(slot))
+                                && ((at_it(other) && chosen.task != HEAL)
+                                    || turn(other) < turn(slot))
                         })
                 });
             let chosen = if outrun { doing } else { chosen };
+            let free = !busy
+                && !pressed
+                && !brawling.contains_key(&slot)
+                && !sleeps(slot)
+                && reading.species.get(slot).is_none()
+                && !words::tasks::URGENT.contains(&chosen.task);
+            // A fight over, it goes away from there first of all (D-660); and one that
+            // knows who stole from it, and has that one in reach, goes for it (D-657).
+            let gets_away = shaken
+                .get(&slot)
+                .filter(|it| free && it.off == 0 && it.foe != Entity::NONE);
+            let to = gets_away.and_then(|it| {
+                let on = doing.at.filter(|_| doing.task == LEAVE);
+                on.or_else(|| {
+                    let from = (it.x, it.y, it.z);
+                    let open = |at: (i32, i32)| {
+                        grid.open(at) && reachable(at) && !others.values().any(|&it| it == at)
+                    };
+                    colony_core::melee::refuge(
+                        (here.0, here.1, level),
+                        from,
+                        stands_at(it.foe.slot),
+                        &open,
+                    )
+                })
+                .map(|at| (LEAVE, at, it.foe.slot))
+            });
+            let thief = robbed.get(&slot).filter(|_| free).and_then(|it| {
+                let thief = it.of.slot;
+                let at = stands_at(thief).filter(|at| at.2 == level)?;
+                let fit = living(thief) && !brawling.contains_key(&thief) && !sleeps(thief);
+                let near = at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)) <= CHASES;
+                (fit && near && reachable((at.0, at.1))).then_some((FIGHT, (at.0, at.1), thief))
+            });
+            // One that plots to kill another creeps up on it once its chance has come
+            // (D-693): that one asleep or at its work, and nobody else awake near it.
+            let plotted = plots.get(&slot).filter(|it| {
+                free && it.struck == 0 && now >= it.from && alive_now.lives(it.of.slot)
+            });
+            let creeps = plotted.and_then(|it| {
+                use colony_core::plot::{ALONE, STALKS};
+                let of = it.of.slot;
+                let at = stands_at(of).filter(|_| !brawling.contains_key(&of))?;
+                let its = talkers.get(&of)?;
+                let off = |to: (i32, i32)| to.0.abs_diff(at.0).max(to.1.abs_diff(at.1));
+                let alone = !talkers.iter().any(|(&other, it)| {
+                    let by = stands_at(other)
+                        .is_some_and(|to| to.2 == at.2 && off((to.0, to.1)) <= ALONE);
+                    it.awake
+                        && by
+                        && other != slot
+                        && other != of
+                        && reading.species.get(other).is_none()
+                });
+                let busy = !its.awake || its.at_work;
+                let goes = busy && alone && off((here.0, here.1)) <= STALKS && reaches(at);
+                goes.then_some((CREEP, at, of))
+            });
+            let here_on =
+                |(task, at, aid): (u32, (i32, i32), u32)| (task, (at.0, at.1, level), aid);
+            let chosen =
+                to.or(thief)
+                    .map(here_on)
+                    .or(creeps)
+                    .map_or(chosen, |(task, (x, y, z), aid)| Choice {
+                        task,
+                        at: Some((x, y)),
+                        level: z,
+                        aid,
+                        price: 0,
+                        ..chosen
+                    });
             // Done with what it was at, it stands a breath, and only then takes up
             // what it wants most by then (D-544): chosen before, that was often
             // gone, and it was drawn off by every rock at hand. Not for what
@@ -8203,6 +8560,7 @@ fn mind<'a>(
             let can_wait = !chosen.same(&doing)
                 && !pressed
                 && !words::tasks::URGENT.contains(&chosen.task)
+                && chosen.task != CREEP
                 && reading.species.get(slot).is_none();
             let idle = doing.task == MINE && doing.at.is_none();
             let breath = can_wait
@@ -8220,9 +8578,13 @@ fn mind<'a>(
             let sits = stride.is_some_and(|it| it.how == colony_core::feel::SITS);
             // Nor one that nurses what hurts, but to run or fight for its life (D-612).
             let nurses = stride.is_some_and(|it| it.how == colony_core::feel::NURSES);
-            let nurses = nurses && !matches!(chosen.task, FLEE | FIGHT);
-            let gapes = (bystanders.contains_key(&slot) || sits)
-                && !words::tasks::URGENT.contains(&chosen.task);
+            let nurses = nurses && !matches!(chosen.task, FLEE | FIGHT | LEAVE);
+            // Nor one that broods on a fight any work (D-658).
+            let broods = shaken.get(&slot).is_some_and(|it| it.broods(slot, now));
+            let broods = broods && !busy && words::tasks::WORK.contains(&chosen.task);
+            let gapes = (bystanders.contains_key(&slot) || sits || broods)
+                && !words::tasks::URGENT.contains(&chosen.task)
+                && ![LEAVE, CREEP].contains(&chosen.task);
             let gapes = (gapes || nurses) && !pressed;
             let brawls = brawling.contains_key(&slot) || gapes;
             if brawls {
@@ -8362,6 +8724,8 @@ fn mind<'a>(
                     || chosen.task == HUNT
                     || chosen.task == FIGHT
                     || chosen.task == FLEE
+                    || chosen.task == LEAVE
+                    || chosen.task == CREEP
                 {
                     dwarf.aid = thing(chosen.aid);
                 }
@@ -8544,14 +8908,39 @@ fn mind<'a>(
             if dwarf.task == BURY && to_rest.is_none() {
                 stop(&mut dwarf, &mut target, MINE);
             }
+            // Ahead of it by a stair, on the way to its grave, it stands and draws
+            // it along to the stair, and then up or down it (D-696).
+            let stair_between = to_rest.and_then(|(lies, grave)| {
+                let ahead = lies.2.abs_diff(level) == 1
+                    && level.abs_diff(grave.2) < lies.2.abs_diff(grave.2);
+                let near = |&&(x, y, z): &&Spot| {
+                    z == lies.2.min(level)
+                        && x.abs_diff(here.0).max(y.abs_diff(here.1)) <= 2
+                        && x.abs_diff(lies.0).max(y.abs_diff(lies.1)) <= 2
+                };
+                stairs.iter().filter(|_| ahead).find(near)
+            });
             // On another level, to it first (D-539): before, one that died
             // in a cavern nobody was down in was never fetched, and those
             // who would have gone stood still for good.
-            if let Some(((x, y, z), _)) = to_rest.filter(|(lies, _)| lies.2 != level) {
+            if let Some((lies, _)) = to_rest.filter(|(lies, _)| lies.2 != level) {
+                let (x, y, z) = lies;
                 target = Destination {
                     z,
                     ..Destination::to(x, y)
                 };
+                if let Some(&(sx, sy, _)) = stair_between {
+                    target.set = false;
+                    let (dx, dy) = (sx.saturating_sub(x).signum(), sy.saturating_sub(y).signum());
+                    let dz = if (dx, dy) == (0, 0) {
+                        level.saturating_sub(z)
+                    } else {
+                        0
+                    };
+                    let heave = now.checked_rem(drag_every.max(1)) == Some(0);
+                    let shove = Shove { dx, dy, dz };
+                    out.drawn = heave.then_some((dwarf.aid.slot, shove));
+                }
             }
             let to_rest = to_rest.filter(|(lies, _)| lies.2 == level);
             // First what it has on it taken off, beside it (D-534); of a pack
@@ -8613,7 +9002,7 @@ fn mind<'a>(
                         .find(|loss| loss.of.slot == of && loss.missing);
                     (lost.map(|loss| (loss.x, loss.y, loss.z)), 0)
                 }
-                HUNT | FIGHT => {
+                HUNT | FIGHT | CREEP => {
                     let foe = others.get(&of).filter(|_| living(of));
                     (foe.map(|&(x, y)| (x, y, level_of(of))), 1)
                 }
@@ -8628,22 +9017,24 @@ fn mind<'a>(
                     ..Destination::to(x, y)
                 };
                 target.set = !by_goal;
-            } else if [MOURN, NEWS, SEARCH, HUNT, FIGHT].contains(&dwarf.task) {
+            } else if [MOURN, NEWS, SEARCH, HUNT, FIGHT, CREEP].contains(&dwarf.task) {
                 stop(&mut dwarf, &mut target, MINE);
             }
-            let beside_grave = [MOURN, HUNT, FIGHT].contains(&dwarf.task) && by_goal;
+            let beside_grave = [MOURN, HUNT, FIGHT, CREEP].contains(&dwarf.task) && by_goal;
             if let Some((lies, grave)) = to_rest.filter(|_| !stripping) {
-                let (gx, gy, _) = grave;
+                let (gx, gy, gz) = grave;
                 let apart = lies.0.abs_diff(here.0).max(lies.1.abs_diff(here.1));
                 // By the grave with the dead behind it: before, one that
                 // passed the grave on its way there stood at it for good.
-                let at_grave = near((gx, gy), here) && apart <= 2;
-                let (x, y) = if apart <= 1 || at_grave {
-                    (gx, gy)
+                let at_grave = gz == level && near((gx, gy), here) && apart <= 2;
+                target = if apart <= 1 || at_grave {
+                    Destination {
+                        z: gz,
+                        ..Destination::to(gx, gy)
+                    }
                 } else {
-                    (lies.0, lies.1)
+                    on_level((lies.0, lies.1))
                 };
-                target = on_level((x, y));
                 let (tx, ty) = if at_grave { (gx, gy) } else { here };
                 let (dx, dy) = (tx.saturating_sub(lies.0), ty.saturating_sub(lies.1));
                 let left = dx.abs().max(dy.abs());
@@ -8655,6 +9046,7 @@ fn mind<'a>(
                     let shove = Shove {
                         dx: dx.signum(),
                         dy: dy.signum(),
+                        dz: 0,
                     };
                     out.drawn = Some((dwarf.aid.slot, shove));
                 }
@@ -9258,9 +9650,19 @@ fn mind<'a>(
                     .filter(|_| planning && !plan.open && opens_way);
                 let opening_first =
                     planning && (plan.open || stair_mark.is_some()) && Some(slot) == opener;
+                // Not by where it fought, if there is any other (D-660).
+                let shuns = shaken.get(&slot).filter(|it| it.z == level);
+                let elsewhere = || {
+                    let it = shuns?;
+                    let calm = |(x, y): (i32, i32)| it.shuns((x, y, level), None) == 0;
+                    dig(&|tile| calm(tile) && marked(tile, level), false)
+                };
                 let found = may_mine(level, here)
                     .then(|| {
-                        dig(&|tile| ore.contains(&tile) && marked(tile, level), true)
+                        elsewhere()
+                            .or_else(|| {
+                                dig(&|tile| ore.contains(&tile) && marked(tile, level), true)
+                            })
                             .or_else(|| dig(&|tile| marked(tile, level), false))
                     })
                     .flatten()
@@ -9490,17 +9892,7 @@ fn mind<'a>(
                             let kept = Some(kept).filter(|&at| was != ROCK && fits(at));
                             let near_fit = |stand: (i32, i32)| {
                                 kept.map_or_else(
-                                    || {
-                                        (-1..=1)
-                                            .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
-                                            .map(|(dx, dy)| {
-                                                (
-                                                    stand.0.saturating_add(dx),
-                                                    stand.1.saturating_add(dy),
-                                                )
-                                            })
-                                            .find(|&at| at != stand && fits(at))
-                                    },
+                                    || about(stand).into_iter().find(|&at| fits(at)),
                                     // As it was chosen: any of the eight round
                                     // where it stands. Before, only four were,
                                     // and a tile chosen across a corner was
@@ -9519,8 +9911,19 @@ fn mind<'a>(
                                 kept.or_else(|| grid.route(here, fits).map(|(_, at)| at))
                                     .map(|at| (at, at))
                             } else {
-                                grid.route(here, |stand| near_fit(stand).is_some())
-                                    .and_then(|(_, stand)| Some((near_fit(stand)?, stand)))
+                                // Straight beside it, and across a corner from
+                                // it only if it is come to no other way (D-669).
+                                let beside = |stand: (i32, i32)| {
+                                    let at = near_fit(stand)?;
+                                    sides(stand).contains(&at).then_some((at, stand))
+                                };
+                                let found = grid.route(here, |stand| beside(stand).is_some());
+                                let found = found.and_then(|(_, stand)| beside(stand));
+                                found.or_else(|| {
+                                    let near = |stand| near_fit(stand).is_some();
+                                    let (_, stand) = grid.route(here, near)?;
+                                    Some((near_fit(stand)?, stand))
+                                })
                             };
                             // No tile it can reach to open from, as in
                             // the pocket at a stair's foot dug into rock:
@@ -9850,6 +10253,12 @@ fn mind<'a>(
                     // (D-320).
                     so(in_hand.is_some_and(|item| catalogue.is(item, STONE_BLOCK))
                         && stows_blocks(slot)
+                        // With no pack it has nowhere to stow them (D-709): it held
+                        // them out to none, and its hand did nothing else.
+                        && main_pack.is_some()
+                        // What lies on its site goes first (D-709): with no room in
+                        // its pack it stood there with the blocks in hand for good.
+                        && !(arrived && site_litter.is_some())
                         && dwarf.task != HAUL),
                 ),
                 (sensors::WARES, many(ware_worth)),
@@ -10151,7 +10560,7 @@ fn mind<'a>(
                 EAT => eating.is_some(),
                 CHAT => answered && friend_at.is_some_and(|(at, z)| z == level && near(at, here)),
                 CARRY_HELP => helping,
-                MOURN | HUNT | FIGHT => beside_grave,
+                MOURN | HUNT | FIGHT | CREEP => beside_grave,
                 DIRECT | TRY => beside_charge,
                 // With no pick at all, it digs with its bare hands (D-142).
                 MINE => {
@@ -10246,6 +10655,35 @@ fn mind<'a>(
             } else {
                 held_till
             };
+            // With nowhere to go, or come to whom it talks with, it makes room
+            // for another on its tile (D-651): a step to one beside it that
+            // nothing stands on or is to, no farther from whom it is with.
+            // Not one at blows, nor one with a body to draw or a load to share.
+            let held = brawls || [BURY, CARRY_HELP, HUNT, FIGHT, CREEP].contains(&dwarf.task);
+            let with = others
+                .get(&dwarf.aid.slot)
+                .filter(|_| thing(dwarf.aid.slot) == dwarf.aid && level_of(dwarf.aid.slot) == level)
+                .copied()
+                .or(goal.map(|(x, y, _)| (x, y)));
+            let far =
+                |to: (i32, i32)| with.map_or(0, |(x, y)| to.0.abs_diff(x).max(to.1.abs_diff(y)));
+            let steps = (!target.set && !held && walker.wait == 0)
+                .then(|| {
+                    standing.aside(slot, stands, |at| {
+                        let to = (at.0, at.1);
+                        space.free(at)
+                            && grid.open(to)
+                            && !air.contains(&to)
+                            && stands_joined(to, level)
+                            && far(to) <= far(here).max(1)
+                            && (in_cell(at) || !in_cell(stands))
+                    })
+                })
+                .flatten();
+            target.aside = steps.is_some();
+            if let Some((x, y, z)) = steps {
+                (target.x, target.y, target.z) = (x, y, z);
+            }
             dwarf.write(value);
             target.write(target_words);
             out.dwarf = value.to_vec();
@@ -10648,6 +11086,8 @@ struct Talker {
     /// Whether it misses company, and whether it has its fill of it.
     lonely: bool,
     full: bool,
+    /// Whether it is at its work, where that is.
+    at_work: bool,
 }
 
 /// Halfway from `a` to `b`, rounded down: a room's middle (D-331).
@@ -10696,13 +11136,38 @@ pub struct Info<'a> {
     pub intents: Option<ColumnRef<'a>>,
 }
 
+/// One with a wound that wants tending (D-427): who, where, whether it has been looked
+/// at, the role that treats it, and whether it kills unless seen to at once (D-645).
+type Wounded = (u32, (i32, i32), bool, u32, bool);
+
+/// Not tuning: by how many tiles one must be the nearer to one that bleeds to death to
+/// go there beside who goes already (D-645).
+const NEARER: u32 = 6;
+
+/// Not tuning: how shaken by a fight one was that its friends come to (D-658), and how
+/// far off one goes for a thief, in tiles (D-657).
+const MOVING: u32 = 250;
+const CHASES: u32 = 24;
+
 /// Not tuning: how many tiles of its cavern a creature draws before it stays
 /// where it is this spell, each a look or two at the ground (D-538).
 const HAUNT_DRAWS: u32 = 12;
 
+/// Not tuning: how many ticks a creature keeps to where it bolts or flutters
+/// to, before it draws again (D-663).
+const NOT_LONG: u32 = 15;
+
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 111] = [
+const MIND_SETTINGS: [&str; 120] = [
+    "build_work",
+    "fit_work",
+    "bolt_far",
+    "scents_from",
+    "season_lasts",
+    "cold_shy",
+    "ice_shy",
+    "warm_worn",
     "commit",
     "pressing",
     "grove_share",
@@ -10722,6 +11187,7 @@ const MIND_SETTINGS: [&str; 111] = [
     "attend_from",
     "wake_lasts",
     "stand_by",
+    "ward_reach",
     "bury_want",
     "mourn_want",
     "news_want",

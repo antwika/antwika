@@ -4,8 +4,9 @@
 
 use super::toy::{self, BOX, DIM, GOLD, TRACE};
 use super::{BAD, FAINT, Faces, GOOD, INK, Look, eased_in, face, line, popped, rimmed, wide};
-use antwika_gui::{CELL, Rect};
+use antwika_gui::{CELL, Rect, cut};
 use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::tongue::{fill, say};
 
 /// What a body needs, and how full; a hurt part, how well it is and what is wrong
 /// with it; what came between two, when, and whether it was good; an office and
@@ -66,7 +67,7 @@ fn fit(text: &str, room: f32, scale: f32) -> String {
     if antwika_gui::cells(text) <= most {
         return text.to_string();
     }
-    let cut: String = text.chars().take(most.saturating_sub(1)).collect();
+    let cut = cut(text, most.saturating_sub(1));
     format!("{}.", cut.trim_end())
 }
 
@@ -285,7 +286,12 @@ pub(super) fn kit(
         }
         let y = area.y + at as f32 * row;
         let room = if bag.room > 0 {
-            format!("{} ({} of {})", bag.name, bag.inside.len(), bag.room)
+            let with = [
+                ("name", &*bag.name),
+                ("count", &bag.inside.len().to_string()),
+                ("room", &bag.room.to_string()),
+            ];
+            fill("{name} ({count} of {room})", &with)
         } else {
             bag.name.clone()
         };
@@ -376,7 +382,8 @@ pub(super) fn deal(
     }
     for (nth, ((_, name), (_, thing))) in pair.iter().zip(gives).enumerate() {
         if age > 1.0 + nth as f32 * 0.6 {
-            let told = fit(&format!("{name} gives {thing}"), area.w, k);
+            let gives = fill("{name} gives {thing}", &[("name", name), ("thing", thing)]);
+            let told = fit(&gives, area.w, k);
             let y = area.y + area.h - (22.0 - nth as f32 * 11.0) * k;
             overlay.text((middle - wide(&told, k) / 2.0, y), k, INK, &told);
         }
@@ -432,7 +439,7 @@ pub(super) fn body(
     }
     if parts.is_empty() && age > 1.0 {
         let y = area.y + (needs.len() + 1) as f32 * row;
-        overlay.text((left, y), k, GOOD, "not a scratch");
+        overlay.text((left, y), k, GOOD, &say("not a scratch"));
     }
 }
 
@@ -468,7 +475,7 @@ pub(super) fn thread(
         let share = eased_in(age, 0.8, 0.6);
         let y = top + above * k;
         toy::feeling(overlay, ((from, y), (to, y)), value, (k, age), share);
-        let told = value.to_string();
+        let told = format!("{}%", value.abs() / 10);
         let middle = f32::midpoint(from, to);
         let y = if above < 0.0 {
             y - 11.0 * k
@@ -476,7 +483,8 @@ pub(super) fn thread(
             y + 4.0 * k
         };
         if share >= 1.0 {
-            rimmed(overlay, (middle, y), k, ink(value), &told);
+            let tint = if value < 0 { BAD } else { toy::FOND };
+            rimmed(overlay, (middle, y), k, tint, &told);
         }
     }
     let from = area.y + size + 22.0 * k;
@@ -596,12 +604,13 @@ pub(super) fn path(
         let pop = popped(age, 1.6 + at as f32 * 0.15);
         stands(step, place(at, gives.len(), right), size, pop, k);
     }
-    for (told, x) in [("it takes", left), ("it gives", right)] {
-        overlay.text((x - wide(told, k) / 2.0, area.y), k, FAINT, told);
+    for (told, x) in [(say("it takes"), left), (say("it gives"), right)] {
+        overlay.text((x - wide(&told, k) / 2.0, area.y), k, FAINT, &told);
     }
     // How far they have come in all.
     let y = area.y + area.h - 7.0 * k;
-    let told = format!("{done} of {all} ever made here");
+    let with = [("done", &*done.to_string()), ("all", &all.to_string())];
+    let told = fill("{done} of {all} ever made here", &with);
     overlay.text((area.x, y), k, FAINT, &told);
     let from = area.x + wide(&told, k) + 6.0 * k;
     let long = (area.x + area.w - from).max(1.0);
@@ -683,9 +692,9 @@ pub(super) fn vote(
         let middle = (area.x + size * 0.7 + 4.0 * k, y + 4.0 * k + size / 2.0);
         face(overlay, faces, *who, name, middle, size, k, (age, after));
         if holder == Some(*who) && age > after + 0.3 {
-            let told = "in office";
+            let told = say("in office");
             let place = (area.x + size * 1.6 + 22.0 * k, y - 2.0 * k);
-            overlay.text(place, k, GOLD, told);
+            overlay.text(place, k, GOLD, &told);
         }
         let small = size * 0.66;
         let left = area.x + size * 1.6 + 22.0 * k;

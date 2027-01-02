@@ -229,6 +229,35 @@ pub fn density() -> f32 {
     }
 }
 
+/// How many hundredths as large as it would be all is drawn, as whoever looks at it
+/// asked for (D-625); 0 for as it would be.
+static LARGER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Has all panels and their text drawn `hundredths` of as large as they would be
+/// (D-625).
+pub fn set_larger(hundredths: u32) {
+    LARGER.store(hundredths, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How many times as large as it would be all is drawn, as [`set_larger`] said.
+#[must_use]
+pub fn larger() -> f32 {
+    match LARGER.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => 1.0,
+        hundredths => hundredths as f32 / 100.0,
+    }
+}
+
+/// `scale` in whole pixels, sharper, but as it is where another size is asked for:
+/// rounded, a little larger was as large as before.
+fn whole(scale: f32) -> f32 {
+    if (larger() - 1.0).abs() < f32::EPSILON {
+        scale.round()
+    } else {
+        scale
+    }
+}
+
 /// How large the font is drawn, of the size of what it is in (D-473).
 pub const FONT: f32 = 0.85;
 
@@ -239,7 +268,7 @@ pub const FONT: f32 = 0.85;
 pub fn scale(screen: (f32, f32)) -> f32 {
     let scale = unit(screen) * FONT;
     // Whole pixels on a phone, whose text is the smallest: sharper.
-    let scale = if touch() { scale.round() } else { scale };
+    let scale = if touch() { whole(scale) } else { scale };
     scale.max(1.0)
 }
 
@@ -255,14 +284,14 @@ pub fn unit(screen: (f32, f32)) -> f32 {
         .clamp(1.0, LARGEST);
     if touch() {
         // Whole pixels, so that every glyph is as sharp as another.
-        return (steps.max(TOUCH_SCALE) * density).round().max(1.0);
+        return whole(steps.max(TOUCH_SCALE) * density * larger()).max(1.0);
     }
     let steps = if screen.0 > screen.1 {
         steps * WIDE
     } else {
         steps
     };
-    steps * density
+    steps * density * larger()
 }
 
 /// How many cells `character` is wide: one, or two if it is Chinese, Japanese or
@@ -279,6 +308,24 @@ pub fn across(character: char) -> usize {
 #[must_use]
 pub fn cells(text: &str) -> usize {
     text.chars().map(across).sum()
+}
+
+/// As much of `text` as there is room for in `columns` cells.
+#[must_use]
+pub fn cut(text: &str, columns: usize) -> String {
+    let mut left = columns;
+    let fits = text.chars().take_while(|it| {
+        let wide = across(*it);
+        let fits = wide <= left;
+        left = left.saturating_sub(wide);
+        fits
+    });
+    fits.collect()
+}
+
+/// `text` and as many spaces as make it `columns` cells wide.
+fn padded(text: &str, columns: usize) -> String {
+    format!("{text}{}", " ".repeat(columns.saturating_sub(cells(text))))
 }
 
 /// `text` broken into lines of at most `columns` cells, at spaces
@@ -352,7 +399,7 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
     let mut rows = Vec::new();
     let (mut text, mut spans) = (String::new(), Vec::new());
     for (index, tab) in tabs.iter().enumerate() {
-        let word: String = tab.chars().take(columns.saturating_sub(2)).collect();
+        let word = cut(tab, columns.saturating_sub(2));
         let width = cells(&word) + 2;
         let at = cells(&text);
         if at > 0 && at + 1 + width > columns {
@@ -411,8 +458,8 @@ fn gauge_rows(gauges: &[(&String, u16, &String)], columns: usize) -> Vec<(String
             }
             at = 0;
         }
-        let label: String = label.chars().take(lead.saturating_sub(1)).collect();
-        text = format!("{text:<at$}{label:<slot$}");
+        let label = cut(label, lead.saturating_sub(1));
+        text = padded(&text, at) + &padded(&label, slot);
         bars.push((at + lead, at + slot, *fill));
         if fits && note_width > 0 {
             text = format!("{text} {note}");
@@ -834,9 +881,9 @@ fn shortened(text: &str, columns: usize) -> String {
         return text.into();
     }
     if columns < 4 {
-        return text.chars().take(columns).collect();
+        return cut(text, columns);
     }
-    let kept: String = text.chars().take(columns - 3).collect();
+    let kept = cut(text, columns - 3);
     format!("{kept}...")
 }
 
@@ -1028,10 +1075,18 @@ mod tests {
         assert_eq!(laid.links, vec![Some(7), Some(7), Some(7), None]);
         on_screen(&laid, (1179.0, 2556.0));
         assert!(laid.close.w > 2.0 * laid.row && laid.close.h == laid.close.w);
+        // Larger, or smaller, as asked for (D-625), by as much and not by whole steps.
+        set_larger(110);
+        assert!((unit((1179.0, 2556.0)) - 4.62).abs() < 1e-4);
+        assert!((scale((1179.0, 2556.0)) - 4.62 * FONT).abs() < 1e-4);
+        set_larger(100);
         set_touch(false);
         assert!(!touch());
         set_density(1.25);
         assert_eq!(unit((900.0, 1250.0)), 2.5);
+        set_larger(80);
+        assert_eq!(unit((900.0, 1250.0)), 2.0);
+        set_larger(100);
         // On a desk's screen, wider than high, larger (D-544).
         assert_eq!(unit((1250.0, 900.0)), 2.5 * WIDE);
         set_density(f32::NAN);
@@ -1338,6 +1393,16 @@ mod tests {
         assert_eq!(link_at(&laid, over), Some(3));
         assert_eq!(link_at(&laid, at), None);
         assert_eq!(link_at(&laid, (0.0, 0.0)), None);
+    }
+
+    #[test]
+    fn a_text_is_cut_by_how_wide_its_letters_are_and_a_gauge_has_its_bar_after_them() {
+        // D-711.
+        assert_eq!(cut("\u{ac00}\u{b098}\u{b2e4}", 5), "\u{ac00}\u{b098}");
+        assert_eq!((cut("abc", 2), cut("abc", 9)), ("ab".into(), "abc".into()));
+        let label = "\u{ac00}\u{b098}".to_string();
+        let rows = gauge_rows(&[(&label, 500, &String::new())], 20);
+        assert_eq!(cells(&rows[0].0), 5 + LONGEST);
     }
 
     #[test]

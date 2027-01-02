@@ -183,6 +183,31 @@ pub fn hops(terrain: &Terrain, chunk: Spot, gates: &[Spot], gait: Gait) -> Vec<(
     hops
 }
 
+/// The step from `from` that keeps to the straight line to `to` (D-670): of a way
+/// that slants, its straight steps and those across a corner as evenly among each
+/// other as their numbers let them be, by where it is, as no step knows of the last.
+/// All cost the same; but the nearest to `to` first, all those across a corner
+/// came before any other, and a way over open ground had a bend in it.
+#[must_use]
+fn along(from: Spot, to: Spot) -> Spot {
+    let (dx, dy) = (from.0.abs_diff(to.0), from.1.abs_diff(to.1));
+    let (sx, sy) = (
+        to.0.saturating_sub(from.0).signum(),
+        to.1.saturating_sub(from.1).signum(),
+    );
+    let (long, short, on) = if dx >= dy {
+        (dx, dy, from.0)
+    } else {
+        (dy, dx, from.1)
+    };
+    // The places along it, spread evenly over a whole by the golden cut.
+    let spread = u64::from(on.cast_unsigned().wrapping_mul(0x9e37_79b9) >> 16);
+    let corner = u64::from(short) << 16 > spread.saturating_mul(u64::from(long));
+    let x = if dx >= dy || corner { sx } else { 0 };
+    let y = if dx < dy || corner { sy } else { 0 };
+    (from.0.saturating_add(x), from.1.saturating_add(y), from.2)
+}
+
 /// The first step from `from` toward `to`: along the straight line when
 /// it is clear, otherwise the first step of the cheapest way to it that
 /// keeps within `slack` tiles of the box round the two; none when there
@@ -193,6 +218,11 @@ pub fn step(terrain: &Terrain, from: Spot, to: Spot, slack: i32, gait: Gait) -> 
         return None;
     }
     if terrain.clear(from, to, gait) {
+        let ahead = along(from, to);
+        let steps = terrain.steps(from, gait);
+        if steps.iter().any(|step| step.0 == ahead) && terrain.clear(ahead, to, gait) {
+            return Some(ahead);
+        }
         return terrain
             .steps(from, gait)
             .into_iter()
@@ -470,5 +500,46 @@ pub(crate) mod tests {
         assert!(!terrain.passable((4, 2, 0), WALK));
         let first = step(&terrain, (4, 2, 0), (8, 4, 0), 8, WALK);
         assert_eq!(first, Some((5, 2, 0)));
+    }
+
+    #[test]
+    fn a_way_that_slants_keeps_to_the_straight_line_at_no_more_cost() {
+        // D-670: over open ground, whichever way; and round a rock by the line, where
+        // the step that spreads best does not lead on.
+        let rows = vec![".".repeat(32); 32];
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let open = ground(&[&rows]);
+        let (mut farthest, mut whole) = (0, 0);
+        for to in [(30, 20), (30, 9), (8, 30), (0, 9), (3, 0), (16, 2)] {
+            let (from, to) = ((16, 16, 0), (to.0, to.1, 0));
+            let (mut at, mut cost) = (from, 0);
+            while let Some(next) = step(&open, at, to, 16, WALK) {
+                cost += estimate(at, next);
+                at = next;
+                let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+                let (x, y) = (at.0 - from.0, at.1 - from.1);
+                // How far off the line, squared, in hundredths of a tile's square.
+                let off = (x * dy - y * dx).pow(2) * 100 / (dx * dx + dy * dy);
+                farthest = farthest.max(off);
+            }
+            assert_eq!((at, cost), (to, estimate(from, to)));
+            whole += 1;
+        }
+        assert!(farthest < 144 && whole == 6, "{farthest}");
+        // Past rock on every other tile beside the way.
+        for x in 0..12 {
+            let mut rows = vec![vec!['.'; 16]; 16];
+            rows[7][x] = '#';
+            rows[9][x + 2] = '#';
+            let rows: Vec<String> = rows.into_iter().map(String::from_iter).collect();
+            let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+            let rocky = ground(&[&rows]);
+            let (mut at, to) = ((0, 5, 0), (15, 12, 0));
+            for _ in 0..40 {
+                at = step(&rocky, at, to, 16, WALK).unwrap_or(at);
+                assert!(rocky.passable(at, WALK));
+            }
+            assert_eq!(at, to);
+        }
     }
 }

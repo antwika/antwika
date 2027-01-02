@@ -38,6 +38,11 @@ fn tile_index(key: vec4<u32>) -> u32 {
     return key.r | (key.g << 8u);
 }
 
+// A pixel of a picture of the atlas, for `smoothed`.
+fn art(cell: vec4<i32>, at: vec2<i32>) -> vec4<f32> {
+    return textureLoad(atlas, cell.xy + at, 0);
+}
+
 @fragment
 fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let screen = view.screen_center.xy;
@@ -67,9 +72,8 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         let size = view.params.w;
         let columns = u32(view.params.z);
         let origin = vec2<u32>(index % columns, index / columns) * u32(size);
-        let pixel = vec2<i32>(origin) + vec2<i32>(min(floor(inside * size), vec2<f32>(size - 1.0)));
-        let color = textureLoad(atlas, pixel, 0);
-        return vec4<f32>(color.rgb * color.a, color.a);
+        let at = clamp(inside * size, vec2<f32>(0.0), vec2<f32>(size - 0.001));
+        return smoothed(vec4<i32>(vec2<i32>(origin), i32(size), 0), at, size / zoom);
     }
     // The level whose texels are about a pixel each.
     let level = clamp(i32(floor(log2(1.0 / zoom))), 0, i32(view.params.y) - 1);

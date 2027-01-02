@@ -199,4 +199,46 @@ fn a_phone_shows_one_panel_at_a_time_and_a_finger_reaches_all_of_it() {
     let framed = view.camera;
     view.fit(SCREEN);
     assert_eq!(view.camera, framed, "all of it");
+
+    // The channel's gear (D-625), pressed with a finger: what it opens is set, and
+    // kept beside the saves, and the channel stays on.
+    let air = |view: &mut View, controls: &Controls| {
+        let seen = target.create_view(&Default::default());
+        for _ in 0..12 {
+            view.passed(std::time::Duration::from_millis(100));
+            view.draw(controls.session.world(), &seen, SCREEN, 1.0, "");
+        }
+    };
+    assert!(view.gear().is_none());
+    view.toggle_channel(controls.session.world());
+    air(&mut view, &controls);
+    let gear = view.gear().unwrap();
+    assert!(gear.w >= 120.0, "as large as a finger asks for: {gear:?}");
+    let gear = (gear.x + gear.w / 2.0, gear.y + gear.h / 2.0);
+    controls.handle(Input::Click(gear), &mut view, SCREEN);
+    air(&mut view, &controls);
+    // Down the right of its slab, where each is set to more.
+    let more = |controls: &mut Controls, view: &mut View| {
+        let mut down = (300..1000_u16).step_by(20);
+        down.find_map(|y| {
+            let at = (SCREEN.0 as f32 - 90.0, f32::from(y));
+            controls.handle(Input::Click(at), view, SCREEN);
+            controls.session.kept(antwika_shell::KEPT)
+        })
+    };
+    let kept = more(&mut controls, &mut view).unwrap();
+    assert!(view.on_air());
+    assert!(kept.starts_with("Brightness 110"), "{kept}");
+    // As bright the next time, and as large.
+    view.set(antwika_shell::Settings::default());
+    controls.opened(&mut view);
+    let set = antwika_shell::Settings::read(&kept);
+    assert_eq!(set.grade(), (1.1, 1.0));
+    view.set(antwika_shell::Settings::read("UI scale 120"));
+    assert_eq!(antwika_gui::larger(), 1.2);
+    air(&mut view, &controls);
+    // Where it cannot be kept it says so.
+    std::fs::remove_dir_all(dir.path()).unwrap();
+    more(&mut controls, &mut view);
+    assert!(controls.message.starts_with("error: "));
 }

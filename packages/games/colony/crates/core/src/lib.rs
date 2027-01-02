@@ -125,9 +125,12 @@ pub mod muse;
 pub mod nature;
 /// The colony's plan, drafted by its architect (D-125).
 pub mod plan;
+pub mod plot;
 pub mod policy;
 pub mod practice;
 pub mod prices;
+/// The seasons of the land above (D-662).
+pub mod season;
 /// What dwarves own, the treasury, and how the colony governs itself
 /// (D-164 to D-171).
 pub mod slip;
@@ -238,13 +241,13 @@ pub use components::{
     Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Beast, Bed, Begun, Blood, Blueprint,
     Branch, Breed, Buried, Calling, Cavern, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Dead,
     Decor, Dent, Digs, District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fighter, Fits,
-    Fitted, Flora, Fond, Footfall, Garb, Grave, Grime, Habit, Holds, Hollow, Hospital, Intent,
-    Kept, Kin, Known, Lease, Leisure, Light, Load, Lode, Loss, Maimed, Mark, Market, Mind, Mood,
-    Musing, Name, Nature, Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece,
-    Plan, Plants, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Smell,
-    Soaks, Soil, Sort, Species, Sprouts, Stored, Stows, Strain, Stratum, Temper, Thought, Timber,
-    Toil, Tool, Torch, Trader, Tree, Vein, Venture, Wear, Wears, Witness, Workshop, Worth, Wound,
-    Youth,
+    Fitted, Flora, Fond, Footfall, Founder, Garb, Grave, Grime, Habit, Holds, Hollow, Hospital,
+    Ice, Intent, Kept, Kin, Known, Lease, Leisure, Light, Load, Lode, Looks, Loss, Maimed, Mark,
+    Market, Mind, Mood, Musing, Name, Nature, Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime,
+    Physique, Piece, Plan, Plants, Plot, Polity, Pool, Recipe, Reckoning, Regard, Renown, Role,
+    Room, Rule, Season, Sense, Sex, Shaken, Skill, Smell, Soaks, Soil, Sort, Species, Sprouts,
+    Stored, Stows, Strain, Stratum, Temper, Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein,
+    Venture, Wear, Wears, Witness, Workshop, Worth, Wound, Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};
@@ -310,6 +313,12 @@ pub const FLEE: u32 = words::tasks::FLEE;
 pub const PROWL: u32 = words::tasks::PROWL;
 /// What the dead are at: nothing (D-531).
 pub const DEAD: u32 = words::tasks::DEAD;
+/// Washing off what sticks to it (D-644).
+pub const WASH: u32 = words::tasks::WASH;
+/// Away from where it fought (D-660).
+pub const LEAVE: u32 = words::tasks::LEAVE;
+/// Creeping up on one it means to kill (D-693). Not tuning: a number that names it.
+pub const CREEP: u32 = words::tasks::CREEP;
 pub const TRY: u32 = words::tasks::TRY;
 /// What an axe is the tool for: felling, as if a workshop (D-153).
 pub const FELLING: u32 = content::workshops::FELLING;
@@ -570,7 +579,9 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 124] = [
+pub static SCHEMAS: [SchemaEntry; 126] = [
+    Season::SCHEMA,
+    Ice::SCHEMA,
     District::SCHEMA,
     Venture::SCHEMA,
     Age::SCHEMA,

@@ -661,6 +661,9 @@ impl CpuKernel for Craft {
                         WALL_MARK => reading.wall.slots.iter().copied().find(here),
                         DOOR_MARK => reading.door.slots.iter().copied().find(here),
                         BED_MARK => reading.bed.slots.iter().copied().find(here),
+                        // A plot where none belongs (D-653); what grows on it
+                        // is left lying.
+                        PLOT_MARK => reading.soil.slots.iter().copied().find(here),
                         _ => stacks
                             .slots
                             .iter()
@@ -676,6 +679,17 @@ impl CpuKernel for Craft {
                         let blocks = prints.get(&(mark.what, 0)).map_or(0, |print| print.blocks);
                         commands
                             .extend((blocks > 0).then(|| set_down(STONE_BLOCK, blocks, (x, y, z))));
+                        // Its soil dug up again.
+                        let plot = Mark {
+                            kind: mark.what,
+                            what: 0,
+                        };
+                        let soil = (mark.what == PLOT_MARK).then(|| parts_for(&plot, &prints));
+                        commands.extend(
+                            soil.into_iter()
+                                .flatten()
+                                .map(|(kind, count)| set_down(kind, count, (x, y, z))),
+                        );
                     }
                     craft.write(value);
                     continue;
@@ -697,17 +711,7 @@ impl CpuKernel for Craft {
                 // four stood at walls smoothed to the last stroke, waiting
                 // for a fifth beside them to go. Nor does one asleep or dead
                 // step anywhere.
-                let shuts = [
-                    WALL_MARK,
-                    WELL_MARK,
-                    DOOR_MARK,
-                    CISTERN_MARK,
-                    PUMP_MARK,
-                    PIPE_MARK,
-                    VALVE_MARK,
-                    GRAVE_MARK,
-                ]
-                .contains(&mark.kind);
+                let shuts = colony_core::craft::SHUTS.contains(&mark.kind);
                 // Whoever of the dead is to lie there (D-524), brought first.
                 let laid = standing.iter().copied().find(|&(other, at)| {
                     mark.kind == GRAVE_MARK
@@ -1043,7 +1047,14 @@ impl CpuKernel for Craft {
                             told.to_words(),
                         )]));
                         vec![
-                            (CraftWrites::grave, Grave { of }.to_words()),
+                            (
+                                CraftWrites::grave,
+                                Grave {
+                                    of,
+                                    yard: mark.what == 0,
+                                }
+                                .to_words(),
+                            ),
                             (CraftWrites::solid, Solid::default().to_words()),
                         ]
                     } else if mark.kind == DRAIN_MARK {

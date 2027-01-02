@@ -39,7 +39,14 @@ impl CpuKernel for Sprout {
             .iter()
             .map(|&(_, odds)| odds)
             .fold(0, u32::saturating_add);
-        let tries = all.div_ceil(try_odds).max(1);
+        // More in spring and in autumn, hardly any in winter (D-662).
+        let tries = all
+            .div_ceil(try_odds)
+            .max(1)
+            .saturating_mul(colony_core::season::share(kernel, "sprouts")?)
+            .saturating_add(random_u32(seed, tick, 0, 13).checked_rem(100).unwrap_or(0))
+            .checked_div(100)
+            .unwrap_or(0);
         let ground = Terrain::new(reading.chunk, solids.slots, tiles, reading.size, &[], None);
         // What grows on the surface, each crop and mushroom where it lies,
         // and what sprouts this run.
@@ -70,6 +77,15 @@ impl CpuKernel for Sprout {
             .filter(|tile| tile.z == 0)
             .map(|tile| (tile.x, tile.y))
             .collect();
+        // Nor about a bed (D-653), where it would only be to clear away.
+        let beds: Vec<Spot> = reading
+            .bed
+            .slots
+            .iter()
+            .filter_map(|&bed| reading.tile.get(bed).map(Tile::read))
+            .map(|tile| (tile.x, tile.y, tile.z))
+            .collect();
+        let abed = colony_core::district::round_beds(&beds, tuned(kernel, "ward_reach")?);
         let space = colony_core::space::Space::of(&colony_core::space::Fixtures {
             tile: reading.tile,
             workshop: reading.workshop,
@@ -113,6 +129,7 @@ impl CpuKernel for Sprout {
                 !ground.open((x, y, 0))
                     || crowded((x, y, 0), &growing, crowding)
                     || trees.contains(&(x, y))
+                    || abed.contains(&(x, y, 0))
                     || !space.free((x, y, 0))
             };
             // A few tries at a tile inside the border, open and bare.

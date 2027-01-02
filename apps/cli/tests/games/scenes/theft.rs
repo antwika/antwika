@@ -165,9 +165,9 @@ fn the_judge_tries_a_thief_seen_who_gives_the_thing_back_and_pays_the_fine() {
     let (world, tried) = scene.play_until(900, |world| values(world, "Crime").is_empty());
     assert!(tried, "tried and given back");
     let balance = |id| value(&world, "Account", scene.slot(id)).unwrap()[0] as i32;
-    // The fine a third of its worth, as the colony voted: they care a
-    // third of the way from the least to the most a dwarf may.
-    assert_eq!((balance("dwarf-0"), balance("dwarf-1")), (-9, 0));
+    // The fine near two fifths of its worth, as the colony voted: they care that
+    // far of the way from the least to the most a dwarf may.
+    assert_eq!((balance("dwarf-0"), balance("dwarf-1")), (-11, 0));
     let goblet = scene.slot("goblet");
     assert_eq!(
         value(&world, "Owner", goblet).unwrap()[0],

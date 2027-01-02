@@ -64,6 +64,12 @@
         "havens",
         // Somewhere in a creature's cavern, by lot, for a spell (D-538).
         "haunts",
+        // Away from whoever comes too near a timid creature (D-663).
+        "coverts",
+        // The nearest timid creature that one which chases them sees (D-663).
+        "quarry",
+        // By the nearest light that burns within a creature's sight (D-663).
+        "glows",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own. Each is told of above it, as the wiki
@@ -303,6 +309,13 @@
         // Whether it has a tool for what it is at to take in hand, and one in
         // hand that it is done with (D-577).
         "tool_for_it", "tool_done_with",
+        // How much is stuck to it of what it does and gets into (D-644), in
+        // thousandths: the blood whole, and half the dirt and the dust.
+        "stains",
+        // Whether it washes, or is on its way to (D-644).
+        "washing",
+        // Whether it is winter under the open sky (D-662).
+        "winter",
     ],
     // What it senses of each place it weighs a task at.
     place_sensors: [
@@ -400,6 +413,9 @@
         "dear",
         // Whether work there was begun and left half done (D-520).
         "begun",
+        // Whether the wound there kills unless somebody sees to it at once
+        // (D-645).
+        "grave",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -447,6 +463,10 @@
         // How much a creature of the caverns would go about its home, over
         // lying still (D-538).
         "prowl_want",
+        // How much a timid creature wants away from who comes near, one that
+        // chases them wants after it, one drawn by light wants to it, and one
+        // that sleeps the winter wants to sleep (D-663).
+        "bolt_want", "chase_want", "glow_want", "den_want",
         // How much of a grief weighs in a choice: one part in so many.
         "grief_share",
         // How much more it would haul than idle (D-128).
@@ -579,6 +599,15 @@
         // One in a hospital bed sleeps there with less than one part in this
         // many of its rest left (D-571).
         "nod_parts",
+        // How stained it is before it thinks of washing, in thousandths, and
+        // what stained all over weighs (D-644).
+        "wash_from", "wash_want",
+        // The same of wiping itself where there is no water near, and how much rather
+        // it washes (D-697).
+        "wipe_from", "wipe_shy",
+        // How much more anyone wants to see to one cut in the heart or the head
+        // (D-645).
+        "grave_want",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the
@@ -595,7 +624,7 @@
     ],
     // The kinds of creature with a mind, each with its own in
     // `data/minds/<species>.ron` (D-157).
-    species: ["dwarf", "goat", "stalker", "tortoise", "troll"],
+    species: ["dwarf", "goat", "stalker", "tortoise", "troll", "hare", "fox", "bear", "moth", "crab"],
     // The roles that pass only to an heir, when their holder dies, and
     // are never taken up nor dropped as the colony's calls ask (D-152).
     heirs: ["architect", "trader"],

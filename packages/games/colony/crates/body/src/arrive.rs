@@ -2,7 +2,8 @@
 
 use colony_core::arrive::{
     ArriveReads, ArriveWrites, DRAWS, Fills, Newcomer, Planned, Standing, beast, body, drawn, fill,
-    group, heard, physique_of, piece, plan_of, role_for, stage, standing,
+    first_regard, group, heard, name_of, physique_of, piece, plan_of, practised, role_for, scars,
+    stage, standing,
 };
 #[allow(unused_imports)]
 use colony_core::*;
@@ -65,12 +66,22 @@ impl CpuKernel for Arrive {
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let generations = kernel.generations();
         let frame = kernel.frame();
+        // When what lives on the land above may come (D-663), and how wide that is.
+        let roams_every: u64 = tuned::<u64>(kernel, "roams_every")?.max(1);
+        let roams = tuned::<i32>(kernel, "sky")? != 0
+            && tick.is_multiple_of(roams_every)
+            && tick > 0
+            && colony_core::season::now(kernel)?
+                .is_none_or(|(season, _)| season != colony_core::season::WINTER);
+        let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
         // How far from every dwarf a creature is when its cavern is found.
         let lurks: u32 = tuned(kernel, "lurks")?;
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
         let alive = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
         let thing = |slot: u32| entity(generations, slot);
+        // How many names there are for them, as the appearance lists them (D-649).
+        let names: u32 = tuned(kernel, "names")?;
         // A newcomer's body and belongings, as the world's anatomy says
         // (D-157).
         // Each creature's (D-538), a dwarf's the first.
@@ -155,6 +166,33 @@ impl CpuKernel for Arrive {
             return Err(1);
         };
         let mut commands: Vec<PluginCommand> = Vec::new();
+        // Those who came together this moment, not born here, know each other
+        // (D-648), each pair by a draw of its own.
+        let together: Vec<u32> = arrivals
+            .entries()
+            .filter(|(slot, _)| reading.species.get(*slot).is_none())
+            .map(|(slot, words)| (slot, Arrival::read(words)))
+            .filter(|(_, it)| it.stage == 0 && it.mother == Entity::NONE)
+            .map(|(slot, _)| slot)
+            .collect();
+        for &who in &together {
+            for &whom in together.iter().filter(|&&whom| whom != who) {
+                let (low, high) = (who.min(whom), who.max(whom));
+                let pair = random_u32(seed, u64::from(low), high, 52);
+                let warmth = first_regard(pair, random_u32(seed, u64::from(who), whom, 53));
+                let regard = Regard {
+                    who: thing(who),
+                    whom: thing(whom),
+                    warmth,
+                    best: warmth.max(0),
+                    worst: warmth.min(0),
+                    through: Entity::NONE,
+                    ..Regard::default()
+                };
+                let regard = (ArriveWrites::regard, regard.to_words());
+                commands.push(PluginCommand::Spawn(vec![regard]));
+            }
+        }
         // Each newcomer still arriving gains its next layer, or, whole,
         // is done arriving.
         for (slot, words) in arrivals.entries() {
@@ -198,8 +236,9 @@ impl CpuKernel for Arrive {
                 });
                 commands.extend(made.map(PluginCommand::Spawn));
             }
-            // Come, it is noted, and born, each parent is its kin (D-146).
-            if next == 1 && reading.species.get(slot).is_none() {
+            // Come, it is noted, and born, each parent is its kin (D-146). That the
+            // founders are there is no news (D-647).
+            if next == 1 && now > 1 && reading.species.get(slot).is_none() {
                 let (what, other) = if arrival.mother == Entity::NONE {
                     (chronicle::ARRIVED, Entity::NONE)
                 } else {
@@ -321,7 +360,8 @@ impl CpuKernel for Arrive {
                         51,
                     )
                 };
-                let lives = (breed.low..=breed.deep).contains(&cavern.z)
+                let lives = breed.deep > 0
+                    && (breed.low..=breed.deep).contains(&cavern.z)
                     && roll(0).checked_rem(1000) < Some(breed.odds);
                 let more = breed.most.saturating_sub(breed.least).saturating_add(1);
                 let many = roll(1)
@@ -340,6 +380,46 @@ impl CpuKernel for Arrive {
                 }
             }
         }
+        // And what lives on the land above wanders in over its edge (D-663), but
+        // in winter: of each breed of level 0, by its odds each look, no more
+        // than the most of it at once.
+        if roams {
+            let terrain = Terrain::sensed(
+                frame,
+                reading.chunk,
+                reading.solid.slots,
+                reading.tile,
+                reading.size,
+                reading.air,
+            );
+            let about: Vec<u32> = entries(reading.beast)
+                .filter(|(_, words)| Beast::read(words).home == Entity::NONE)
+                .filter_map(|(slot, _)| reading.species.get(slot))
+                .map(|words| Species::read(words).number)
+                .collect();
+            let (right, low) = (width.saturating_sub(2), height.saturating_sub(2));
+            let rim = (1..=right)
+                .flat_map(|x| [(x, 1, 0), (x, low, 0)])
+                .chain((1..=low).flat_map(|y| [(1, y, 0), (right, y, 0)]));
+            let rim: Vec<Spot> = rim.filter(|&at| terrain.open(at)).collect();
+            let above = (0_u32..).zip(&breeds).filter(|(_, breed)| breed.deep == 0);
+            for (nth, breed) in above {
+                let roll = |salt: u32| random_u32(seed, tick, nth, salt.wrapping_add(70));
+                let here = about.iter().filter(|&&of| of == breed.species).count();
+                let room = breed.most.saturating_sub(u32::try_from(here).unwrap_or(0));
+                let comes = roll(0).checked_rem(1000) < Some(breed.odds);
+                let physique = usize::try_from(breed.species)
+                    .ok()
+                    .and_then(|at| bodies.get(at));
+                for one in (0..breed.least.min(room)).filter(|_| comes) {
+                    let which = usize::try_from(roll(one.saturating_add(1))).unwrap_or(0);
+                    let at = which.checked_rem(rim.len()).and_then(|at| rim.get(at));
+                    commands.extend(at.zip(physique).map(|(&at, (_, physique))| {
+                        PluginCommand::Spawn(beast(breed, Entity::NONE, at, physique, fills))
+                    }));
+                }
+            }
+        }
         // Now and then, a newcomer, if the colony does well: a bed for
         // each, which the plan then builds the newcomer, food in its stores, its dwarves content, no other
         // arriving and room for more.
@@ -349,6 +429,91 @@ impl CpuKernel for Arrive {
             && now.checked_rem(every.max(1)) == Some(0)
             && arrivals.slots.is_empty()
             && u32::try_from(living.len()).unwrap_or(u32::MAX) < most;
+        // What a newcomer is (D-162): drawn within its species'
+        // bounds; born, taking after its parents; even-tempered and
+        // plain where the world says nothing of natures.
+        // The `nth` of those who come at once draws its own (D-424):
+        // before, a group came as one dwarf thrice, name and all.
+        let roll = |salt: u32| random_u32(seed, tick, salt, 10);
+        let taken: BTreeSet<u32> = entries(reading.name)
+            .map(|(_, words)| Name::read(words).index)
+            .collect();
+        let made_of = |parent: Entity| {
+            let temper = Temper::read(reading.temper.get(parent.slot)?);
+            Some((temper, Nature::read(reading.nature.get(parent.slot)?)))
+        };
+        let newcomer = |at,
+                        (mother, father): (Entity, Entity),
+                        grown: Option<u32>,
+                        (nth, sex): (u32, Option<Sex>),
+                        role: u32| {
+            let of_its_own = |salt: u32| roll(salt.wrapping_add(nth.wrapping_mul(DRAWS)));
+            let fresh = bounds.map(|bounds| nature::draw(&bounds, &choices, role, &of_its_own));
+            let (temper, nature) = made_of(mother)
+                .zip(made_of(father))
+                .zip(bounds.as_ref())
+                .map(|(parents, bounds)| nature::inherit(parents, bounds, &choices, &roll))
+                .or(fresh)
+                .map_or((even, None), |(temper, nature)| (temper, Some(nature)));
+            // Its sex by a roll of its own, if it is not said, and a name of its
+            // own that fits it (D-469).
+            let sex = sex.unwrap_or_else(|| nature::sex(&of_its_own));
+            let seen = |parent: Entity| reading.looks.get(parent.slot).map(Looks::read);
+            let looks = nature::looks(seen(mother).zip(seen(father)), &of_its_own);
+            let span = old.saturating_sub(young).saturating_add(1);
+            let come_at = young.saturating_add(of_its_own(31).checked_rem(span).unwrap_or(0));
+            let aged = if grown.is_some() { 0 } else { come_at };
+            Newcomer {
+                at,
+                role,
+                name: name_of(sex, &taken, names, (roll(33), nth)),
+                temper,
+                nature,
+                sex,
+                parents: (mother, father),
+                grown,
+                lamp,
+                age: years.aged(aged, now, of_its_own(32)),
+                skill: practised(role, aged, of_its_own(34)),
+                scars: scars(aged, of_its_own(35)),
+                looks,
+            }
+        };
+        // The founders (D-647), as the world begins, each where the world has a
+        // place for it: a female and a male by turns, which first by a draw, so that
+        // the colony can live on.
+        for (nth, (slot, words)) in (0_u32..).zip(entries(reading.founder)) {
+            let tile = reading.tile.get(slot).map(Tile::read);
+            let at = tile.map_or(gate, |tile| (tile.x, tile.y, tile.z));
+            let role = Founder::read(words).role;
+            let any = || {
+                let which = usize::try_from(roll(36)).unwrap_or(0);
+                let of = which.checked_rem(choices.roles.len());
+                of.and_then(|at| choices.roles.get(at).copied())
+            };
+            let known = usize::try_from(role).is_ok_and(|role| role < roles::NAMES.len());
+            let role = if known { role } else { any().unwrap_or(0) };
+            let sex = Sex {
+                number: roll(37).wrapping_add(nth) & 1,
+            };
+            let parents = (Entity::NONE, Entity::NONE);
+            let comer = newcomer(at, parents, None, (nth, Some(sex)), role);
+            // What the place holds is its own, as rested, fed and watered as the
+            // world says: nothing is made of nothing (D-79).
+            let holds = [
+                (ArriveWrites::energy, reading.energy.get(slot)),
+                (ArriveWrites::water, reading.water.get(slot)),
+                (ArriveWrites::rest, reading.rest.get(slot)),
+            ];
+            let mut parts = body(&comer, &physique, fills);
+            for (column, words) in &mut parts {
+                let held = holds.iter().find(|(of, _)| of == column);
+                let held = held.and_then(|(_, held)| *held);
+                held.into_iter().for_each(|held| *words = held.to_vec());
+            }
+            commands.push(PluginCommand::Spawn(parts));
+            commands.push(PluginCommand::Despawn(thing(slot)));
+        }
         if looking {
             // A Bed holds no words, so its column is read by its slots.
             let beds = reading
@@ -468,59 +633,9 @@ impl CpuKernel for Arrive {
                 .map(|(_, words)| Calling::read(words))
                 .map(|calling| (calling.role, (calling.work, calling.shops, calling.time)))
                 .collect();
-            let name = entries(reading.name)
-                .map(|(_, words)| Name::read(words).index.saturating_add(1))
-                .max()
-                .unwrap_or(0);
             let role_next = |with_them: &[u32]| {
                 let held = [&roles_held, with_them].concat();
                 role_for(&held, &calls, &recipes, &wants, asks)
-            };
-            // What a newcomer is (D-162): drawn within its species'
-            // bounds; born, taking after its parents; even-tempered and
-            // plain where the world says nothing of natures.
-            // The `nth` of those who come at once draws its own (D-424):
-            // before, a group came as one dwarf thrice, name and all.
-            let fresh = |nth: u32, role: u32| {
-                let roll = |salt: u32| {
-                    random_u32(seed, tick, salt.wrapping_add(nth.wrapping_mul(DRAWS)), 10)
-                };
-                bounds.map(|bounds| nature::draw(&bounds, &choices, role, &roll))
-            };
-            let roll = |salt: u32| random_u32(seed, tick, salt, 10);
-            let made_of = |parent: Entity| {
-                let temper = Temper::read(reading.temper.get(parent.slot)?);
-                Some((temper, Nature::read(reading.nature.get(parent.slot)?)))
-            };
-            let newcomer = |at,
-                            (mother, father): (Entity, Entity),
-                            grown: Option<u32>,
-                            nth: u32,
-                            role: u32| {
-                let (temper, nature) = made_of(mother)
-                    .zip(made_of(father))
-                    .map(|parents| nature::inherit(parents, &choices, &roll))
-                    .or(fresh(nth, role))
-                    .map_or((even, None), |(temper, nature)| (temper, Some(nature)));
-                // Its sex by a roll of its own, and a name of its own that
-                // fits it, two apart for each who comes at once (D-469).
-                let of_its_own = |salt: u32| roll(salt.wrapping_add(nth.wrapping_mul(DRAWS)));
-                let sex = nature::sex(&of_its_own);
-                let span = old.saturating_sub(young).saturating_add(1);
-                let come_at = young.saturating_add(of_its_own(31).checked_rem(span).unwrap_or(0));
-                let aged = if grown.is_some() { 0 } else { come_at };
-                Newcomer {
-                    at,
-                    role,
-                    name: nature::name_from(name, sex).saturating_add(nth.saturating_mul(2)),
-                    temper,
-                    nature,
-                    sex,
-                    parents: (mother, father),
-                    grown,
-                    lamp,
-                    age: years.aged(aged, now, of_its_own(32)),
-                }
             };
             // Two content dwarves, grown, a female and a male (D-469),
             // each fond of the other: the fondest pair.
@@ -567,7 +682,13 @@ impl CpuKernel for Arrive {
             });
             let child = born.map(|(mother, father, at)| {
                 let grown = Some(now.saturating_add(grow_up));
-                newcomer(at, (thing(mother), thing(father)), grown, 0, role_next(&[]))
+                newcomer(
+                    at,
+                    (thing(mother), thing(father)),
+                    grown,
+                    (0, None),
+                    role_next(&[]),
+                )
             });
             // With no child born, a small group if migrants are drawn, the
             // larger the better the colony is spoken of, never past its
@@ -592,7 +713,7 @@ impl CpuKernel for Arrive {
                 .map(|nth| {
                     let role = role_next(&with_them);
                     with_them.push(colony_core::trades::bit(role));
-                    newcomer(gate, (Entity::NONE, Entity::NONE), None, nth, role)
+                    newcomer(gate, (Entity::NONE, Entity::NONE), None, (nth, None), role)
                 })
                 .collect();
             commands.extend(
@@ -818,6 +939,50 @@ mod tests {
     }
 
     #[test]
+    fn those_who_come_grown_have_a_trade_a_name_of_their_own_and_a_past() {
+        // D-648, D-649.
+        let practice = |years, roll| practised(roles::MASON, years, roll).mason;
+        assert_eq!(
+            (practice(16, 0), practice(0, 6), practice(40, 5)),
+            (0, 0, 17)
+        );
+        assert_eq!(practised(99, 40, 5), Skill::default(), "of no such role");
+        assert_eq!((scars(0, 0), scars(30, 29), scars(30, 30)), (0, 1, 0));
+        let (female, male) = (Sex { number: 1 }, Sex { number: 0 });
+        let taken = BTreeSet::from([0, 3]);
+        let named = |sex, roll, nth| name_of(sex, &taken, 8, (roll, nth));
+        // Each once, in an order of the draw's own (D-698).
+        let order = |sex, roll| [0, 1, 2].map(|nth| named(sex, roll, nth));
+        let of = |sex, roll| BTreeSet::from(order(sex, roll));
+        assert!((0..20).all(|roll| of(female, roll) == BTreeSet::from([2, 4, 6])));
+        assert!((0..20).all(|roll| of(male, roll) == BTreeSet::from([1, 5, 7])));
+        let orders: BTreeSet<[u32; 3]> = (0..40).map(|roll| order(male, roll)).collect();
+        assert!(orders.len() > 3, "{orders:?}");
+        let all: BTreeSet<u32> = (0..8).collect();
+        let past = |sex, nth| name_of(sex, &all, 8, (5, nth));
+        assert_eq!(
+            (past(female, 0), past(female, 1), past(male, 0)),
+            (8, 10, 9)
+        );
+        // Well of most, ill of some, and each of the two much as the other.
+        assert_eq!((first_regard(0, 25), first_regard(1, 25)), (-90, 70));
+        assert!((1..12).all(|pair| first_regard(pair, 0) > 0));
+    }
+
+    #[test]
+    fn there_is_a_name_for_each_number_drawn() {
+        // As many as the appearance lists (D-649).
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path.join("../../data/appearance.ron")).unwrap();
+        let (_, names) = text
+            .split_once(r#"(component: "Name", field: "index", values: ["#)
+            .unwrap();
+        let many = names.split(']').next().unwrap().split(',').count();
+        let setting = colony_core::tuning::given::setting("arrive", "names");
+        assert_eq!(setting, i64::try_from(many).ok());
+    }
+
+    #[test]
     fn a_newcomer_comes_with_its_nature_and_the_world_bounds_a_dwarfs() {
         let comer = |nature| Newcomer {
             at: (0, 0, 0),
@@ -834,6 +999,9 @@ mod tests {
                 years: 30,
                 dies: 80,
             },
+            skill: practised(2, 30, 0),
+            scars: 0,
+            looks: Looks::default(),
         };
         let its_nature = |nature| {
             body(&comer(nature), &dwarf_physique(), (60, 2))
@@ -857,7 +1025,7 @@ mod tests {
                 bounds.strength_least,
                 bounds.strength_most
             ),
-            (100, 220, 80, 125)
+            (80, 240, 65, 145)
         );
     }
 

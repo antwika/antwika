@@ -21,6 +21,12 @@ impl CpuKernel for Grove {
             tuned::<u32>(kernel, "sow_odds")?.max(1),
         );
         let fruit_odds = tuned::<u32>(kernel, "fruit_odds")?.max(1);
+        // Trees stand still in winter, and bear most in autumn (D-662).
+        let grown_by = every
+            .saturating_mul(colony_core::season::share(kernel, "grows")?)
+            .checked_div(100)
+            .unwrap_or(0);
+        let fruits = colony_core::season::share(kernel, "fruits")?;
         let fill_rate: u32 = tuned(kernel, "fill_rate")?;
         let (reach, clearing): (i32, i32) = (tuned(kernel, "reach")?, tuned(kernel, "clearing")?);
         let crowding = colony_core::sprout::crowding(kernel)?;
@@ -97,7 +103,7 @@ impl CpuKernel for Grove {
         let mut offered: Vec<u32> = Vec::new();
         for (slot, words) in trees.entries().filter(|_| turn) {
             let was = Tree::read(words);
-            let tree = older(was, every, grow);
+            let tree = older(was, grown_by, grow);
             tree.write(words);
             // Grown, it offers to be felled (D-161).
             if was.stage < GROWN && tree.stage == GROWN {
@@ -220,7 +226,8 @@ impl CpuKernel for Grove {
                 continue;
             };
             let random = random_u32(seed, tick, slot, 11);
-            if random.checked_rem(fruit_odds) != Some(0) {
+            let due = random_u32(seed, tick, slot, 12).checked_rem(100) < Some(fruits);
+            if random.checked_rem(fruit_odds) != Some(0) || !due {
                 continue;
             }
             let side = random

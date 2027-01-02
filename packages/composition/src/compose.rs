@@ -149,6 +149,10 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
             .appearance
             .as_deref()
             .map(|relative| resolve(path, relative)),
+        sounds: composition
+            .sounds
+            .as_deref()
+            .map(|relative| resolve(path, relative)),
         ticks_per_second: composition.ticks_per_second,
         inputs: inputs.into_iter().collect(),
     };

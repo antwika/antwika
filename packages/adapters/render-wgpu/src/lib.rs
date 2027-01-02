@@ -17,8 +17,11 @@ pub mod mips;
 pub mod overlay;
 mod renderer;
 pub mod scene;
+pub mod season;
 pub mod shadow;
+mod stroll;
 pub mod tileset;
+pub mod tongue;
 
 pub use renderer::{Cut, Image, Layers, Renderer, Slice, headless, render_offscreen};
 

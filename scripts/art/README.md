@@ -23,9 +23,10 @@ packages/games/colony/data/art/
   autotiles.txt      which sprites draw the renderer's masked families
   looks.txt          the content whose things and workshops are drawn by
                      their looks
-  ground.png/.txt    rock and flagstones, each a block of 4 by 4 patterns;
-                     the rock's faces and edges, the floor's shades, water
-                     and its banks (32 px)
+  ground.png/.txt    rock, a block of 4 by 4 patterns, and flagstones, one of
+                     8 by 8, as the cave's floor and the grass are; the
+                     rock's faces and edges and what it casts on the ground,
+                     laid over them; water and its banks (32 px)
   veins.png/.txt     the rock's veins of gold, the ore (32 px)
   cave.png/.txt      the caves' own floor (32 px)
   grass.png/.txt     grass on the surface (32 px)
@@ -103,7 +104,7 @@ and in `ground.txt`:
 ```
 size: 32
 
-rock 0 0
+rim 6 5
   tags: ground
   sides: s=face-s n=edge-n e=edge-e w=edge-w
 ```
@@ -113,7 +114,7 @@ its name:
 
 | field | meaning |
 |---|---|
-| `tags: ...` | `layer` (not a tile), `ground` (not checked for contrast on the ground), `item`, `furniture` |
+| `tags: ...` | `layer` (not a tile), `ground` (not checked for contrast on the ground), `overlay` (seen through, laid on the ground: not checked for that or its light), `item`, `furniture` |
 | `from: A B[x=y]` | layers drawn under the cell's pixels, bottom first; each can swap ramps of its own, `B[x=y,z=w]` |
 | `swap: a=b ...` | every pixel of a step of ramp `a`, in the cell and the layers, takes ramp `b`'s; the step moves to the same place along `b` if the two differ in length, and the pixel keeps its opacity. `b` may be `#rrggbb`, the ramp the palette's `derive:` makes of that colour. A swap to a ramp that is swapped in turn follows on, so a layer's `[stone=main]` and its sprite's `main=#c87846` draw the stone in the derived ramp |
 | `sides: s=A n=B ...` | a tile for every set of these sides, `NAME-{sides}` in "nesw" order: the sprite with the layer of each of those sides over it, in the order given (see "Ground by its neighbours") |
@@ -183,9 +184,10 @@ tile, as the colony draws its things (D-148). A workshop is 3 by 3 tiles
 **The interface** (D-243) is flat, not oblique, so that it reads at a
 glance, but in the palette's colours and outlined in ink: a face in the
 top right corner of its dwarf's tile, a heart in the top left, a speech
-bubble above. A mark of the plan is a bracket in each corner, a line of
-its colour edged in ink, over a faint tint of it: a marked area reads as
-one over grass, floor and rock, and the ground still shows through.
+bubble above. A mark of the plan is told by its shape (D-675): a dashed
+frame and a plus over a faint blue for what is to be built, a cross in a
+striped frame for what is to be taken apart, and a bracket in each corner
+with strokes aslant for rock to dig; the ground still shows through.
 
 ## The style
 
@@ -251,8 +253,8 @@ the rock and the caves' floor, squares with their corners moved for the
 flagstones, and folded leaves for the grass. The sheets are
 the source. Nothing needs the scripts to compile, lint or preview the
 art, and running them again would overwrite edits made by hand. The
-sheets of the ground lay each block of sixteen patterns out whole, four
-by four as the renderer lays them, so that a block can be drawn as one
+sheets of the ground lay each block of patterns out whole, four by four
+of the rock and eight by eight of the floors and grass (D-706), as the renderer lays them, so that a block can be drawn as one
 picture and its seams seen as they will be.
 
 ## Ground by its neighbours
@@ -262,29 +264,36 @@ their neighbours (D-147): the tile `{family}-{mask}-{variant}`, its mask
 which of its four neighbours are set (north 1, east 2, south 4, west 8;
 past the edge, set), its variant its place in a square of `period` tiles
 a side, across and then down. What "set" means is the appearance's: for
-rock and ore, rock beside it; for the floor, the caves' floor and grass,
-rock beside it too (its shadow); for a pool, a pool beside it.
+rock and ore, rock beside it; for a pool, a pool beside it.
+
+Rock, the floors and grass are alike whatever is beside them, and what
+is beside them is laid over, a family of its own (D-706): `rim`, the
+faces and edges of rock that is open, and `shade`, what rock casts on any
+ground by it. So a pattern takes a cell of the atlas for each variant, and
+not for each mask of each.
 
 The art draws a tile per set of sides instead, by name: a pattern's
-`sides:` makes `rock-c-ns`, the pattern `rock-c` with its north and south
+`sides:` makes `rim-b-ns`, the pattern `rim-b` with its north and south
 sides open. `autotiles.txt` joins the two, one line a family:
 
 ```
 # family  sides  draws  patterns
-stone     open   nesw   rock rock-b rock-c rock-d
-floor     set    nw     floor floor-b floor-c floor-d
-water     open   nesw   water
+stone     open   -      rock rock-b rock-c rock-d
+rim       open   nesw   rim rim-b rim rim-b
+shade     set    nw     shade
+floor     set    -      floor.0..63
 ```
 
 `sides` says which neighbours give a sprite a side: `open` those not set
-(rock shows its face toward the floor), `set` those set (the floor takes
+(rock shows its face toward the floor), `set` those set (the ground takes
 a shadow from the rock). `draws` is the sides the sprites draw; a side
-not drawn is left out of the name, so the floor's eastern neighbour does
-not matter. `patterns` is the sprite of each variant, `period` squared of
-them. So `stone-11-1`, rock with its south open in the second variant, is
-`rock-b-s`, and `floor-9-0`, the floor with rock to its north and west,
-is `floor-nw`. The compiler and the lint fail a family whose tile no
-sprite draws.
+not drawn is left out of the name, so the ground's eastern neighbour does
+not matter; with `-`, none, the family has tiles for the mask 0 alone.
+`patterns` is the sprite of each variant, `period` squared of them, and
+`floor.0..63` the sixty-four tiles of the picture `floor`. So `rim-11-1`,
+rock with its south open in the second variant, is `rim-b-s`, and
+`shade-9-0`, ground with rock to its north and west, is `shade-nw`. The
+compiler and the lint fail a family whose tile no sprite draws.
 
 ## Editing a sprite in Aseprite
 

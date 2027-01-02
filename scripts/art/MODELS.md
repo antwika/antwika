@@ -141,7 +141,7 @@ cargo xtask art
 
 | property, of a sprite | meaning |
 |---|---|
-| `cells` | how many cells across and down its picture takes: `3 3` of a workshop, `4 4` of a block of ground |
+| `cells` | how many cells across and down its picture takes: `3 3` of a workshop, `8 8` of a block of ground |
 | `wraps` | what reaches over its edge comes in at the other, as ground that repeats does |
 
 A new sprite needs a line in the sheet's `.txt`, with a free cell. The dwarf's poses,

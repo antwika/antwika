@@ -421,6 +421,12 @@ def pieces_of(name):
     return pieces
 
 
+def looks_of(i):
+    """How the dwarf numbered `i` looks (D-698)."""
+    fields = ("hair", "tunic", "cut", "beard", "iris")
+    return '"Looks": {' + ", ".join(f'"{field}": Int({i})' for field in fields) + "}"
+
+
 def nature_component(nature):
     """A dwarf's `Nature` component, followed by a comma, if it has one."""
     if not nature:
@@ -958,6 +964,9 @@ def colony(scene=None, crowd=None, size=None):
     # The colony's camp is in the middle of its map (D-455); a scene's
     # and a crowd's ground starts at the map's corner.
     wide = not scene and not crowd
+    # The colony at play draws its founders of its seed, as it begins (D-647); on
+    # its camp's ground alone, for the tests, they are who they always were.
+    drawn = wide and not size
     ox, oy = ((width - CAMP[0]) // 2, (height - CAMP[1]) // 2) if wide else (0, 0)
 
     def camp(spots):
@@ -1241,7 +1250,18 @@ def colony(scene=None, crowd=None, size=None):
     # What a dwarf's body holds at most (D-158), less what it needs.
     body = holds_of("dwarf")["body"]
     (_, most_water), (_, most_energy), (_, most_rest) = body["water"], body["energy"], body["rest"]
-    for i, ((x, y), (t, h, r)) in enumerate(zip(dwarves, needs)):
+    # Those the colony can start with: one who plans, two who mine, a mason, and
+    # one of any trade.
+    for i, (x, y) in enumerate(dwarves if drawn else []):
+        role = ROLE[["architect", "miner", "miner", "mason"][i]] if i < 4 else 2**32 - 1
+        t, h, r = needs[i]
+        entities.append(
+            f'(id: "founder-{i}", at: ({x}, {y}), components: {{"Founder": {{"role": Int({role})}}, '
+            f'"Water": {{"amount": Int({most_water - t}), "most": Int({most_water})}}, '
+            f'"Energy": {{"amount": Int({most_energy - h}), "most": Int({most_energy})}}, '
+            f'"Rest": {{"amount": Int({most_rest - r}), "most": Int({most_rest})}}, {TILE}}})'
+        )
+    for i, ((x, y), (t, h, r)) in enumerate([] if drawn else zip(dwarves, needs)):
         dwarf = f"dwarf-{i}"
         entities.append(
             f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Mind": {{"aid": Signal(None), "tool": {ref(f"pick-{i}") if kit[i]["pick"] else none}}}, "Thought": {{{NO_THOUGHT}}}, '
@@ -1251,7 +1271,7 @@ def colony(scene=None, crowd=None, size=None):
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
             f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Sex": {{"number": Int({sexes[i]})}}, "Mood": {{}}, "Light": {{"radius": Int({TUNING["lamp_light"]}), "fuel": Int({TUNING["lamp_fuel"]}), "most": Int({TUNING["lamp_fuel"]})}}, {'' if scene else '"Skill": {}, '}'
             f'"Energy": {{"amount": Int({most_energy - h}), "most": Int({most_energy})}}, '
-            f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, {age_of(i)}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
+            f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, {age_of(i)}, "Name": {{"index": Int({i})}}, {looks_of(i)}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(5)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += anatomy(dwarf, True, strength=(natures[i] or {}).get("strength", 100))
@@ -1292,7 +1312,7 @@ def colony(scene=None, crowd=None, size=None):
     # The founders set out together (D-522): each thinks well of the others.
     entities += [
         f'(id: "regard-{i}-{j}", components: {{"Regard": {{"who": {ref(f"dwarf-{i}")}, "whom": {ref(f"dwarf-{j}")}, "warmth": Int(150)}}}})'
-        for i in range(len(dwarves)) for j in range(len(dwarves)) if wide and i != j
+        for i in range(len(dwarves)) for j in range(len(dwarves)) if wide and not drawn and i != j
     ]
     entities += [f'(id: "pool-{i}", at: ({x}, {y}), components: {{"Pool": {{}}, {offer("pools")}, "Water": {{"amount": Int(2000), "most": Int(2000)}}, '
                  f'"Seep": {{"rate": Int(3)}}, "Basin": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]

@@ -1,4 +1,6 @@
 // Where a walker heads, while `set`: that tile, on level `z`, or beside
 // it when it is solid (D-84). It takes no step before the tick `hold`
-// (D-476): it stands a moment, a new thing in mind.
-(name: "Destination", version: 3, fields: [(name: "x", kind: I32), (name: "y", kind: I32), (name: "set", kind: Bool), (name: "z", kind: I32), (name: "hold", kind: U32)])
+// (D-476): it stands a moment, a new thing in mind. Not `set` but
+// `aside`, it has nowhere to go, and steps there to make room for another on
+// its tile (D-651).
+(name: "Destination", version: 4, fields: [(name: "x", kind: I32), (name: "y", kind: I32), (name: "set", kind: Bool), (name: "z", kind: I32), (name: "hold", kind: U32), (name: "aside", kind: Bool)])

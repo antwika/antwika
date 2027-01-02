@@ -160,7 +160,7 @@ fn drawing(name: &str) -> &'static [&'static str] {
 
 /// Draws `art` with its middle at `at`, each of its pixels `size` wide, its
 /// letters as `inks` have them: a run of one colour at a time.
-fn drawn(
+pub(crate) fn drawn(
     overlay: &mut Overlay,
     art: &[&str],
     at: (f32, f32),
@@ -229,10 +229,11 @@ pub(crate) fn feels(
                     );
                 }
             }
-            // It throbs on the brow (D-610).
+            // It throbs on the brow (D-610): over the eyes, and within the outline of
+            // the head, whichever way it faces, a child's too (D-627).
             "vein" => {
                 let beat = 1.0 + 0.18 * (age * 13.0).sin().max(0.0);
-                put(name, 0.19, -0.15, 0.62 * pop * beat, share);
+                put(name, 0.06, 0.16, 0.45 * pop * beat, share);
             }
             // Up, swaying, and larger as they go.
             "heart" | "note" | "flower" => {
@@ -470,7 +471,7 @@ pub(crate) fn glow(overlay: &mut Overlay, tone: Tone, (age, k): (f32, f32), size
     let (wide, high) = (size.0, size.1 - bar * 2.0);
     for nth in 0..STEPS {
         let left = 1.0 - f32::from(nth) / f32::from(STEPS);
-        let ink = [r, g, b, (share * left * left * 30.0) as u8];
+        let ink = [r, g, b, (share * left * left * 9.0) as u8];
         let far = f32::from(nth) * step;
         overlay.fill((far, bar + far), (wide - far * 2.0, step), ink);
         overlay.fill(
@@ -621,7 +622,7 @@ mod tests {
             assert!(overlay.quads()[0].color[3] > last.color[3] && last.size.0 < 4.0);
             // Hardly there.
             assert!(
-                overlay.quads().iter().all(|quad| quad.color[3] < 35),
+                overlay.quads().iter().all(|quad| quad.color[3] < 12),
                 "{tone:?}"
             );
         }

@@ -190,3 +190,16 @@ gulf-rim-s 4 5
   tags: layer
 gulf-rim-w 0 6
   tags: layer
+# Where things are stored (D-638): worn paint, hatched over the floor, a band of it
+# on each side where the stockpile ends.
+stockpile 4 14
+  tags: ground
+  sides: n=stockpile-rim-n e=stockpile-rim-e s=stockpile-rim-s w=stockpile-rim-w
+stockpile-rim-n 0 15
+  tags: layer
+stockpile-rim-e 1 15
+  tags: layer
+stockpile-rim-s 2 15
+  tags: layer
+stockpile-rim-w 3 15
+  tags: layer

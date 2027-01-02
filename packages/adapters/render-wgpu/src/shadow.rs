@@ -198,6 +198,7 @@ mod tests {
             scale: 2.0,
             offset: (0.0, 0.0),
             hop: (0.0, 0.0),
+            still: false,
         };
         let sprites = [sprite(FIGURE | 3, 4.0), sprite(7, 9.0)];
         let bytes = shadows(sprites.iter(), &[(5, 28, (1.0, 1.0))], 0.5, &Lit::default());

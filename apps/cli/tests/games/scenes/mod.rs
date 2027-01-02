@@ -7,6 +7,7 @@ use common_components::hold::{HELD, INSIDE, LOOSE, WORN};
 
 mod apart;
 mod appeal;
+mod aside;
 mod beasts;
 mod calm;
 mod chest;
@@ -26,6 +27,7 @@ mod nature;
 mod needs;
 mod outfit;
 mod plan;
+mod plots;
 mod polity;
 mod recipes;
 mod record;

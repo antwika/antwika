@@ -1,0 +1,7 @@
+// A theft one means to make the thief pay for (D-657): the thief, `of`; what the
+// thing is to it, `share`, in thousandths of all it owns; from when it knows of it,
+// `knows`; and till when it is after the thief, `until`.
+(name: "Reckoning", version: 1, fields: [
+    (name: "of", kind: Entity), (name: "share", kind: U32),
+    (name: "knows", kind: U32), (name: "until", kind: U32),
+])

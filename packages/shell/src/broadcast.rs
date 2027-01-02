@@ -6,17 +6,20 @@
 //! it has shown, goes back to them, and says what they have been through.
 //! Nothing here needs a window; it is told how much time has passed.
 
+mod bonds;
 mod bouts;
 mod cut;
 mod plan;
 
-use crate::card::{Card, Since};
+use crate::card::{Card, Search, Since};
 use crate::insight::{About, Almanac, Insight};
 use crate::sheet::{column, locate, name, named, told};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
 use antwika_render_wgpu::appearance::{Broadcast, Burst, Happening, Inspect, Spread, Story, Tone};
 use antwika_render_wgpu::camera::Camera;
+use antwika_render_wgpu::tongue::{fill, say, settle};
+use bonds::Bond;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Where a thing is drawn, if it is, between the ticks.
@@ -331,16 +334,16 @@ fn definite(name: &str) -> String {
     if own {
         name.into()
     } else {
-        format!("the {name}")
+        fill("the {name}", &[("name", name)])
     }
 }
 
 /// Where a level is, in words.
 fn whereabouts(level: i32) -> String {
     if level == 0 {
-        "up on the surface".into()
+        say("up on the surface")
     } else {
-        format!("down on level {level}")
+        fill("down on level {level}", &[("level", &level.to_string())])
     }
 }
 
@@ -352,7 +355,8 @@ pub(crate) fn amid(recap: String) -> String {
     }
 }
 
-/// `text`, each of its sentences with its first letter a capital.
+/// `text`, each of its sentences with its first letter a capital, and its endings as its
+/// words ask, in a language that has such.
 pub(crate) fn sentence(text: &str) -> String {
     let capital = |text: &str| {
         let mut characters = text.chars();
@@ -360,12 +364,13 @@ pub(crate) fn sentence(text: &str) -> String {
             first.to_uppercase().chain(characters).collect()
         })
     };
-    [". ", "? ", "! "]
+    let text = [". ", "? ", "! "]
         .iter()
         .fold(text.to_string(), |text, end| {
             let parts: Vec<String> = text.split(end).map(capital).collect();
             parts.join(end)
-        })
+        });
+    settle(text)
 }
 
 /// `many` as one counts to it: third, 21st.
@@ -384,9 +389,9 @@ fn nth(many: usize) -> String {
                 (_, 3) => "rd",
                 _ => "th",
             };
-            format!("{many}{end}")
+            fill(&format!("{{many}}{end}"), &[("many", &many.to_string())])
         },
-        ToString::to_string,
+        |word| say(word),
     )
 }
 
@@ -394,10 +399,16 @@ fn nth(many: usize) -> String {
 pub(crate) fn ago(now: u64, when: u64, clock: u32) -> String {
     let seconds = now.saturating_sub(when) / u64::from(clock.max(1));
     match seconds {
-        0..=20 => "just now".into(),
-        21..=89 => "a minute ago".into(),
-        90..=3599 => format!("{} minutes ago", (seconds + 30) / 60),
-        _ => "long ago".into(),
+        0..=20 => say("just now"),
+        21..=89 => say("a minute ago"),
+        90..=3599 => {
+            let minutes = (seconds + 30) / 60;
+            fill(
+                "{minutes} minutes ago",
+                &[("minutes", &minutes.to_string())],
+            )
+        }
+        _ => say("long ago"),
     }
 }
 
@@ -425,10 +436,18 @@ fn one_piece(mut it: Insight, turn: usize) -> Insight {
 /// The most lines a report has.
 const SAYS: usize = 3;
 
-/// How long it takes to read `text`, in seconds.
+/// How long it takes to read `text` at ease, in seconds, and to look at what it is on
+/// (D-683): the same whatever goes on.
 pub(crate) fn reading(text: &str) -> f32 {
-    (0.8 + text.chars().count() as f32 * 0.04).max(1.6)
+    (1.3 + antwika_gui::cells(text) as f32 * 0.055).max(2.4)
 }
+
+/// How long the last word said of a thing stays, for one to take it in, and how long a
+/// thing is on at the least, in seconds.
+const BREATH: f32 = 1.0;
+const ON: f32 = 5.5;
+/// The most lines there are on one thing.
+const TOLD: usize = 3;
 
 /// An alert of something out of the ordinary (D-540).
 #[derive(Clone, Debug, PartialEq)]
@@ -459,9 +478,17 @@ pub struct Alerts {
     kept: Vec<Alert>,
     /// How far back the last visit went, and how long since.
     visited: Option<usize>,
+    /// The tones of those come since last asked, to be heard (D-705).
+    fresh: Vec<Tone>,
 }
 
 impl Alerts {
+    /// The tones of the alerts come since this was last asked, and forgets
+    /// them: to be heard (D-705).
+    pub fn fresh(&mut self) -> Vec<Tone> {
+        std::mem::take(&mut self.fresh)
+    }
+
     /// Takes note of `events`: an alert for each that has one, or one more
     /// on an alert of the same still shown.
     pub fn hear(&mut self, eyes: &Eyes<'_>, events: &[Event]) {
@@ -484,6 +511,7 @@ impl Alerts {
             let Some(text) = eyes.fill(&story.alert, event) else {
                 continue;
             };
+            self.fresh.push(story.tone);
             self.kept.push(Alert {
                 event: *event,
                 title: story.title.clone(),
@@ -659,6 +687,20 @@ impl Shot {
         Some((card, self.age - before.sum::<f32>(), (at + 1, many)))
     }
 
+    /// The search for a way it shows, if it shows one (D-631).
+    #[must_use]
+    pub fn search(&self) -> Option<&Search> {
+        match &self.card {
+            Some(Card::Search { search, .. }) => Some(search),
+            _ => None,
+        }
+    }
+
+    /// Whether the world waits for one to find its way: then it walks it.
+    fn seeks(&self) -> bool {
+        self.search().is_some() && Search::goes_on(self.age - self.lands)
+    }
+
     /// How far the colony has made way for what is told away from it, from
     /// none to all.
     #[must_use]
@@ -742,7 +784,7 @@ const TURNS: f32 = 1.0;
 /// (D-550): as long as a part of the show is, and a little more.
 pub const DELAY: u32 = 45;
 /// How long a story waits to be told, in seconds: it may be a part's length.
-const WAITS: f32 = 60.0;
+const WAITS: f32 = 90.0;
 /// How many shots it remembers, to vary what it shows; and how many
 /// stories, to go back to.
 const VARIES: usize = 6;
@@ -845,6 +887,15 @@ pub struct Director {
     bills: BTreeMap<(Entity, u64), bouts::Sides>,
     bout: Option<bouts::Opens>,
     opened: Option<f32>,
+    /// Who have come into which fight since it was opened, and when it last told of that
+    /// (D-690); and when it last had one counted, and the colony (D-685).
+    joins: bouts::Joins,
+    counted: Option<f32>,
+    summed: Option<f32>,
+    /// What whom it goes on to has to do with whom it was with, and who that was.
+    bond: Option<(Bond, Entity)>,
+    /// On which level whom it is with was last, and for how long it has been there.
+    steady: (i32, f32),
     found: Option<Entity>,
     walk: VecDeque<crate::deeper::Stopover>,
     making: Option<Making>,
@@ -857,6 +908,8 @@ pub struct Director {
     led: VecDeque<Entity>,
     last: (Entity, Entity),
     parts: usize,
+    /// After how many of them it last showed how the game itself works.
+    revealed: usize,
     looked: f32,
     camera: Option<(Camera, i32)>,
     glide: Option<Glide>,
@@ -921,6 +974,11 @@ impl Director {
         self.shot.as_ref()
     }
 
+    /// How many were on before it.
+    pub(crate) fn nth(&self) -> usize {
+        self.plain
+    }
+
     /// What those shown have been through, the newest first, in short.
     #[must_use]
     pub fn headlines(&self) -> Vec<&str> {
@@ -956,6 +1014,15 @@ impl Director {
             *of == event.of && (near < 60 || (*who == event.who && near == 0))
         };
         if self.aired.iter().any(alike) {
+            return false;
+        }
+        // Nor what was before its death, once that is told: it is not shown about its day
+        // again (D-684).
+        let after = |&(of, who, when): &(Of, Entity, u64)| {
+            let ends = eyes.story(&Event { of, ..*event });
+            who == event.who && when > event.when && ends.is_some_and(|story| story.ends)
+        };
+        if self.aired.iter().any(after) {
             return false;
         }
         let since = event
@@ -1057,7 +1124,8 @@ impl Director {
         let busiest = scenes.iter().max_by_key(|&event| near(event));
         let busiest = busiest.unwrap_or(&still);
         let lines: Vec<String> = first.into_iter().chain(told).collect();
-        let lasts = lines.iter().map(|line| reading(line)).sum();
+        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>() + BREATH;
+        let lasts = lasts.max(ON);
         self.air(Shot {
             event: Event {
                 other: Entity::NONE,
@@ -1193,8 +1261,10 @@ impl Director {
                 .filter(|quote| self.quoted.replace(quote.clone()).as_ref() != Some(quote))
                 .map(|quote| format!("\"{quote}\"")),
         );
+        lines.truncate(TOLD);
         self.fit(eyes, &mut lines);
-        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>().max(3.4);
+        let lasts = lines.iter().map(|line| reading(line)).sum::<f32>() + BREATH;
+        let lasts = lasts.max(ON);
         self.shown(&event);
         self.plain = self.plain.saturating_add(1);
         let stamps = eyes.cast.stamps.iter().find(|stamps| stamps.0 == tone);
@@ -1301,6 +1371,22 @@ impl Director {
     fn link(&mut self, eyes: &Eyes<'_>, event: &Event, cut: bool, still: bool) -> String {
         let links = &eyes.cast.links;
         let level = self.camera.map_or(event.level, |(_, level)| level);
+        // With no new part begun, it may be of another it has to do with.
+        let lead = self.part.as_ref().map(|part| part.lead);
+        let both = lead.filter(|&lead| lead != event.who && lead == event.other);
+        let bond = self.bond.take().or(both.map(|lead| (Bond::Too, lead)));
+        let (bond, from) = bond.unwrap_or((Bond::Far, Entity::NONE));
+        let tied = match bond {
+            Bond::Too => &links.too,
+            Bond::Kin => &links.kin,
+            Bond::Dear => &links.dear,
+            Bond::Foe => &links.foe,
+            _ => &Vec::new(),
+        };
+        let from = match from {
+            Entity::NONE => String::new(),
+            from => definite(&eyes.called(from.slot)),
+        };
         let met = self.met.contains(&event.who);
         // Back by more than is noticed, or on with the same one: that is said
         // (D-585).
@@ -1313,13 +1399,18 @@ impl Director {
                 &links.later,
             ),
             (still, &links.still),
+            // What it has to do with the last, if anything (D-684).
+            (!tied.is_empty(), tied),
             (met, &links.back),
             (event.level != level, &links.level),
+            (bond == Bond::Near && !links.near.is_empty(), &links.near),
         ];
         let said = ways.iter().find(|way| way.0);
         let said = said.map_or(&links.else_, |way| way.1);
-        self.turn(said, |link| eyes.fill(link, event))
-            .unwrap_or_default()
+        self.turn(said, |link| {
+            eyes.fill(&link.replace("{from}", &from), event)
+        })
+        .unwrap_or_default()
     }
 
     /// Keeps in mind that `event` was shown.
@@ -1397,6 +1488,7 @@ impl Director {
             None => self.almanac.insights(eyes, &past, lot),
         };
         let of = whom.unwrap_or(Entity::NONE);
+        let bonds = self.bonds(eyes);
         let fresh = found
             .into_iter()
             .filter(|it| !self.insights.contains(&(it.about, of)))
@@ -1417,7 +1509,11 @@ impl Director {
             // One that is nowhere cannot be shown: the next is told of. And not
             // always the weightiest.
             .filter_map(|it| Some((eyes.find(it.who)?.1, it)))
-            .max_by_key(|(_, it)| (it.weight + self.whim(it.about, lot), it.about));
+            // Sooner of one that has to do with whom it was with (D-684).
+            .max_by_key(|(place, it)| {
+                let bond = bonds.of((it.who, Entity::NONE), *place).worth().min(0);
+                (it.weight + self.whim(it.about, lot) + bond, it.about)
+            });
         let Some((place, it)) = fresh else {
             return false;
         };
@@ -1440,8 +1536,10 @@ impl Director {
     /// (D-554): what a story has asked for first, then what is new, then what
     /// was not told of for the longest.
     fn feature(&mut self, eyes: &Eyes<'_>) -> bool {
-        // Not away from a fight (D-615).
-        if self.fights(eyes) {
+        // Not away from a fight (D-615); but, one being over, to what it came to, at once
+        // (D-687).
+        let counts = self.owes == plan::FIGHT;
+        if self.brawls(eyes) || (self.fights(eyes) && !counts) {
             return false;
         }
         let lot = self.lot() as usize;
@@ -1458,7 +1556,8 @@ impl Director {
         let lately: Vec<About> = lately.by_ref().collect();
         let told = |about: About| {
             let asked = owes == Some(about) || (new && about == About::Works);
-            !asked && lately.contains(&about)
+            // A fight only while it is news: as it is over (D-687).
+            !asked && (about == About::Fight || lately.contains(&about))
         };
         let found = self.almanac.reports(eyes, &past, lot);
         // How it is governed, only if that is another than when last told of.
@@ -1514,20 +1613,31 @@ impl Director {
         let since = self.compared(eyes, &mut it);
         // Short: who wants it all has the boards (D-603).
         // And away from the colony but one piece of it, another each time (D-608).
-        if it.studio {
+        // But of a fight all of it, page by page (D-687).
+        if it.about == About::Fight {
+            self.counted = Some(self.age);
+            self.all_known();
+        } else if it.studio {
             // The first of them, the first time: that is the news.
             let first = !self.used.contains_key(&format!("{:?}", it.about));
             let turn = self.used.values().max().copied().unwrap_or(0);
             it = one_piece(it, if first { 0 } else { turn });
         }
-        it.lines.truncate(SAYS);
-        it.more.retain(|more| more.0 < SAYS);
+        if it.about != About::Fight {
+            it.lines.truncate(SAYS);
+            it.more.retain(|more| more.0 < SAYS);
+        }
         // Another draw the next time.
         let next = self.used.values().max().copied().unwrap_or(0) + 1;
         self.used.insert(format!("{:?}", it.about), next);
         let read = it.lines.iter().map(|line| reading(line)).sum::<f32>();
-        let lasts =
-            read.max(if it.studio { 3.2 } else { 5.0 }) + if it.studio { ASIDE * 2.0 } else { 0.0 };
+        let lasts = (read + BREATH).max(ON) + if it.studio { ASIDE * 2.0 } else { 0.0 };
+        // Long enough for what moves in it to come to its end (D-631).
+        let lasts = match it.about {
+            About::Search => lasts.max(8.5),
+            About::Mind | About::Tick | About::Ports => lasts.max(7.0),
+            _ => lasts,
+        };
         // Told away from the colony, the view stays where it is.
         let (at, level) = match self.camera.filter(|_| it.studio) {
             Some((camera, on)) => (camera.center, on),
@@ -1588,8 +1698,11 @@ impl Director {
         let pages = 1 + it.more.len();
         for page in 0..pages {
             let card = page.checked_sub(1).map_or(&it.card, |at| &it.more[at].1);
-            let (key, figures) = (card.same(), card.figures());
-            let mut since = Since::default();
+            let (key, figures, sign) = (card.same(), card.figures(), card.sign());
+            let mut since = Since {
+                sign,
+                ..Since::default()
+            };
             let before = self.figures.get(&key).filter(|_| !figures.is_empty());
             if let Some((when, was)) = before.filter(|(when, _)| now >= when + least) {
                 since.ago = ago(now, *when, eyes.cast.clock);
@@ -1613,8 +1726,8 @@ impl Director {
                 let with = [
                     ("ago", since.ago.clone()),
                     ("name", name),
-                    ("from", from.to_string()),
-                    ("to", to.to_string()),
+                    ("from", format!("{from}{sign}")),
+                    ("to", format!("{to}{sign}")),
                 ];
                 let words = eyes.report().and_then(|report| report.words.get(key));
                 let lot = self.lot() as usize;
@@ -1626,8 +1739,9 @@ impl Director {
             }
             all.push(since);
         }
-        // Last of what is said of that picture, before the next comes.
-        if let Some((page, line)) = told {
+        // Last of what is said of that picture, before the next comes; that the colony is
+        // older says nothing.
+        if let Some((page, line)) = told.filter(|_| it.about != About::Colony) {
             let end = it.more.get(page).map_or(it.lines.len(), |next| next.0);
             it.lines.insert(end, line);
             it.more.iter_mut().skip(page).for_each(|next| next.0 += 1);
@@ -1808,6 +1922,11 @@ impl Director {
         });
         let wanted = wanted.min(stretched.unwrap_or(1.0));
         let wanted = wanted * (1.0 - shot.map_or(0.0, Shot::away));
+        let wanted = if shot.is_some_and(Shot::seeks) {
+            0.0
+        } else {
+            wanted
+        };
         self.tempo += (wanted - self.tempo) * (1.0 - (-7.0 * passed).exp());
     }
 
@@ -1842,6 +1961,13 @@ impl Director {
             }
         });
         self.shot = Some(shot);
+    }
+
+    /// Looks `by` times as close at once, the game being paused (D-630).
+    pub(crate) fn nears(&mut self, by: f32) {
+        self.camera
+            .iter_mut()
+            .for_each(|(camera, _)| camera.zoom *= by);
     }
 
     /// Lets `passed` seconds go by: where the camera looks then, on a screen
@@ -1879,30 +2005,48 @@ impl Director {
         }
         self.paced(passed);
         let (now, level) = self.camera?;
+        self.stands_still(eyes, passed);
         // Off to another level with something new.
         let next = self.shot.as_ref().map(|shot| shot.event);
         if let Some(next) = next.filter(|next| {
             aired.is_none_or(|was| (was.of, was.who, was.when) != (next.of, next.who, next.when))
         }) {
-            let way = way(eyes, (level, next.level), next.at, DIVES);
+            // One on its way down is waited for where that ends (D-689).
+            let stop = self.stops(eyes, next.who, next.level);
+            let (at, to) = stop.unwrap_or((next.at, next.level));
+            let way = way(eyes, (level, to), at, DIVES);
             let lands = if way.is_some() { DIVES + 0.7 } else { 0.0 };
             self.shot.iter_mut().for_each(|shot| shot.lands = lands);
             self.travel = way.or(self.travel.take());
         }
         let close = self.close;
+        let gliding = self.glide.is_some();
+        let who = self
+            .shot
+            .as_ref()
+            .map_or(Entity::NONE, |shot| shot.event.who);
+        let found = eyes
+            .find(who)
+            .map(|(holder, (at, on))| (drawn(holder).unwrap_or(at), on));
+        // Down several levels one after another it is gone with once, to where it stops
+        // (D-689).
+        let found = found.and_then(|(at, on)| {
+            let stop = (on != level).then(|| self.stops(eyes, who, on)).flatten();
+            let waits = on != level && !gliding && stop.is_none() && !self.stays(eyes);
+            (!waits).then(|| stop.unwrap_or((at, on)))
+        });
         let shot = self.shot.as_mut()?;
         // Where those it is about are, or were last seen.
         let place = |entity: Entity| {
             let (holder, (at, level)) = eyes.find(entity)?;
             Some((drawn(holder).unwrap_or(at), level))
         };
-        if let Some((at, level)) = place(shot.event.who) {
+        if let Some((at, level)) = found {
             (shot.event.at, shot.event.level) = (at, level);
         }
         let (at, on) = (shot.event.at, shot.event.level);
         // Which way it goes, and how fast; not when it is another, nor when it
         // was moved at once.
-        let who = shot.event.who;
         let gone = self
             .seen
             .filter(|seen| seen.0 == who)
@@ -1934,6 +2078,13 @@ impl Director {
         if let Some(other) = other.filter(|other| apart(other) < 14.0) {
             middle = (f32::midpoint(at.0, other.0), f32::midpoint(at.1, other.1));
             tiles = tiles.max(apart(&other) + 6.0);
+        }
+        // All of a way that is looked for, beside its picture, or under it.
+        if let Some(search) = shot.search() {
+            let (at, (wide, high)) = search.round();
+            let over = if screen.0 > screen.1 { 0.5 } else { 1.0 };
+            let across = (wide + 4.0) / over * screen.1 / screen.0;
+            (middle, tiles) = (at, across.max((high + 3.0) / 0.7));
         }
         // It creeps closer while it looks; and, at something that matters or
         // that is funny, jumps closer all at once (D-546).
@@ -2050,9 +2201,9 @@ impl Director {
     fn named(eyes: &Eyes<'_>, camera: Camera, level: i32) -> String {
         let place = eyes.place(camera.center, level);
         let under = if level == 0 {
-            "the surface".to_string()
+            say("the surface")
         } else {
-            format!("level {level}")
+            fill("level {level}", &[("level", &level.to_string())])
         };
         place.map_or(under.clone(), |place| {
             format!("{} - {under}", sentence(&place))

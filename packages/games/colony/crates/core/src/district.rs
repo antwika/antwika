@@ -246,7 +246,7 @@ pub fn draw(paper: &Paper, ground: &Ground) -> BTreeMap<Square, u32> {
 /// The districts as the colony has them, by chunk: what each tile is laid
 /// out for.
 #[derive(Clone, Debug, Default)]
-pub struct Districts(BTreeMap<Spot, Vec<u32>>);
+pub struct Districts(pub BTreeMap<Spot, Vec<u32>>);
 
 impl Districts {
     /// Those of the column of `District`s.
@@ -269,6 +269,15 @@ impl Districts {
     pub fn has(&self, z: i32) -> bool {
         self.0.keys().any(|chunk| chunk.2 == z)
     }
+}
+
+/// The ground about the hospital beds `beds`, `reach` tiles each way, which is
+/// for the hurt (D-653).
+pub fn round_beds(beds: &[Spot], reach: u32) -> BTreeSet<Spot> {
+    let far = i32::try_from(reach).unwrap_or(0);
+    beds.iter()
+        .flat_map(|&bed| crate::plan::square(bed, far))
+        .collect()
 }
 
 /// The area the workshop numbered `number` goes in, by its zone.

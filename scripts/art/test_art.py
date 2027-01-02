@@ -257,6 +257,12 @@ class FamilyTest(unittest.TestCase):
         self.assertEqual(len(tiles), 64)
         self.assertEqual((tiles["f-15-0"], tiles["f-11-1"], tiles["f-0-3"]), ("p", "p-b-s", "p-d-nesw"))
 
+    def test_a_family_that_draws_no_side_has_tiles_for_the_mask_0_alone(self):
+        with self.table("f set - p.0..3\n") as folder:
+            (family,) = sprites.load_families(folder)
+        tiles = {name: source for name, source, _ in family.tiles()}
+        self.assertEqual(tiles, {"f-0-0": "p.0", "f-0-1": "p.1", "f-0-2": "p.2", "f-0-3": "p.3"})
+
     def test_corners_are_laid_over_where_both_their_sides_are_set(self):
         family = sprites.Family("f", "set", "nesw", ["p"], "here", corners=True)
         tiles = {name: rest for name, *rest in family.tiles()}
@@ -313,9 +319,23 @@ class SceneTest(unittest.TestCase):
         self.assertEqual(preview.mask_of(self.GROUND, 0, 0, "#"), 15)
 
     def test_a_family_tile_takes_its_variant_from_its_place_in_the_period(self):
-        tiles = {f"f-0-{v}": None for v in range(4)}
+        tiles = {f"f-{mask}-{v}": None for v in range(4) for mask in range(16)}
         self.assertEqual(preview.family_tile(tiles, "f", self.GROUND, 1, 2, "~"), "f-4-1")
-        self.assertEqual(preview.family_tile({"w-0-0": None}, "w", self.GROUND, 1, 2, "~"), "w-4-0")
+        # One alike whatever is beside it has tiles for the mask 0 alone.
+        alike = {f"w-0-{v}": None for v in range(4)}
+        self.assertEqual(preview.family_tile(alike, "w", self.GROUND, 1, 2, "~"), "w-0-1")
+
+    def test_what_is_laid_over_the_ground_is_drawn_on_its_own_characters(self):
+        red, grey = (255, 0, 0, 255), (96, 96, 96, 255)
+        side = [[red if x < 4 else (0, 0, 0, 0) for x in range(32)] for _ in range(32)]
+        tiles = {"floor-0-0": [[grey] * 32 for _ in range(32)]}
+        tiles |= {f"shade-{mask}-0": side if mask & 8 else [[(0, 0, 0, 0)] * 32] * 32 for mask in range(16)}
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "scene.txt")
+            with open(path, "w") as file:
+                file.write("floor: floor #\nover: shade , #\nkey:\nground:\n#,,\nthings:\n")
+            img = preview.scene(tiles, scale=1, path=path)
+        self.assertEqual((img[9][0], img[9][33], img[9][65]), (grey, red, grey))
 
     def test_things_are_drawn_back_to_front(self):
         cells = [(0, 2, "near"), (5, 0, "far"), (1, 1, "mid-right"), (0, 1, "mid-left")]

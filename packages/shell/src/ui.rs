@@ -18,6 +18,7 @@ use antwika_render_wgpu::appearance::Inspect;
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::shadow::Lit;
+use antwika_render_wgpu::tongue::{fill, say};
 
 /// The controls, as help lists them.
 pub const HELP: &[&str] = &[
@@ -377,6 +378,18 @@ impl Ui {
         picked
     }
 
+    /// Another language is spoken, `inspect` in it (D-710): its tabs are called otherwise,
+    /// and so is what was counted.
+    pub(crate) fn respoken(&mut self, inspect: Option<&Inspect>) {
+        self.tab = None;
+        let stats = inspect.map_or(&[][..], |inspect| &inspect.status[..]);
+        for (_, figures) in &mut self.sampled {
+            for ((label, _), stat) in figures.iter_mut().zip(stats) {
+                stat.label().clone_into(label);
+            }
+        }
+    }
+
     /// Offers `input` to the panels on screen: whether they took it. A
     /// link leads to what it names; a board's, and the camera goes there.
     pub fn offer(&mut self, input: &Input) -> bool {
@@ -386,6 +399,10 @@ impl Ui {
             Input::Drag { by, at } => Event::Drag { by, at },
             Input::Hover(at) => {
                 self.hover = Some(at);
+                return false;
+            }
+            Input::Leave => {
+                self.hover = None;
                 return false;
             }
             Input::Key(_) | Input::KeyUp(_) => return false,
@@ -610,16 +627,20 @@ impl Ui {
         // The bar along the top.
         // The font has no middle dot.
         let mut items: Vec<String> = session.split(" · ").map(Into::into).collect();
-        items.push(format!("level {level}"));
+        items.push(match level {
+            0 => say("level 0"),
+            _ => fill("level {level}", &[("level", &level.to_string())]),
+        });
+        items.extend(inspect.and_then(|inspect| crate::sheet::season(world, inspect)));
         if self.follow {
-            items.push("following".into());
+            items.push(say("following"));
         }
         if let Some(heat) = self
             .heat
             .zip(inspect)
             .and_then(|(at, inspect)| inspect.heats.get(at))
         {
-            items.push(format!("map: {}", heat.title));
+            items.push(fill("map: {title}", &[("title", &heat.title)]));
         }
         items.extend(
             inspect
@@ -627,7 +648,7 @@ impl Ui {
                 .unwrap_or_default(),
         );
         if !antwika_gui::touch() {
-            items.push("h: help".into());
+            items.push(say("h: help"));
         }
         let (paints, height) = bar(&items, size);
         paint(&mut overlay, &paints);
@@ -699,7 +720,8 @@ impl Ui {
                     && let Some(inspect) = inspect
                 {
                     let name = brief(world, inspect, before).into_iter().next();
-                    let back = format!("< back to {}", name.unwrap_or_else(|| "before".into()));
+                    let name = name.unwrap_or_else(|| say("before"));
+                    let back = fill("< back to {name}", &[("name", &name)]);
                     lines.insert(1, Line::text(back).leading_to(before));
                 }
                 let (panel, targets) = panel(&lines, &self.tabs, shown);
@@ -759,7 +781,8 @@ impl Ui {
         if let Some(((at, here), inspect)) = hovered.zip(inspect) {
             let mut lines = brief(world, inspect, here[0]);
             if here.len() > 1 {
-                lines.push(format!("and {} more: click again", here.len() - 1));
+                let more = (here.len() - 1).to_string();
+                lines.push(fill("and {more} more: click again", &[("more", &more)]));
             }
             paint(&mut overlay, &tip(&lines, at, size));
         } else if let Some((at, ground)) = grounded {
@@ -898,7 +921,15 @@ fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32
             (at.0 + 8.0 * k, top),
             scale,
             [230, 225, 210, 255],
-            &format!("{label} {value}  ({least} to {most})"),
+            &fill(
+                "{label} {value}  ({least} to {most})",
+                &[
+                    ("label", label),
+                    ("value", &value.to_string()),
+                    ("least", &least.to_string()),
+                    ("most", &most.to_string()),
+                ],
+            ),
         );
         let base = top + 18.0 * k + bars;
         let span = (most - least).max(1) as f32;
@@ -1313,7 +1344,7 @@ pub fn making(
     // What it is making, as much of its name as the panel is wide (D-467).
     let glyph = antwika_render_wgpu::overlay::CELL;
     let fits = ((width - gap * 4.0) / (glyph.0 * scale)).floor().max(0.0) as usize;
-    let title: String = title.chars().take(fits).collect();
+    let title = antwika_gui::cut(title, fits);
     overlay.text((left + gap * 2.0, y), scale, text, &title);
     y += label;
     // The arrow, in its room between what goes in and what comes out.
@@ -1375,7 +1406,7 @@ fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32), k: f32) {
             (at.0 + 8.0 * k, at.1 + 6.0 * k),
             scale,
             [230, 225, 210, 255],
-            "pace: a second...",
+            &say("pace: a second..."),
         );
         return;
     };
@@ -1401,7 +1432,14 @@ fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32), k: f32) {
             (at.0 + 8.0 * k, top),
             scale,
             [230, 225, 210, 255],
-            &format!("{label} {:.1}  (most {most:.1})", of(newest)),
+            &fill(
+                "{label} {value}  (most {most})",
+                &[
+                    ("label", &say(label)),
+                    ("value", &format!("{:.1}", of(newest))),
+                    ("most", &format!("{most:.1}")),
+                ],
+            ),
         );
         let base = top + 16.0 * k + bars;
         for (x, sample) in pace.iter().enumerate() {
@@ -1433,16 +1471,16 @@ fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32), k: f32) {
 
 /// The help board: the controls, and the boards the appearance lists.
 fn help(inspect: Option<&Inspect>) -> Vec<Line> {
-    let mut lines = vec![Line::heading("Help"), Line::heading("Controls")];
+    let mut lines = vec![Line::heading(say("Help")), Line::heading(say("Controls"))];
     // Its menu has all the rest (D-471).
     if antwika_gui::touch() {
-        lines.extend(TOUCH_HELP.iter().map(|line| Line::text(*line)));
+        lines.extend(TOUCH_HELP.iter().map(|line| Line::text(say(line))));
         return lines;
     }
-    lines.extend(HELP.iter().map(|line| Line::text(*line)));
+    lines.extend(HELP.iter().map(|line| Line::text(say(line))));
     let boards = inspect.map_or(&[][..], |inspect| &inspect.boards[..]);
     if !boards.is_empty() {
-        lines.push(Line::heading("Boards"));
+        lines.push(Line::heading(say("Boards")));
         lines.extend(
             boards
                 .iter()
@@ -1451,14 +1489,14 @@ fn help(inspect: Option<&Inspect>) -> Vec<Line> {
     }
     // The channel and the alerts (D-540, D-541).
     if let Some(cast) = inspect.and_then(|inspect| inspect.broadcast.as_ref()) {
-        lines.push(Line::heading("As it happens"));
-        lines.push(Line::text(format!(
-            "{}: watch it as live television; again, or a drag: look yourself",
-            cast.key
+        lines.push(Line::heading(say("As it happens")));
+        lines.push(Line::text(fill(
+            "{key}: watch it as live television; again, or a drag: look yourself",
+            &[("key", &cast.key)],
         )));
-        lines.push(Line::text(format!(
-            "{}: go to the latest alert; again: the one before",
-            cast.alerts
+        lines.push(Line::text(fill(
+            "{key}: go to the latest alert; again: the one before",
+            &[("key", &cast.alerts)],
         )));
     }
     // The figures over time, and the maps over the ground, a key each
@@ -1467,12 +1505,15 @@ fn help(inspect: Option<&Inspect>) -> Vec<Line> {
         .map(|inspect| &inspect.graphs)
         .filter(|key| !key.is_empty())
     {
-        lines.push(Line::heading("Graphs"));
-        lines.push(Line::text(format!("{key}: the bar's figures over time")));
+        lines.push(Line::heading(say("Graphs")));
+        lines.push(Line::text(fill(
+            "{key}: the bar's figures over time",
+            &[("key", key)],
+        )));
     }
     let heats = inspect.map_or(&[][..], |inspect| &inspect.heats[..]);
     if !heats.is_empty() {
-        lines.push(Line::heading("Maps"));
+        lines.push(Line::heading(say("Maps")));
         lines.extend(
             heats
                 .iter()

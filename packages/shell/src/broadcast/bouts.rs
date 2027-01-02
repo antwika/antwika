@@ -3,13 +3,27 @@
 
 use super::{Director, Event, Eyes, Of};
 use crate::sheet::{column, word};
-use crate::versus::{Bill, LASTS, called};
+use crate::versus::{Bill, called};
 use antwika_domain::entity::Entity;
+use std::collections::BTreeSet;
 
 /// How long before it a fight is made ready for, in seconds of play; and for how long
 /// after it began others still join it.
 const EVE: f32 = 30.0;
 const JOINS: f32 = 3.0;
+/// How long after one jumps in others that do are shown with it, in seconds, and how
+/// long that is news at the most (D-690).
+const GATHERS: f32 = 0.9;
+const FRESH: f32 = 6.0;
+
+/// Who have been seen to come into a fight that is on, by its number; for how long those
+/// there are have been waited for; and when such was last shown.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Joins {
+    known: BTreeSet<(u32, Entity)>,
+    waits: f32,
+    last: Option<f32>,
+}
 
 /// The sides of a fight, by its number.
 #[derive(Clone, Debug, PartialEq)]
@@ -148,7 +162,11 @@ impl Director {
             });
             Opens {
                 event,
-                bill: Bill { sides, names },
+                bill: Bill {
+                    sides,
+                    names,
+                    cry: None,
+                },
                 ready: false,
                 on: None,
             }
@@ -159,6 +177,7 @@ impl Director {
     /// first blow is about to land: whether one is.
     pub(super) fn opens(&mut self, eyes: &Eyes<'_>, passed: f32) -> bool {
         self.books(eyes);
+        self.jump_in(eyes, passed);
         // Once the view is there.
         let there = self
             .shot
@@ -172,6 +191,8 @@ impl Director {
             let is = |event: &Event| (event.of, event.who, event.when);
             is(&told) == is(&bout.event)
         });
+        // One that is on already needs no word said of it first.
+        let told = told || bout.bill.cry.is_some();
         let begins = told && bout.ready && eyes.world.tick() >= bout.event.when;
         let age = match bout.on {
             Some(age) => age + passed,
@@ -179,11 +200,77 @@ impl Director {
             None => return false,
         };
         bout.on = Some(age);
-        if age >= LASTS {
+        if age >= bout.bill.lasts() {
+            if bout.bill.cry.is_none() {
+                self.opened = Some(self.age);
+            }
             self.bout = None;
-            self.opened = Some(self.age);
+            self.joins.last = Some(self.age);
         }
         true
+    }
+
+    /// Those who came into any fight till now leap into none any more: it is told of.
+    pub(super) fn all_known(&mut self) {
+        let brawls = self.almanac.brawls.iter();
+        let all = brawls.flat_map(|it| it.members.iter().map(|member| (it.fight, member.who)));
+        self.joins.known.extend(all);
+    }
+
+    /// Has those who have just come into the fight that is shown leap into it (D-690):
+    /// all that do at about the same time at once, and with a rest before the next.
+    fn jump_in(&mut self, eyes: &Eyes<'_>, passed: f32) {
+        let bouts = eyes.cast.variety.versus.as_ref();
+        let bouts = bouts.filter(|it| !it.joins.is_empty());
+        let now = eyes.world.tick();
+        let shown = self.shot.as_ref().map(|shot| shot.event);
+        let fight = self.almanac.brawls.iter().rev().find(|it| {
+            let on = |who: Entity| it.members.iter().any(|member| member.who == who);
+            shown.is_some_and(|shown| on(shown.who) || on(shown.other))
+        });
+        let fight = fight.filter(|_| self.brawls(eyes) && self.bout.is_none());
+        let Some((bouts, fight)) = bouts.zip(fight) else {
+            self.joins.waits = 0.0;
+            return;
+        };
+        let (late, fresh) = (self.ticks(eyes, JOINS), self.ticks(eyes, FRESH));
+        let new = fight.late(late).filter(|it| {
+            it.since <= now
+                && it.since + fresh > now
+                && !self.joins.known.contains(&(fight.fight, it.who))
+        });
+        let new: Vec<(Entity, u32)> = new.map(|it| (it.who, it.side)).collect();
+        if new.is_empty() {
+            self.joins.waits = 0.0;
+            return;
+        }
+        self.joins.waits += passed;
+        let last = self.joins.last;
+        let rested = last.is_none_or(|last| self.age >= last + bouts.rests as f32);
+        if self.joins.waits < GATHERS || !rested {
+            return;
+        }
+        // The side it is told of from first, as it was opened.
+        let first = fight.members.iter().map(|it| it.side).min();
+        let sides = [true, false].map(|own| {
+            let of = new.iter().filter(|it| (Some(it.1) == first) == own);
+            of.map(|it| it.0).collect::<Vec<Entity>>()
+        });
+        let names = [0, 1].map(|side: usize| {
+            let names = sides[side].iter().map(|who| eyes.called(who.slot));
+            called(&names.collect::<Vec<String>>())
+        });
+        let number = fight.fight;
+        self.joins.known.extend(new.iter().map(|it| (number, it.0)));
+        self.joins.waits = 0.0;
+        let Some(event) = shown else { return };
+        let cry = self.turn(&bouts.joins, super::as_it_is);
+        self.bout = Some(Opens {
+            event: Event { when: now, ..event },
+            bill: Bill { sides, names, cry },
+            ready: false,
+            on: None,
+        });
     }
 
     /// The fight that is being opened, and for how long it has been.

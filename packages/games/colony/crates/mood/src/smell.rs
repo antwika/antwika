@@ -74,6 +74,8 @@ impl CpuKernel for Smelling {
         }
         let stains = colony_core::injury::messes(reading.blood).filter_map(place);
         sources.extend(stains.map(|at| (at, smells::BLOOD)));
+        let plots = reading.soil.slots.iter().filter_map(|&plot| place(plot));
+        sources.extend(plots.map(|at| (at, smells::PLOT)));
         let ground = Terrain::new(
             reading.chunk,
             reading.solid.slots,

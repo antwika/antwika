@@ -110,6 +110,18 @@ fn the_dwarf_most_think_best_of_is_chosen_treasurer_and_cut_a_key() {
         .map(|(slot, _)| slot)
         .collect();
     assert_eq!(keys, vec![lock]);
+    // Were the second a goat, however well thought of, it would be neither (D-719).
+    let text = scene.0.clone();
+    let at = text.find(r#"(id: "dwarf-1""#).unwrap();
+    let wild = text[at..].replacen(
+        "components: {",
+        r#"components: {"Species": {"number": Int(1)}, "#,
+        1,
+    );
+    let goat = Scene(format!("{}{wild}", &text[..at]));
+    let world = goat.play_with(3, &["society"]);
+    assert_eq!(polity(&world, "treasurer"), goat.slot("dwarf-0"));
+    assert_ne!(values(&world, "Polity")[0].1[6], goat.slot("dwarf-1"));
     // Thinking nothing of each other, the founders' treasurer stays.
     let world = Scene::new("treasury").play_with(3, &["society"]);
     assert_eq!(polity(&world, "treasurer"), scene.slot("dwarf-0"));

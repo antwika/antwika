@@ -38,7 +38,7 @@ MIN_CONTRAST = 14.0
 # dark within a bowl is at its top.
 LIT = 6
 # Tiles with these tags are ground or parts of others, not seen on ground.
-NOT_ON_GROUND = {"ground", "layer"}
+NOT_ON_GROUND = {"ground", "layer", "overlay"}
 
 
 def lightness(color):
@@ -136,7 +136,8 @@ def lint(art=compiler.ART):
         for family in compiler.load_families(art):
             for tile, *sources in family.tiles():
                 for source in (sources[0], *sources[1]):
-                    if source not in tiles:
+                    # A tile of a picture of several cells is there with it.
+                    if source not in tiles and source.rsplit(".", 1)[0] not in tiles:
                         errors.append(f"{family.where}: {tile} is {source}, which no sprite draws")
     except compiler.ArtError as error:
         errors.append(str(error))

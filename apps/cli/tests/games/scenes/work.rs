@@ -377,6 +377,18 @@ fn with_its_cave_mined_out_the_colony_opens_a_stair_down_to_rock_below_else_up_t
     let on = |level: i32| move |world: &World| work_levels(world).0 == vec![level];
     // A: rock below: the dwarf channels a floor, builds a stair down on
     // it, and goes down.
+    let opens = |world: &World| {
+        let (mind, toil) = (values(world, "Mind"), values(world, "Toil"));
+        mind[0].1[1] == 1 && mind[0].1[9] == 1 && toil[0].1[0] > 0
+    };
+    let (opening, opened) = scene.play_until(2400, opens);
+    assert!(opened, "it opens the floor");
+    let (mind, at) = (values(&opening, "Mind"), values(&opening, "Walker"));
+    let (x, y) = (
+        mind[0].1[10].abs_diff(at[0].1[0]),
+        mind[0].1[11].abs_diff(at[0].1[1]),
+    );
+    assert_eq!(x + y, 1, "from straight beside it (D-669)");
     let (below, went) = scene.play_until(2400, on(1));
     assert!(went, "it went down");
     assert_eq!(work_levels(&below), (vec![1], vec![0], 0));
@@ -622,8 +634,9 @@ fn with_fewer_beds_than_dwarves_a_dwarf_makes_a_stone_bed_and_sets_it_down() {
     // take turns at the bench (D-406): a block fewer dressed than when
     // both worked it at once. And another fewer since each finishes what
     // it is at first (D-482); one more since it stands a breath between two
-    // tasks, and the other has the bench meanwhile (D-544).
-    assert_eq!(beds(&scene), ((1, 1), 6));
+    // tasks, and the other has the bench meanwhile (D-544);
+    // one fewer as the architect has one thing more to weigh (D-653).
+    assert_eq!(beds(&scene), ((1, 1), 5));
     // B: a bed each: it dresses its stones into blocks instead, one fewer
     // since the two step round each other at the bench (D-427).
     let second = format!(

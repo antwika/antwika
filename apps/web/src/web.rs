@@ -1,6 +1,7 @@
 //! The browser glue: a canvas, the event loop, and a GPU requested
 //! asynchronously, as browsers require.
 
+use antwika_ports::storage::{Storage, StorageError};
 use antwika_runtime::distant::Distant;
 use antwika_shell::{Assets, Controls, Input, KeyName, Pointer, View, load_assets};
 use std::cell::RefCell;
@@ -39,6 +40,24 @@ struct App {
     touches: crate::touch::Touches,
     /// A scene test played back, told as it plays, if one is.
     showing: Option<Showing>,
+    /// The game's sound and the page's speaker, if there are both (D-705).
+    sound: Option<(antwika_shell::Sound, crate::speaker::Speaker)>,
+}
+
+/// The sound of `session`'s game, for the page's speaker, if it has both.
+fn sound(
+    session: &antwika_shell::Session,
+) -> Option<(antwika_shell::Sound, crate::speaker::Speaker)> {
+    let speaker = crate::speaker::Speaker::new()?;
+    let path = session.manifest().sounds.as_deref();
+    let loaded = antwika_shell::Sound::load(path, &crate::data(), session.world(), speaker.rate());
+    match loaded {
+        Ok(sound) => Some((sound?, speaker)),
+        Err(error) => {
+            log(&error);
+            None
+        }
+    }
 }
 
 /// A scene test played back, and what has been told of it: the tick it
@@ -195,6 +214,8 @@ thread_local! {
     static PRESSES: RefCell<Vec<(String, bool)>> = const { RefCell::new(Vec::new()) };
     /// The buttons the page draws for a phone.
     static PAD: RefCell<Vec<crate::touch::Button>> = const { RefCell::new(Vec::new()) };
+    /// The language they are written in.
+    static SPOKEN: RefCell<String> = const { RefCell::new(String::new()) };
     /// The keys whose buttons are lit, and `looking` and `back`, while
     /// something is looked at and there is something to go back to.
     static LIT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -232,6 +253,19 @@ pub fn pad() -> Vec<String> {
             })
             .collect()
     })
+}
+
+/// The language all is written in, by its code, once there is a game (D-710): in
+/// another, the page writes its buttons anew.
+#[wasm_bindgen]
+pub fn spoken() -> String {
+    SPOKEN.with(|spoken| spoken.borrow().clone())
+}
+
+/// `text` of the page's own in that language.
+#[wasm_bindgen]
+pub fn said(text: &str) -> String {
+    antwika_render_wgpu::tongue::say(text)
 }
 
 /// The keys whose buttons are lit now: what is open, followed or paused;
@@ -377,7 +411,9 @@ fn run() -> Result<(), String> {
         ),
         Err(error) => log(&error),
     }
-    let assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
+    let mut assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
+    let language = web_sys::window().and_then(|window| window.navigator().language());
+    assets.words.locale = language.unwrap_or_default();
     launch(session, assets, None)
 }
 
@@ -441,18 +477,48 @@ async fn play_scene(url: &str) -> Result<(), String> {
     )
 }
 
+/// What the page keeps (D-625): what whoever watches has set in the browser's own
+/// storage, till another time, and all else, the saves, in memory.
+#[derive(Default)]
+struct Pocket {
+    memory: antwika_storage_web::MemoryStorage,
+}
+
+impl Pocket {
+    /// The browser's storage for `name`, if it is kept there, and the page may use it.
+    fn lasting(name: &str) -> Option<web_sys::Storage> {
+        let window = web_sys::window().filter(|_| name == antwika_shell::KEPT)?;
+        window.local_storage().ok().flatten()
+    }
+}
+
+impl Storage for Pocket {
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), StorageError> {
+        if let Some(lasting) = Self::lasting(name) {
+            // One that is full or refuses: kept in memory all the same.
+            let _ = lasting.set_item(name, &String::from_utf8_lossy(bytes));
+        }
+        self.memory.write(name, bytes)
+    }
+
+    fn read(&self, name: &str) -> Result<Vec<u8>, StorageError> {
+        let had = Self::lasting(name).and_then(|lasting| lasting.get_item(name).ok().flatten());
+        had.map_or_else(|| self.memory.read(name), |had| Ok(had.into_bytes()))
+    }
+}
+
 /// Runs `session` in the page, drawn with `assets`.
 fn launch(
-    session: antwika_shell::Session,
+    mut session: antwika_shell::Session,
     assets: Assets,
     showing: Option<Showing>,
 ) -> Result<(), String> {
+    session.store_in(Box::new(Pocket::default()));
     antwika_gui::set_touch(touched());
-    let inspect = assets.appearance.inspect.as_ref();
-    let buttons = crate::touch::buttons(&session.manifest().inputs, inspect);
-    PAD.with(|pad| *pad.borrow_mut() = buttons);
     let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
+    let sound = sound(&session);
     event_loop.spawn_app(App {
+        sound,
         controls: Controls::new(session),
         assets,
         window: None,
@@ -627,6 +693,9 @@ impl App {
     fn input(&mut self, input: Input) {
         let gpu = self.gpu.borrow();
         if let (Some(view), Some(gpu)) = (self.view.as_mut(), gpu.as_ref()) {
+            if let Some((sound, _)) = self.sound.as_mut() {
+                sound.input(&input);
+            }
             self.controls
                 .handle(input, view, (gpu.config.width, gpu.config.height));
         }
@@ -696,7 +765,10 @@ impl App {
                 world,
                 screen,
             ) {
-                Ok(view) => self.view = Some(view),
+                Ok(mut view) => {
+                    self.controls.opened(&mut view);
+                    self.view = Some(view);
+                }
                 Err(error) => return log(&error),
             }
         }
@@ -714,13 +786,25 @@ impl App {
         if let Some(view) = self.view.as_mut() {
             let mut lit = view.active();
             let paused = self.controls.session.paused();
+            lit.extend(view.on_air().then(|| "c".to_string()));
             lit.extend(paused.then(|| "Space".to_string()));
             let looking = view.picked().is_some() || view.ui.open().is_some();
             lit.extend(looking.then(|| "looking".to_string()));
             lit.extend(view.ui.has_back().then(|| "back".to_string()));
             LIT.with(|kept| *kept.borrow_mut() = lit);
+            let (code, inspect) = view.spoken();
+            if SPOKEN.with(|spoken| *spoken.borrow() != code) {
+                let inputs = &self.controls.session.manifest().inputs;
+                let buttons = crate::touch::buttons(inputs, inspect);
+                PAD.with(|pad| *pad.borrow_mut() = buttons);
+                SPOKEN.with(|spoken| *spoken.borrow_mut() = code.to_string());
+            }
             view.say(self.controls.session.sayings());
             view.pace(self.controls.session.pace());
+            if let Some((sound, speaker)) = self.sound.as_mut() {
+                sound.frame(&self.controls, view);
+                speaker.play(sound);
+            }
             let blend = self.controls.session.blend();
             let status = self.controls.session.status();
             view.draw(
@@ -824,6 +908,7 @@ impl ApplicationHandler for App {
                     self.input(input);
                 }
             }
+            WindowEvent::CursorLeft { .. } => self.input(Input::Leave),
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,

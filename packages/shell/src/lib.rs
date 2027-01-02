@@ -7,8 +7,10 @@
 #![forbid(unsafe_code)]
 
 mod ahead;
+mod brawl;
 mod broadcast;
 mod burst;
+mod callouts;
 mod card;
 mod controls;
 mod deeper;
@@ -17,17 +19,19 @@ mod report;
 mod screen;
 mod session;
 mod sheet;
+mod sound;
 mod ui;
 mod variety;
 mod vary;
 mod versus;
 mod view;
 mod watch;
+mod works;
 mod zones;
 
 pub use antwika_render_wgpu::Image;
 pub use broadcast::{Alert, Alerts, Director, Event, Eyes, Of, Shot, Travel};
-pub use card::{Bag, Card, Look, Shelf, Step};
+pub use card::{Bag, Card, KEPT, Look, Settings, Shelf, Step};
 pub use controls::{Controls, Input, KeyName, Pointer};
 pub use insight::{About, Almanac, Insight};
 pub use session::{Action, PACES, Pace, RuntimeLoader, SPEEDS, Session};
@@ -35,8 +39,9 @@ pub use sheet::{
     Carrier, Line, board, brief, frame, inventory, lights, paint, panel, pick, pick_all,
     pick_drawn, place, sheet, status,
 };
+pub use sound::{RATE, Sound};
 pub use ui::{HELP, Open, TOUCH_HELP, Ui};
-pub use view::{Assets, View, load_assets, opening, screenshot, televised};
+pub use view::{Assets, View, Words, load_assets, opening, screenshot, televised};
 pub use watch::{Effect, Fired, Trigger, Watch, Watcher};
 
 /// The size and framing of a screenshot, and what it shows over the

@@ -40,6 +40,20 @@ antwika_abi::reads! {
         solid: crate::Solid,
         size: crate::Size,
         air: crate::Air,
+        mood: crate::Mood,
+        worth: crate::Worth,
+        heard: crate::Heard,
+        door: crate::Door,
+        bed: crate::Bed,
+        wall: crate::Wall,
+        torch: crate::Torch,
+        coffer: crate::Coffer,
+        basin: crate::Basin,
+        pump: crate::Pump,
+        pipe: crate::Pipe,
+        valve: crate::Valve,
+        workshop: crate::Workshop,
+        fitted: crate::Fitted,
     }
 }
 
@@ -51,6 +65,9 @@ antwika_abi::writes! {
         knock: crate::Knock,
         harm: crate::Harm,
         shove: crate::Shove,
+        shaken: crate::Shaken,
+        reckoning: crate::Reckoning,
+        plot: crate::Plot,
     }
     spawns {
         note: crate::Note,
@@ -81,13 +98,30 @@ pub struct Move {
     pub odds: u32,
     pub wild: u32,
     pub push: u32,
+    pub floors: u32,
     pub strikes: bool,
+    /// How much one must mean it to do it, and the most (D-655).
+    pub least: u32,
+    pub most: u32,
 }
 
 /// All of them.
 pub fn all() -> impl Iterator<Item = Move> {
     (1_u32..).zip(moves::ALL).map(|(number, row)| {
-        let [by, reach, lands, after, power, odds, wild, push, strikes] = *row;
+        let [
+            by,
+            reach,
+            lands,
+            after,
+            power,
+            odds,
+            wild,
+            push,
+            floors,
+            strikes,
+            least,
+            most,
+        ] = *row;
         let by = match by {
             1 => By::Fists,
             2 => By::Foot,
@@ -106,7 +140,10 @@ pub fn all() -> impl Iterator<Item = Move> {
             odds,
             wild,
             push,
+            floors,
             strikes: strikes != 0,
+            least,
+            most,
         }
     })
 }
@@ -114,6 +151,233 @@ pub fn all() -> impl Iterator<Item = Move> {
 /// The move numbered `number`, one more than its place in the list.
 pub fn numbered(number: u32) -> Option<Move> {
     all().find(|it| it.number == number)
+}
+
+/// What one in a fight means to do to the other (D-655).
+pub const TEASE: u32 = 1;
+pub const HURT: u32 = 2;
+pub const KILL: u32 = 3;
+
+/// What one in a fight is at in it, its `way`: it brawls; it punishes a thief; it
+/// takes its punishment; it has given in; it runs (D-655, D-657).
+pub const BRAWLS: u32 = 0;
+pub const PUNISHES: u32 = 1;
+pub const TAKES: u32 = 2;
+pub const YIELDS: u32 = 3;
+pub const RUNS: u32 = 4;
+
+/// How hard one strikes that means so much, in hundredths, and for how long it goes
+/// on, in hundredths of what a fight lasts.
+#[must_use]
+pub fn measure(intent: u32) -> (u32, u32) {
+    match intent {
+        TEASE => (35, 70),
+        KILL => (125, 240),
+        _ => (70, 150),
+    }
+}
+
+/// The least warmth, ill as it is, at which one may mean to kill.
+const DEADLY: i32 = -400;
+
+/// How much one means it (D-655), by what the fight is over, `what`, how it feels for
+/// the other, its `mood`, and the draw `roll`; `rash` if it is one to be carried away.
+#[must_use]
+pub fn intends(what: u32, warmth: i32, mood: i32, rash: bool, roll: u32) -> u32 {
+    let over = match what {
+        chronicle::STOLE => 300,
+        // For its life (D-693).
+        chronicle::AMBUSHED => 600,
+        chronicle::SHOVED => 220,
+        _ => 150,
+    };
+    let ill = warmth.min(0).unsigned_abs() / 2;
+    let low = mood.min(0).unsigned_abs() / 4;
+    let heat = [ill, low, u32::from(rash).saturating_mul(80), roll % 300];
+    match heat.into_iter().fold(over, u32::saturating_add) {
+        0..=419 => TEASE,
+        920.. if warmth <= DEADLY => KILL,
+        _ => HURT,
+    }
+}
+
+/// What one that means it less does as it takes in how the other means it, by the draw
+/// `roll`: of a hundred of the `bold` ninety come to mean it as much, and of others
+/// fifty-five; the rest give in, or run, from one that would kill more often.
+#[must_use]
+pub fn answers(theirs: u32, bold: bool, roll: u32) -> u32 {
+    let rises = if bold { 90 } else { 55 };
+    let runs = if theirs >= KILL { 75 } else { 35 };
+    match (roll % 100 < rises, (roll >> 8) % 100 < runs) {
+        (true, _) => BRAWLS,
+        (_, true) => RUNS,
+        _ => YIELDS,
+    }
+}
+
+/// How low the worst hurt part of one may be, in hundredths of whole, before it has had
+/// enough: the sooner the less it means it; one that would kill never has.
+#[must_use]
+pub fn bears(intent: u32, bold: bool) -> u32 {
+    match (intent, bold) {
+        (TEASE, _) => 90,
+        (KILL, _) => 0,
+        (_, true) => 45,
+        _ => 62,
+    }
+}
+
+/// How one punishes whoever took a thing worth `share` thousandths of all it has to
+/// it, by the draw `roll` (D-657): how hard it means it, and how many blows.
+#[must_use]
+pub fn punishes(share: u32, roll: u32) -> (u32, u32) {
+    match share {
+        0..=39 => (TEASE, 1),
+        40..=149 => (HURT, 2),
+        150..=399 => (HURT, 3_u32.saturating_add(roll % 2)),
+        _ => (HURT, 5_u32.saturating_add(roll % 2)),
+    }
+}
+
+/// How shaken one is, out of a thousand, by a fight in which so much was meant (D-658),
+/// in which it took so much harm, and that it lost or not.
+#[must_use]
+pub fn shock(intent: u32, taken: u32, lost: bool) -> u32 {
+    let of: u32 = match intent {
+        TEASE => 60,
+        KILL => 500,
+        _ => 260,
+    };
+    let taken = taken.saturating_mul(3).min(350);
+    let lost = if lost { of / 2 } else { 0 };
+    of.saturating_add(taken).saturating_add(lost).min(1000)
+}
+
+/// How much one more shock of `more` shakes one that is `depth` shaken already.
+#[must_use]
+pub fn deepens(depth: u32, more: u32) -> u32 {
+    depth
+        .max(more)
+        .saturating_add(depth.min(more) / 2)
+        .min(1000)
+}
+
+/// How near the place of a fight is too near to one it shook, in tiles.
+pub const AVOIDS: u32 = 10;
+/// How shaken one must be to let its work be for a time.
+pub const MOPES: u32 = 200;
+/// For how many ticks it does, or does not, at a time.
+const SPELL: u32 = 450;
+
+impl Shaken {
+    /// Whether it is fit for no work at `now`, as it broods on it (D-658): for a good
+    /// while after, and then for spells, the more of them the more it is shaken still.
+    #[must_use]
+    pub fn broods(&self, slot: u32, now: u32) -> bool {
+        let first = now.wrapping_sub(self.since) < self.most.saturating_mul(2);
+        let spell = now.wrapping_add(slot.wrapping_mul(97)) / SPELL;
+        let roll = spell.wrapping_mul(0x9e37_79b9).wrapping_add(slot) >> 7;
+        let odds = self.depth.saturating_sub(MOPES);
+        self.depth >= MOPES && (first || roll % 1000 < odds)
+    }
+
+    /// How much less a thing to do at `at` weighs for it (D-660): near the place, and
+    /// near whom it fought, who is at `foe`.
+    #[must_use]
+    pub fn shuns(&self, at: Spot, foe: Option<Spot>) -> i32 {
+        let near = |of: Spot, within: u32| {
+            of.2 == at.2 && of.0.abs_diff(at.0).max(of.1.abs_diff(at.1)) <= within
+        };
+        let place = near((self.x, self.y, self.z), AVOIDS);
+        let foe = foe.is_some_and(|foe| near(foe, AVOIDS / 2));
+        let times = u32::from(place).saturating_add(u32::from(foe));
+        i32::try_from(self.depth.saturating_mul(times)).unwrap_or(0)
+    }
+}
+
+/// The choices of one shaken by a fight, or with a friend that is, as they weigh with
+/// that on its mind (D-658, D-660): `own`, how it is shaken itself, with where whom it
+/// fought is; `friend`, how shaken each is it is fond of; `fond`, whether it is so of
+/// one. A need as before, and what is urgent.
+pub fn weighs(
+    choices: &mut [Choice],
+    own: Option<(&Shaken, Option<Spot>)>,
+    friend: &dyn Fn(u32) -> u32,
+    fond: &dyn Fn(u32) -> bool,
+) {
+    for it in choices {
+        let needs = matches!(it.task, DRINK | EAT | SLEEP | ROUGH);
+        if needs || words::tasks::URGENT.contains(&it.task) {
+            continue;
+        }
+        let much = |depth: u32, parts: u32| {
+            let part = depth.checked_div(parts).unwrap_or(0);
+            i32::try_from(part).unwrap_or(0)
+        };
+        let mut by = 0_i32;
+        if let Some((shaken, foe)) = own {
+            let at = it.at.map(|(x, y)| (x, y, it.level));
+            by = by.saturating_sub(at.map_or(0, |at| shaken.shuns(at, foe) / 2));
+            if it.task == CHAT {
+                // A friend to talk to is what it wants, and anybody but that one.
+                by = by.saturating_add(match (it.aid == shaken.foe.slot, fond(it.aid)) {
+                    (true, _) => much(shaken.depth, 1).saturating_mul(-2),
+                    (_, true) => much(shaken.depth, 2),
+                    _ => 0,
+                });
+            }
+        }
+        if it.task == CHAT && fond(it.aid) {
+            by = by.saturating_add(much(friend(it.aid), 3));
+        }
+        it.score = it.score.saturating_add(by);
+    }
+}
+
+/// Where one goes from `here` to be well away from where it fought, `from`, and from
+/// whom, at `foe` (D-660): the nearest of the places `open` to it far enough off, those
+/// the other way from that one first.
+#[must_use]
+pub fn refuge(
+    here: Spot,
+    from: Spot,
+    foe: Option<Spot>,
+    open: &dyn Fn((i32, i32)) -> bool,
+) -> Option<(i32, i32)> {
+    let far = |a: (i32, i32), b: Spot| a.0.abs_diff(b.0).max(a.1.abs_diff(b.1));
+    let wide = i32::try_from(AVOIDS).unwrap_or(0).saturating_add(3);
+    let ways = (wide.saturating_neg()..=wide)
+        .flat_map(|x| (wide.saturating_neg()..=wide).map(move |y| (x, y)));
+    let ways = ways.map(|(x, y)| (from.0.saturating_add(x), from.1.saturating_add(y)));
+    let ways = ways.filter(|&at| far(at, from) > AVOIDS && open(at));
+    let foe = foe.filter(|foe| foe.2 == here.2);
+    ways.min_by_key(|&at| {
+        let near = foe.map_or(0, |foe| {
+            AVOIDS.saturating_mul(2).saturating_sub(far(at, foe))
+        });
+        (far(at, here).saturating_add(near), at)
+    })
+}
+
+/// Those shaken, of the column `shaken`.
+pub fn shaken(shaken: antwika_abi::kernel::ColumnRef<'_>) -> BTreeMap<u32, Shaken> {
+    let all = shaken.slots.iter().copied();
+    all.zip(shaken.values.chunks(Shaken::WORDS).map(Shaken::read))
+        .collect()
+}
+
+/// The thief each that knows of its theft is after at `now`, of the column
+/// `reckonings` (D-657).
+pub fn after(reckonings: antwika_abi::kernel::ColumnRef<'_>, now: u32) -> BTreeMap<u32, Reckoning> {
+    let all = reckonings.slots.iter().copied();
+    let all = all.zip(
+        reckonings
+            .values
+            .chunks(Reckoning::WORDS)
+            .map(Reckoning::read),
+    );
+    all.filter(|(_, it)| (it.knows..it.until).contains(&now))
+        .collect()
 }
 
 /// What a body has to fight with, and how it stands.
@@ -135,6 +399,8 @@ pub struct Body {
     pub ready: bool,
     /// Whether it may step about the other: it brawls, and stands on both feet.
     pub steps: bool,
+    /// How much it means it (D-655).
+    pub intent: u32,
 }
 
 impl Body {
@@ -152,7 +418,7 @@ impl Body {
         };
         // A lunge is for one out of reach, but for whoever has no other way.
         let near = self.apart <= it.reach;
-        has && near
+        has && near && (it.least..=it.most).contains(&self.intent)
     }
 
     /// Which move it makes, by the draw `roll`; none, if there is none to make,
@@ -280,9 +546,8 @@ pub fn round(
 pub fn begins(note: &Note) -> Option<(Entity, Entity)> {
     let pair = match note.what {
         chronicle::ARGUED => (note.who, note.other),
-        // The one shoved, and the one stolen from, are at the other.
+        // The one shoved is at the other. A theft is for `Reckoning` (D-657).
         chronicle::SHOVED => (note.who, note.other),
-        chronicle::STOLE => (note.other, note.who),
         _ => return None,
     };
     let two = pair.0 != Entity::NONE && pair.1 != Entity::NONE && pair.0 != pair.1;
@@ -335,6 +600,7 @@ mod tests {
         apart: 1,
         ready: true,
         steps: true,
+        intent: HURT,
     };
 
     /// The moves `body` makes over many draws, by their numbers.
@@ -405,10 +671,15 @@ mod tests {
         let set = |of: &[u32]| of.iter().copied().collect::<BTreeSet<u32>>();
         let feet = [WEAVE, CIRCLE];
         let set = |of: &[u32]| set(&[of, &feet].concat());
-        assert_eq!(made(GROWN), set(&[PUNCH, KICK, LUNGE, BITE, SLAM]));
+        assert_eq!(
+            made(GROWN),
+            set(&[
+                PUNCH, KICK, LUNGE, BITE, SLAM, HEADBUTT, PULL, TACKLE, SUPLEX
+            ])
+        );
         // Two tiles off, it lunges, and weaves.
         let off = Body { apart: 2, ..GROWN };
-        assert_eq!(made(off), set(&[LUNGE]));
+        assert_eq!(made(off), set(&[LUNGE, TACKLE]));
         // Having struck, it waits; it may take something up meanwhile.
         let spent = Body {
             ready: false,
@@ -422,9 +693,23 @@ mod tests {
             throws: true,
             ..GROWN
         };
-        assert_eq!(made(stone), set(&[KICK, LUNGE, BITE, SWING]));
+        assert_eq!(
+            made(stone),
+            set(&[KICK, LUNGE, BITE, SWING, HEADBUTT, TACKLE, SPIN])
+        );
         let far = Body { apart: 4, ..stone };
         assert_eq!(made(far), BTreeSet::from([THROW]));
+        // To tease it does nothing that hurts much, and to kill no child's tricks.
+        let teases = Body {
+            intent: TEASE,
+            ..GROWN
+        };
+        assert_eq!(made(teases), set(&[PUNCH, KICK, LUNGE, SLAM, PULL]));
+        let kills = Body {
+            intent: KILL,
+            ..GROWN
+        };
+        assert!(!made(kills).contains(&PULL));
         // What has no hands bites, and strikes with its feet; what has nothing,
         // or nobody near, does nothing.
         let wild = Body { hands: 0, ..GROWN };
@@ -442,6 +727,142 @@ mod tests {
         assert_eq!(never, [moves::REEL + 1, moves::FLOORED + 1]);
         assert_eq!(numbered(moves::BITE + 1).unwrap().by, By::Mouth);
         assert!(all().all(|it| it.lands + it.after > 0));
+    }
+
+    #[test]
+    fn one_means_it_the_more_the_worse_it_feels() {
+        // D-655: two who quarrel, neither ill at ease: a tease, now and then more.
+        let of = |what, warmth, mood| {
+            let all = (0..300).map(|roll| intends(what, warmth, mood, false, roll));
+            all.collect::<BTreeSet<u32>>()
+        };
+        assert_eq!(of(chronicle::ARGUED, 0, 0), BTreeSet::from([TEASE, HURT]));
+        assert_eq!(of(chronicle::SHOVED, -500, -400), BTreeSet::from([HURT]));
+        assert!(of(chronicle::ARGUED, -900, -900).contains(&KILL));
+        // Nobody would kill one it does not hate.
+        assert!(!of(chronicle::STOLE, 0, -1000).contains(&KILL));
+        assert_eq!(intends(chronicle::SHOVED, -100, 0, true, 100), HURT);
+        // The more it means it, the harder and the longer.
+        let all = [TEASE, HURT, KILL].map(measure);
+        assert!(all[0] < all[1] && all[1] < all[2] && all[0].1 < all[1].1);
+    }
+
+    #[test]
+    fn one_that_means_it_less_rises_to_it_gives_in_or_runs() {
+        let of = |theirs, bold| {
+            let rolls = (0..4000_u32).map(|it| it.wrapping_mul(7919));
+            let all = rolls.map(|roll| answers(theirs, bold, roll));
+            all.fold([0_u32; 5], |mut all, way| {
+                all[usize::try_from(way).unwrap()] += 1;
+                all
+            })
+        };
+        let (shy, bold) = (of(KILL, false), of(HURT, true));
+        assert!(
+            shy.iter()
+                .enumerate()
+                .all(|(way, &many)| (many > 0) == [0, 3, 4].contains(&way))
+        );
+        assert!(bold[0] > shy[0] && shy[4] > shy[3], "{shy:?} {bold:?}");
+        assert!(bears(TEASE, true) > bears(HURT, false));
+        assert!(bears(HURT, false) > bears(HURT, true) && bears(KILL, false) == 0);
+    }
+
+    #[test]
+    fn a_thief_is_punished_by_what_the_thing_was_to_its_owner() {
+        let of = |share| punishes(share, 1);
+        assert_eq!(of(10), (TEASE, 1));
+        assert_eq!(
+            [of(60), of(200), of(900)],
+            [(HURT, 2), (HURT, 4), (HURT, 6)]
+        );
+    }
+
+    #[test]
+    fn a_fight_shakes_the_loser_the_most_and_it_broods_and_keeps_away() {
+        assert!(shock(TEASE, 0, false) < shock(HURT, 0, false));
+        assert!(shock(HURT, 40, false) < shock(HURT, 40, true));
+        assert_eq!(shock(KILL, 900, true), 1000);
+        assert_eq!((deepens(400, 200), deepens(900, 800)), (500, 1000));
+        let it = Shaken {
+            depth: 700,
+            most: 800,
+            x: 5,
+            y: 5,
+            z: 1,
+            since: 100,
+            ..Shaken::default()
+        };
+        // At first always, and then for a part of the time.
+        assert!(it.broods(3, 200));
+        let later = (0..200)
+            .filter(|it| *it > 0)
+            .map(|spell| 2000 + spell * SPELL);
+        let broods = later.filter(|&now| it.broods(3, now)).count();
+        assert!((60..140).contains(&broods), "{broods}");
+        let over = Shaken { depth: 90, ..it };
+        assert!(!over.broods(3, 200));
+        let foe = Some((30, 5, 1));
+        assert_eq!(it.shuns((9, 9, 1), foe), 700);
+        assert_eq!(it.shuns((28, 5, 1), foe), 700);
+        assert_eq!(it.shuns((9, 9, 2), foe), 0);
+        assert_eq!(it.shuns((9, 9, 1), Some((9, 9, 1))), 1400);
+    }
+
+    #[test]
+    fn what_a_fight_did_weighs_in_what_one_does_next() {
+        let of = |task, at, aid| Choice {
+            task,
+            at,
+            level: 1,
+            aid,
+            score: 1000,
+            ..Choice::WORK
+        };
+        let (near, far) = (Some((6, 5)), Some((40, 5)));
+        let given = [
+            of(CRAFT, near, 9),
+            of(CRAFT, far, 9),
+            of(EAT, near, 9),
+            of(CHAT, far, 2),
+            of(CHAT, far, 3),
+            of(CHAT, far, 4),
+            of(HEAL, near, 9),
+        ];
+        let shaken = Shaken {
+            depth: 600,
+            foe: Entity::new(2, 0),
+            x: 5,
+            y: 5,
+            z: 1,
+            ..Shaken::default()
+        };
+        let scores = |own, friend: u32| {
+            let mut all = given;
+            weighs(
+                &mut all,
+                own,
+                &|it| if it == 3 { friend } else { 0 },
+                &|it| it == 3,
+            );
+            all.map(|it| it.score)
+        };
+        let own = scores(Some((&shaken, Some((60, 5, 1)))), 0);
+        assert_eq!(own, [700, 1000, 1000, -200, 1300, 1000, 1000]);
+        // And whoever has a friend that is shaken goes to talk with it.
+        let friend = scores(None, 600);
+        assert_eq!(friend, [1000, 1000, 1000, 1000, 1200, 1000, 1000]);
+    }
+
+    #[test]
+    fn it_goes_well_away_the_other_way_from_whom_it_fought() {
+        let (here, from) = ((20, 20, 1), (21, 20, 1));
+        let to = refuge(here, from, Some((22, 20, 1)), &|_| true).unwrap();
+        assert!(to.0 <= 10, "{to:?}");
+        // By one way out alone it goes that way; with none, nowhere.
+        let east = refuge(here, from, None, &|at| at == (33, 20));
+        assert_eq!(east, Some((33, 20)));
+        assert_eq!(refuge(here, from, None, &|_| false), None);
     }
 
     #[test]
@@ -469,12 +890,12 @@ mod tests {
     }
 
     #[test]
-    fn a_quarrel_a_shove_and_a_theft_come_to_blows_and_nothing_else() {
+    fn a_quarrel_and_a_shove_come_to_blows_and_nothing_else() {
         let dwarf = |slot| Entity::new(slot, 0);
         let of = |what, other| begins(&chronicle::note(dwarf(1), what, other, 5, 0));
         assert_eq!(of(chronicle::ARGUED, dwarf(2)), Some((dwarf(1), dwarf(2))));
         assert_eq!(of(chronicle::SHOVED, dwarf(2)), Some((dwarf(1), dwarf(2))));
-        assert_eq!(of(chronicle::STOLE, dwarf(2)), Some((dwarf(2), dwarf(1))));
+        assert_eq!(of(chronicle::STOLE, dwarf(2)), None, "that is punished");
         assert_eq!(of(chronicle::BORN, dwarf(2)), None);
         assert_eq!(of(chronicle::ARGUED, Entity::NONE), None);
     }

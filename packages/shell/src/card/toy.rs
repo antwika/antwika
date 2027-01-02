@@ -5,8 +5,10 @@
 use super::{BAD, eased_in, popped};
 use crate::vary::mixed;
 use antwika_gui::Rect;
-use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::overlay::{Overlay, Tie};
 
+/// What is fond, as wool by a lamp; not the green of what is good (D-676).
+pub(super) const FOND: [u8; 4] = [238, 158, 104, 255];
 pub(super) const GOLD: [u8; 4] = [226, 178, 88, 255];
 /// What is behind a thing in a box, and what a bar is not yet.
 pub(super) const BOX: [u8; 4] = [32, 27, 41, 255];
@@ -47,6 +49,23 @@ const WHO: [&str; 9] = [
     "occcccmccccco",
     "ocrrcmmmcrrco",
     "occcccccccccc",
+];
+
+/// A stone over a grave, and what is on it.
+const STONE: &[&str] = &[
+    "...kkkkkkkkk...",
+    "..kllllllllsk..",
+    ".klsssssssssdk.",
+    ".ksrrssrsrrsdk.",
+    ".ksrsrsrsrsrdk.",
+    ".ksrrssrsrrsdk.",
+    ".ksrsrsrsrssdk.",
+    ".kssssssssssdk.",
+    ".ksssssssssddk.",
+    ".kssssssssdddk.",
+    "gkmmgmmmmmgmmkg",
+    "kmmmmmmgmmmmmmk",
+    ".kkkkkkkkkkkkk.",
 ];
 
 /// A box with its corners cut, as many `cut` as that.
@@ -265,50 +284,54 @@ pub(super) fn plaster(overlay: &mut Overlay, at: (f32, f32), k: f32, pop: f32) {
     overlay.fill(corner, (dot, dot), [172, 120, 92, 255]);
 }
 
-/// What one feels for another along the way from `from` to `to`: hearts that go there,
-/// or, ill, a bolt that shakes.
+/// What one feels for another along the way from `from` to `to`, as far as it has come
+/// (D-676): a woven cord with a light that goes along it, to whom it is for; or, ill, a
+/// bolt that strikes. The stronger, the thicker and the brighter.
 pub(super) fn feeling(
     overlay: &mut Overlay,
-    (from, to): ((f32, f32), (f32, f32)),
+    ends: ((f32, f32), (f32, f32)),
     warmth: i64,
     (k, age): (f32, f32),
     share: f32,
 ) {
-    let along = |t: f32| (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-    if warmth >= 0 {
-        for nth in 0..3_u8 {
-            let t = (age * 0.3 + f32::from(nth) / 3.0).fract();
-            let size = (t * std::f32::consts::PI).sin() * 0.9 * k;
-            if t < share && size > 0.25 * k {
-                let (x, y) = along(t);
-                let at = (x, y - 3.5 * size);
-                super::rimmed(overlay, at, size, [206, 72, 92, 255], super::HEART);
-            }
-        }
+    if share <= 0.0 {
         return;
     }
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-    let far = dx.hypot(dy).max(1.0);
-    let shakes = ((age * 14.0) as i32 % 2) as f32 * 1.2 - 0.6;
-    let zigs = (far / (9.0 * k)).clamp(3.0, 12.0) as u8;
-    let mut last = from;
-    for nth in 1..=zigs {
-        let t = f32::from(nth) / f32::from(zigs);
-        if t > share {
-            break;
-        }
-        let aside = if nth == zigs {
-            0.0
-        } else if nth % 2 == 0 {
-            3.0 + shakes
-        } else {
-            -3.0 - shakes
-        };
-        let (x, y) = along(t);
-        let next = (x - dy / far * aside * k, y + dx / far * aside * k);
-        super::line(overlay, last, next, 1.8 * k, 1.0, BAD);
-        last = next;
-    }
+    let ill = warmth < 0;
+    let [r, g, b, _] = if ill { BAD } else { FOND };
+    // A bolt strikes twice in a second; a light is along a cord in some two.
+    let pace = if ill { 8.0 } else { 40.0 };
+    let tie = Tie {
+        ill,
+        strong: warmth.abs().min(1000) as f32 / 1000.0,
+        unit: k,
+        share,
+        beat: ((age * pace) as u32 % 256) as u8,
+    };
+    overlay.tie(ends, [r, g, b], tie);
+}
+
+/// Over the lower corner of a frame `side` across whose middle is at `at`: a stone, for
+/// one that is dead (D-680), and its picture in the dark.
+pub(super) fn grave(overlay: &mut Overlay, at: (f32, f32), side: f32, pop: f32) {
+    let corner = (at.0 - side / 2.0, at.1 - side / 2.0);
+    overlay.fill(
+        corner,
+        (side, side),
+        [16, 12, 24, (130.0 * pop.min(1.0)) as u8],
+    );
+    let dot = side / 20.0 * pop;
+    let foot = (at.0 + side * 0.24, at.1 + side * 0.24);
+    crate::variety::drawn(overlay, STONE, foot, (dot, 1.0), |it| match it {
+        'k' => Some([26, 20, 32]),
+        'l' => Some([196, 190, 194]),
+        's' => Some([150, 144, 154]),
+        'd' => Some([104, 98, 114]),
+        'r' => Some([44, 36, 52]),
+        'g' => Some([96, 140, 76]),
+        'm' => Some([84, 60, 48]),
+        _ => None,
+    });
 }
 
 /// How large, and how far up, one that stands there for fun is: it bobs, each in its
@@ -350,14 +373,31 @@ mod tests {
     }
 
     #[test]
-    fn what_one_feels_goes_there_as_hearts_or_strikes() {
-        let feels = |warmth: i64, share: f32| {
+    fn what_one_feels_is_a_cord_or_a_bolt_as_strong_as_it_is() {
+        // D-676.
+        let feels = |warmth: i64, share: f32, age: f32| {
+            let mut overlay = Overlay::default();
             let way = ((0.0, 0.0), (100.0, 0.0));
-            count(|overlay| feeling(overlay, way, warmth, (1.0, 2.0), share))
+            feeling(&mut overlay, way, warmth, (1.0, age), share);
+            let quads = overlay.quads().iter();
+            quads.map(|it| (it.made, it.color)).collect::<Vec<_>>()
         };
-        assert!(feels(300, 1.0) > feels(300, 0.0));
-        assert!(feels(-300, 1.0) > feels(-300, 0.5));
-        assert_eq!(feels(-300, 0.0), 0);
+        assert!(feels(300, 0.0, 2.0).is_empty());
+        let (fond, ill) = (feels(300, 1.0, 2.0), feels(-900, 1.0, 2.0));
+        assert!(fond.len() == 1 && ill.len() == 1 && fond[0].0 != ill[0].0);
+        assert!(ill[0].1[3] > fond[0].1[3] && feels(9000, 1.0, 2.0)[0].1[3] == 255);
+        assert_ne!(feels(300, 1.0, 2.1), fond, "it goes on");
         assert!((0..40).all(|at| bob(at, 1.0, 3.0) <= 0.0));
+    }
+
+    #[test]
+    fn a_stone_has_all_its_rows_as_long_and_every_colour() {
+        // D-680.
+        assert!(STONE.iter().all(|row| row.len() == STONE[0].len()));
+        let mut overlay = Overlay::default();
+        grave(&mut overlay, (50.0, 50.0), 34.0, 1.0);
+        let inks: std::collections::BTreeSet<_> =
+            overlay.quads().iter().map(|it| it.color).collect();
+        assert_eq!(inks.len(), 8);
     }
 }

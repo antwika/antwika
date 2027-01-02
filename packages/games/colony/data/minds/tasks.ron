@@ -101,5 +101,13 @@
         (name: "prowl", doing: "prowling", look: "dwarf-walk", work: false),
         // Dead (D-531): no rule leads here, and nothing out of it.
         (name: "dead", doing: "dead", look: "dwarf-dead", work: false),
+        // Blood, dirt and dust washed off at a pool or a well (D-644).
+        (name: "wash", doing: "washing", look: "dwarf-drink", work: false),
+        // Away from where it fought, and from whom (D-660): no rule leads here, it
+        // does so of itself as a fight is over.
+        (name: "leave", doing: "keeping away from", look: "dwarf-walk", work: false),
+        // Up behind one it means to kill, that is alone (D-693): no rule leads here
+        // either.
+        (name: "creep", doing: "creeping up on", look: "dwarf-walk", work: false),
     ],
 )

@@ -1,0 +1,5 @@
+// A place one of the colony's founders stands at as the world begins (D-647), and the
+// `role` it comes for, or, past the last of them, whichever is drawn: `arrive` has one
+// drawn of the world's seed stand there, as it does those who come later, with what
+// food, water and rest the place holds, and the place is gone.
+(name: "Founder", version: 1, fields: [(name: "role", kind: U32)])

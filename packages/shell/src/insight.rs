@@ -4,6 +4,7 @@
 //! is a reason and how it is said, the game's appearance says; here it is put
 //! together. A reason is something seen in the world now, never made up.
 
+use crate::brawl::Brawl;
 use crate::broadcast::{Eyes, sentence};
 use crate::card::Card;
 use crate::deeper;
@@ -11,6 +12,7 @@ use crate::report::{self, Novel};
 use crate::sheet::{column, counted, name, named};
 use antwika_domain::entity::Entity;
 use antwika_render_wgpu::appearance::{Measure, People, Reason, Sign, Spread, Tone};
+use antwika_render_wgpu::tongue::{fill, say};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// The seconds of play between two counts, and how many are kept.
@@ -56,6 +58,11 @@ pub struct Almanac {
     kinds: BTreeSet<u32>,
     shops: BTreeSet<u32>,
     pub(crate) fresh: Vec<(Novel, u64)>,
+    /// The fights that were seen (D-687); and how often each thing that is counted in
+    /// the sum of it all has happened (D-685), up to which tick.
+    pub(crate) brawls: Vec<Brawl>,
+    tallied: BTreeMap<String, i64>,
+    heard: Option<u64>,
 }
 
 /// What of it an insight is, so that the next is of something else.
@@ -77,6 +84,8 @@ pub enum About {
     Share(usize),
     /// How one fares, and why.
     One,
+    /// The colony in a few figures (D-685).
+    Colony,
     /// What the colony has (D-554), and what one has on it.
     Stores,
     Kit,
@@ -103,6 +112,12 @@ pub enum About {
     Made,
     Tour,
     Trivia,
+    /// How the game itself works (D-631): how one finds its way, what it weighs,
+    /// a tick of the world, and what the core is plugged into.
+    Search,
+    Mind,
+    Tick,
+    Ports,
 }
 
 /// Something worked out: what it is of, whom it shows, its words, its picture,
@@ -139,7 +154,10 @@ pub fn joined(parts: &[String]) -> String {
     match parts {
         [] => String::new(),
         [one] => one.clone(),
-        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+        [first @ .., last] => {
+            let first = first.join(&say(", "));
+            fill("{first} and {last}", &[("first", &first), ("last", last)])
+        }
     }
 }
 
@@ -152,12 +170,19 @@ fn put(template: &str, with: &[(&str, String)]) -> String {
         });
     // One of a thing as one.
     [
-        "minutes", "levels", "blows", "trees", "wells", "beds", "tiles", "cairns",
+        "minutes", "levels", "blows", "trees", "wells", "beds", "tiles", "cairns", "seconds",
+        "fights", "coins", "dwarves",
     ]
     .iter()
     .fold(sentence(&filled), |text, many| {
-        let one = &many[..many.len() - 1];
-        text.replace(&format!(" 1 {many}"), &format!(" 1 {one}"))
+        let one = if *many == "dwarves" {
+            "dwarf"
+        } else {
+            &many[..many.len() - 1]
+        };
+        let text = text.replace(&format!(" 1 {many}"), &format!(" 1 {one}"));
+        let first = text.strip_prefix(&format!("1 {many}"));
+        first.map_or(text.clone(), |rest| format!("1 {one}{rest}"))
     })
 }
 
@@ -166,6 +191,22 @@ pub(crate) fn said(lines: &[String], lot: usize, with: &[(&str, String)]) -> Opt
     let line = lines.get(lot.checked_rem(lines.len())?)?;
     let line = crate::vary::varied(line, u32::try_from(lot).unwrap_or(0));
     Some(put(&line, with))
+}
+
+/// What `value` of `measure` is as it is shown: how one fares, from -1000 to 1000, in
+/// hundredths (D-686), and all else as it is.
+fn shown(measure: &Measure, value: i64) -> i64 {
+    if measure.felt {
+        (value + 1000) / 20
+    } else {
+        value
+    }
+}
+
+/// And as it is said.
+fn told(measure: &Measure, value: i64) -> String {
+    let sign = if measure.felt { "%" } else { "" };
+    format!("{}{sign}", shown(measure, value))
 }
 
 /// One reason of somebody's: whom it has to do with, if anybody.
@@ -363,9 +404,14 @@ impl Almanac {
         let ago = |last: u64| last.saturating_sub(tick) > crate::ahead::KEEPS * 3;
         if last.is_some_and(ago) {
             *self = Self::default();
-        } else if last.is_some_and(|last| tick < last.saturating_add(every)) {
+        }
+        eyes.brawls(&mut self.brawls);
+        let last = last.filter(|_| !self.counts.is_empty());
+        if last.is_some_and(|last| tick < last.saturating_add(every)) {
             return;
         }
+        self.tallied = self.tally(eyes).into_iter().collect();
+        self.heard = Some(self.heard.map_or(tick, |heard| heard.max(tick)));
         let people: BTreeSet<u32> = eyes.people().into_iter().collect();
         let moods: Vec<i64> = people.iter().filter_map(|&who| eyes.fares(who)).collect();
         let many = i64::try_from(moods.len()).unwrap_or(1).max(1);
@@ -412,6 +458,35 @@ impl Almanac {
         });
         let over = self.counts.len().saturating_sub(KEPT);
         self.counts.drain(..over);
+    }
+
+    /// How often each thing that is counted in the sum of it all has happened, by its
+    /// name (D-685): of what was before it was first looked at, what is still known.
+    pub(crate) fn tally(&self, eyes: &Eyes<'_>) -> Vec<(String, i64)> {
+        let from = self.heard.map_or(0, |heard| heard + 1);
+        let now = eyes.world.tick() + 1;
+        let events = if from < now {
+            eyes.events(from, now)
+        } else {
+            Vec::new()
+        };
+        let counts = eyes.report().into_iter().flat_map(|report| &report.tally);
+        let all = counts.map(|(name, _, whats)| {
+            let is = |event: &&crate::Event| {
+                eyes.story(event)
+                    .is_some_and(|story| whats.contains(&story.what))
+            };
+            // One thing that was noted down twice at once is one.
+            let mut last: BTreeMap<Entity, u64> = BTreeMap::new();
+            let new = events.iter().filter(is).filter(|event| {
+                let before = last.insert(event.who, event.when);
+                before.is_none_or(|before| event.when > before + 60)
+            });
+            let new = i64::try_from(new.count()).unwrap_or(0);
+            let had = self.tallied.get(name).copied().unwrap_or(0);
+            (name.clone(), had + new)
+        });
+        all.collect()
     }
 
     /// What there was of each kind so many counts ago, or at the first there is,
@@ -474,7 +549,7 @@ impl Almanac {
             report::works(eyes, self, new, lot),
             report::stores(eyes, self, lot),
             report::govern(eyes, self, lot),
-            deeper::fight(eyes, lot),
+            deeper::fight(eyes, &self.brawls, lot),
             deeper::inside(eyes, lot),
             deeper::trivia(eyes, lot),
             eyes.cast.people.as_ref().and_then(ties),
@@ -547,10 +622,12 @@ impl Almanac {
         let clock = u64::from(eyes.cast.clock.max(1));
         let first = self.counts.front().map_or(0, |count| count.tick);
         let last = self.counts.back().map_or(0, |count| count.tick);
-        let value = |count: &Count| count.values.get(at).copied().unwrap_or(0);
+        let measure = &eyes.cast.measures[at];
+        let value = |count: &Count| shown(measure, count.values.get(at).copied().unwrap_or(0));
         Card::Graph {
-            title: eyes.cast.measures[at].title.clone(),
+            title: measure.title.clone(),
             values: self.counts.iter().map(value).collect(),
+            share: measure.felt,
             minutes: last.saturating_sub(first) / clock / 60,
             leap: self.leapt(eyes, at).map(|(from, to, _)| (from, to)),
         }
@@ -584,8 +661,8 @@ impl Almanac {
         let (then, when) = (self.counts[from].tick, self.counts[to].tick);
         let with = [
             ("name", measure.name.clone()),
-            ("from", value(from).to_string()),
-            ("to", value(to).to_string()),
+            ("from", told(measure, value(from))),
+            ("to", told(measure, value(to))),
             ("times", times.to_string()),
             (
                 "ago",
@@ -624,7 +701,10 @@ impl Almanac {
         let seconds = (eyes.world.tick() - self.counts[first_].tick) / clock;
         let closer = Card::Graph {
             title: measure.title.clone(),
-            values: (first_..=last).map(value).collect(),
+            values: (first_..=last)
+                .map(|at| shown(measure, value(at)))
+                .collect(),
+            share: measure.felt,
             minutes: seconds.div_ceil(60),
             leap: Some((from - first_, to - first_)),
         };
@@ -665,8 +745,8 @@ impl Almanac {
         let says = &eyes.cast.analysis;
         let with = [
             ("name", measure.name.clone()),
-            ("from", value(then).to_string()),
-            ("to", value(now).to_string()),
+            ("from", told(measure, value(then))),
+            ("to", told(measure, value(now))),
             ("minutes", minutes.to_string()),
         ];
         let falls = by < 0;
@@ -739,9 +819,11 @@ impl Almanac {
                 let count = now.sorrows.get(at).copied().unwrap_or(0);
                 let many = &eyes.cast.sorrows[at].many;
                 if count == 0 {
-                    format!("none {many} now")
+                    fill("none {many} now", &[("many", many)])
                 } else {
-                    format!("{count} of {all} {many}")
+                    let (count, all) = (count.to_string(), all.to_string());
+                    let with = [("count", &*count), ("all", &all), ("many", many)];
+                    fill("{count} of {all} {many}", &with)
                 }
             })
             .collect();
@@ -840,11 +922,10 @@ fn ties(
     let called = |slot: u32| eyes.called(slot);
     let mut lines = Vec::new();
     let shown = if let Some((&of, by)) = most.filter(|(_, by)| by.len() >= 3) {
-        let names: Vec<String> = by.iter().map(|&slot| called(slot)).collect();
         let with = [
             ("who", called(of)),
             ("count", by.len().to_string()),
-            ("names", joined(&names)),
+            ("names", deeper::few(eyes, by)),
         ];
         lines.extend(said(&says.outcast, lot, &with));
         of
@@ -984,6 +1065,9 @@ fn family(
         lines.extend(said(&says.founder, lot, &with));
     }
     let node = |slot: u32| (slot, eyes.called(slot));
+    let shown = [&parents(who)[..], &[who], &partners, &own].concat();
+    let gone = shown.into_iter();
+    let dead = gone.filter(|&slot| eyes.dead(eyes.entity(slot))).collect();
     Some(Insight {
         about: About::Family,
         who: eyes.entity(who),
@@ -1002,6 +1086,7 @@ fn family(
                 .take(6)
                 .map(|slot| (slot, eyes.called(slot), children(slot).len()))
                 .collect(),
+            dead,
         },
         more: Vec::new(),
         studio: false,

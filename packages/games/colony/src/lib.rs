@@ -8,7 +8,8 @@ use antwika_abi::{ABI_VERSION, export_plugin};
 pub use colony_core::{appeal, chronicle, components, district, strain};
 
 /// Every system of the colony, from the crate that holds it.
-static SYSTEMS: [SystemEntry; 35] = [
+static SYSTEMS: [SystemEntry; 36] = [
+    colony_land::SEASONS_SYSTEM,
     colony_land::MAPS_SYSTEM,
     colony_tasks::TASKS_SYSTEM,
     colony_land::MARKET_SYSTEM,

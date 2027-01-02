@@ -3,6 +3,7 @@
 
 use super::*;
 
+pub mod aside;
 pub mod book;
 pub mod choice;
 pub mod ground;
@@ -147,6 +148,10 @@ macro_rules! mind_reads {
                 stows: crate::Stows,
                 sown: crate::Sown,
                 plants: crate::Plants,
+                grime: crate::Grime,
+                shaken: crate::Shaken,
+                reckoning: crate::Reckoning,
+                plot: crate::Plot,
                 $($extra: $component,)*
             }
         }

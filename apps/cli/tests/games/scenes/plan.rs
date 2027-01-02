@@ -79,8 +79,8 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
     // 5 tiles since its distaste for nature's food fades as it hungers
     // (D-327); 4 since one asleep by the loud benches rests the less
     // (D-502); 5 since its pick goes in its pack, not on the floor, while
-    // its hands are busy (D-516).
-    assert_eq!(planned(&scene), (true, (2, 5)));
+    // its hands are busy (D-516); 4 since it goes straight, by other tiles (D-670).
+    assert_eq!(planned(&scene), (true, (2, 4)));
     // B: a miner: no plan; it digs the rock nearest, and not to the ore.
     let miner = scene.clone().with(
         "dwarf-0",
@@ -211,8 +211,9 @@ fn short_of_rooms_the_plan_keeps_its_blocks_from_a_workshop_nobody_asks_for() {
     // A: a door each: housed, it builds of them, a workshop or paving.
     assert!(shops(&scene.clone().housed(2)) > before);
     // B: no rooms: a home for each comes first, and the blocks wait for
-    // one (D-192).
-    assert_eq!(shops(&scene), before);
+    // one (D-192). One of them may pave a tile.
+    let stands = |ticks: u64| plan_built(&scene.play(ticks)).0;
+    assert_eq!(stands(1300), stands(0));
 }
 
 #[test]
@@ -233,7 +234,10 @@ fn the_blocks_a_door_marked_takes_are_kept_from_a_workshop_nobody_asks_for() {
     );
     let shops = |scene: &Scene| built_of_blocks(&scene.play(1300));
     let before = built_of_blocks(&scene.play(0));
-    assert_eq!(shops(&marked), before, "kept for the door");
+    // No workshop; the one left may pave a tile.
+    let stands = |world: &World| plan_built(world).0;
+    let kept = stands(&marked.play(1300));
+    assert_eq!(kept, stands(&marked.play(0)), "kept for the door");
     assert!(shops(&scene) > before, "built");
 }
 

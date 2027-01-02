@@ -1,0 +1,8 @@
+// How a dwarf looks (D-698): its `hair`, its `tunic`, the `cut` of its hair, its
+// `beard` and the `iris` of its eyes, each a number past which `figures.ron` begins
+// again from the first. Drawn as it comes; one born has its hair and its eyes of a
+// parent, mostly.
+(name: "Looks", version: 1, fields: [
+    (name: "hair", kind: U32), (name: "tunic", kind: U32), (name: "cut", kind: U32),
+    (name: "beard", kind: U32), (name: "iris", kind: U32),
+])
