@@ -1,3 +1,4 @@
 // A cairn raised over one of the colony's dead (D-524), and who lies under
-// it.
-(name: "Grave", version: 1, fields: [(name: "of", kind: Entity)])
+// it; `yard` if it is one of the graveyard (D-695), not one of those that lie
+// scattered about, as before there was one.
+(name: "Grave", version: 2, fields: [(name: "of", kind: Entity), (name: "yard", kind: Bool)])

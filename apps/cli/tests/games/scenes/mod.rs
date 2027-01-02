@@ -27,6 +27,7 @@ mod nature;
 mod needs;
 mod outfit;
 mod plan;
+mod plots;
 mod polity;
 mod recipes;
 mod record;

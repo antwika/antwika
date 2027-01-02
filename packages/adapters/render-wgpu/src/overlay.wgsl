@@ -20,6 +20,10 @@ struct Out {
     @location(0) local: vec2<f32>,
     @location(1) @interpolate(flat) glyph: u32,
     @location(2) @interpolate(flat) color: vec4<f32>,
+    // The same as light, and the way a cut is over: alike all over a quad, so worked
+    // out at its corners alone, as some quads are as large as the screen (D-718).
+    @location(3) @interpolate(flat) light: vec3<f32>,
+    @location(4) @interpolate(flat) over: vec2<f32>,
 }
 
 @vertex
@@ -37,6 +41,8 @@ fn vertex(
     out.local = corner;
     out.glyph = glyph;
     out.color = color;
+    out.light = pow(color.rgb, vec3<f32>(2.2));
+    out.over = vec2<f32>(-sin(view.atlas.z), cos(view.atlas.z));
     return out;
 }
 
@@ -194,9 +200,13 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     var alpha = in.color.a;
     let across = fwidth(in.local);
     // Not what is on the other side of a cut.
-    let over = dot(in.position.xy, vec2<f32>(-sin(view.atlas.z), cos(view.atlas.z)));
+    let over = dot(in.position.xy, in.over);
     if (over < view.atlas.w) {
         discard;
+    }
+    // A plain box, as most of what is large is.
+    if (in.glyph == 0xffffffffu) {
+        return vec4<f32>(in.light * alpha, alpha);
     }
     // The dark over a tile (D-592): how near a light each of its corners is, the
     // one it is darkest at, and how dark that is. In steps of a pixel of the art, a
@@ -208,7 +218,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
             let off = (in.local - 0.5) * 2.0;
             let far = length(off * vec2<f32>(0.86, 0.94));
             let much = smoothstep(0.5, 1.2, far) * alpha;
-            return vec4<f32>(pow(in.color.rgb, vec3<f32>(2.2)) * much, much);
+            return vec4<f32>(in.light * much, much);
         }
         // A drop (D-639): round, its edge a little in and out, as it is drawn.
         if ((in.glyph & 0x200u) != 0u) {
@@ -219,12 +229,12 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
             let edge = 0.88 + 0.07 * sin(turn * 2.0 + own) + 0.05 * sin(turn * 5.0 + own * 2.3);
             let pixel = 2.0 * length(off * across) / far;
             let much = clamp((edge - far) / pixel + 0.5, 0.0, 1.0) * alpha;
-            return vec4<f32>(pow(in.color.rgb, vec3<f32>(2.2)) * much, much);
+            return vec4<f32>(in.light * much, much);
         }
         // A pattern behind a picture (D-677).
         if ((in.glyph & 0x400u) != 0u) {
             let much = pattern(in.glyph, in.local / across) * alpha;
-            return vec4<f32>(pow(in.color.rgb, vec3<f32>(2.2)) * much, much);
+            return vec4<f32>(in.light * much, much);
         }
         // What ties two together (D-676).
         if ((in.glyph & 0x800u) != 0u) {
@@ -294,6 +304,6 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
         alpha = alpha * clamp((share - 0.5) * sharp + 0.5, 0.0, 1.0);
     }
     // The color is sRGB; the target takes light.
-    let rgb = pow(in.color.rgb, vec3<f32>(2.2));
+    let rgb = in.light;
     return vec4<f32>(rgb * alpha, alpha);
 }

@@ -509,21 +509,23 @@ pub(crate) mod tests {
         let rows = vec![".".repeat(32); 32];
         let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
         let open = ground(&[&rows]);
-        let (mut farthest, mut whole) = (0.0_f32, 0);
+        let (mut farthest, mut whole) = (0, 0);
         for to in [(30, 20), (30, 9), (8, 30), (0, 9), (3, 0), (16, 2)] {
             let (from, to) = ((16, 16, 0), (to.0, to.1, 0));
             let (mut at, mut cost) = (from, 0);
             while let Some(next) = step(&open, at, to, 16, WALK) {
                 cost += estimate(at, next);
                 at = next;
-                let (dx, dy) = ((to.0 - from.0) as f32, (to.1 - from.1) as f32);
-                let (x, y) = ((at.0 - from.0) as f32, (at.1 - from.1) as f32);
-                farthest = farthest.max((x * dy - y * dx).abs() / dx.hypot(dy));
+                let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+                let (x, y) = (at.0 - from.0, at.1 - from.1);
+                // How far off the line, squared, in hundredths of a tile's square.
+                let off = (x * dy - y * dx).pow(2) * 100 / (dx * dx + dy * dy);
+                farthest = farthest.max(off);
             }
             assert_eq!((at, cost), (to, estimate(from, to)));
             whole += 1;
         }
-        assert!(farthest < 1.2 && whole == 6, "{farthest}");
+        assert!(farthest < 144 && whole == 6, "{farthest}");
         // Past rock on every other tile beside the way.
         for x in 0..12 {
             let mut rows = vec![vec!['.'; 16]; 16];

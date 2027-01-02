@@ -18,6 +18,11 @@ const STRIKES: f32 = 0.72;
 const NAMES: f32 = 0.84;
 const SHUTS: f32 = 2.4;
 pub(crate) const LASTS: f32 = 2.62;
+/// And of those who jump into a fight that is on: for how long that is shown, when they
+/// have landed, and when it makes way again.
+const LEAPS: f32 = 1.9;
+const LANDS: f32 = 0.5;
+const GOES: f32 = 1.66;
 /// How many of a side there is room for.
 const SEEN: usize = 4;
 
@@ -34,12 +39,20 @@ const EDGE: [u8; 3] = [46, 26, 52];
 pub struct Bill {
     pub sides: [Vec<Entity>; 2],
     pub names: [String; 2],
+    /// What is cried over those who jump into one that is on (D-690): then they are all
+    /// that is shown.
+    pub cry: Option<String>,
 }
 
 /// One close up that is wanted: its slot, whether it strikes, and the way it faces.
 pub type Wanted = (u32, bool, u8);
 
 impl Bill {
+    /// For how long it is on, in seconds.
+    pub(crate) fn lasts(&self) -> f32 {
+        if self.cry.is_some() { LEAPS } else { LASTS }
+    }
+
     /// All that must be drawn for it: each on its guard, and the first of each side
     /// as it strikes.
     #[must_use]
@@ -112,6 +125,9 @@ pub fn bout(
     size: (f32, f32),
     close: &dyn Fn(Wanted) -> Option<Large>,
 ) -> Bout {
+    if let Some(cry) = &bill.cry {
+        return leap(bill, cry, age, size, close);
+    }
     let tall = size.1 > size.0;
     let turn: f32 = if tall { -0.24 } else { -1.17 };
     // As large as in a picture so many pixels high.
@@ -182,6 +198,153 @@ pub fn bout(
         }
     }
     Bout { slice, marks }
+}
+
+/// Those of `bill` as they jump into a fight that is on, `cry` over them (D-690): a
+/// band of their side's colour tears across the picture, they leap in from that side,
+/// and the picture is as it was. The picture itself is not cut.
+fn leap(
+    bill: &Bill,
+    cry: &str,
+    age: f32,
+    size: (f32, f32),
+    close: &dyn Fn(Wanted) -> Option<Large>,
+) -> Bout {
+    let tall = size.1 > size.0;
+    let k = size.1 / if tall { 640.0 } else { 360.0 };
+    let struck = |at: f32, lasts: f32| 1.0 - ((age - at).abs() / lasts).min(1.0);
+    let slice = Slice {
+        turn: 0.0,
+        age,
+        slid: 0.0,
+        gap: 0.0,
+        field: 0.0,
+        flash: struck(LANDS, 0.07) * 0.5,
+        blade: 0.0,
+        wide: 0.0,
+        colors: COLORS,
+    };
+    let mut marks = [(); 3].map(|()| Overlay::default());
+    let over = &mut marks[2];
+    let both = bill.sides.iter().all(|side| !side.is_empty());
+    let come = springs(age / 0.3).clamp(0.0, 1.0);
+    let goes = ((age - GOES) / (LEAPS - GOES)).clamp(0.0, 1.0).powi(2);
+    for (side, all) in bill.sides.iter().enumerate() {
+        if all.is_empty() {
+            continue;
+        }
+        let sign = if side == 0 { 1.0 } else { -1.0 };
+        let high = size.1 * if both { 0.34 } else { 0.42 } * if tall { 0.72 } else { 1.0 };
+        let middle = size.1 * if both { 0.28 + 0.4 * side as f32 } else { 0.46 };
+        banner(over, side, (middle, high), (come, goes), (size, age, k));
+        // They leap in over its edge, and come down hard.
+        let many = all.len().min(SEEN);
+        for nth in (0..many).rev() {
+            let who = all[nth].slot;
+            let along = ((age - 0.1 - nth as f32 * 0.08) / (LANDS - 0.1)).clamp(0.0, 1.0);
+            let strikes = nth == 0 && along < 1.0;
+            let own = |strikes: bool| close((who, strikes, way(side))).unwrap_or_default();
+            let (still, large) = (own(false), own(strikes));
+            let wide = (still.to.0 - still.from.0).max(1) as f32;
+            let tall_ = (still.to.1 - still.from.1).max(1) as f32;
+            let fine = (high * 1.16 / tall_).min(size.0 * 0.3 / wide);
+            let hop = (std::f32::consts::PI * along).sin() * high * 0.45;
+            let lands = (1.0 - (age - LANDS) / 0.25).clamp(0.0, 1.0) * along.floor();
+            let shakes = (age * 95.0).sin() * 3.0 * lands * k;
+            let to = 0.2 + nth as f32 * if tall { 0.14 } else { 0.1 };
+            let from = -0.25 + (to + 0.25) * along - goes * 0.7;
+            let x = if side == 0 { from } else { 1.0 - from } * size.0 + shakes;
+            let foot = middle + high * 0.52 - hop;
+            let left = x - wide * fine / 2.0 - still.from.0 as f32 * fine;
+            let top = foot - tall_ * fine - still.from.1 as f32 * fine;
+            celled(over, &large, (left, top), fine);
+        }
+        // Who it is, and what they do, beside them.
+        let since = age - LANDS + 0.08;
+        if since > 0.0 && goes <= 0.0 {
+            let fits = |told: &str, most: f32| most / letters::wide(told, 1.0).max(1.0);
+            let taken = 0.2 + many.saturating_sub(1) as f32 * if tall { 0.14 } else { 0.1 } + 0.13;
+            let room = size.0 * (0.96 - taken);
+            let x = size.0 * (0.5 + sign * (taken + 0.96 - 1.0) / 2.0);
+            let inks = |foot: [u8; 3]| Inks {
+                top: [255; 3],
+                foot,
+                edge: EDGE,
+                share: 1.0,
+            };
+            let name = &bill.names[side];
+            let fine = (3.2 * k).min(fits(name, room));
+            let at = (x, middle - high * 0.13);
+            letters::write(over, name, at, fine, inks([255, 226, 150]), |nth| {
+                (popped(since - nth as f32 * 0.03, 0.0), 0.0)
+            });
+            let fine = (2.3 * k).min(fits(cry, room));
+            let at = (x, middle + high * 0.22);
+            letters::write(over, cry, at, fine, inks([255, 196, 60]), |nth| {
+                let own = since - 0.15 - nth as f32 * 0.03;
+                (popped(own, 0.0), (own * 9.0).sin().max(0.0))
+            });
+        }
+    }
+    Bout { slice, marks }
+}
+
+/// The band those of `side` come in on: in from that side, aslant, and out after them.
+fn banner(
+    overlay: &mut Overlay,
+    side: usize,
+    (middle, high): (f32, f32),
+    (come, goes): (f32, f32),
+    (size, age, k): ((f32, f32), f32, f32),
+) {
+    const ROWS: u8 = 36;
+    let [near, far] = COLORS[side];
+    let each = high / f32::from(ROWS);
+    for row in 0..ROWS {
+        let down = f32::from(row) / f32::from(ROWS - 1);
+        let top = middle - high / 2.0 + f32::from(row) * each;
+        // Aslant at its head, and its tail after it.
+        let slant = (0.5 - down) * 0.12;
+        let head = (come * 1.2 + slant) * size.0;
+        let tail = (goes * 1.24 - 0.12 + slant) * size.0;
+        let (from, to) = (tail.clamp(0.0, size.0), head.clamp(0.0, size.0));
+        let wide = (to - from).max(0.0);
+        let x = if side == 0 { from } else { size.0 - to };
+        let edge = row < 2 || row + 2 >= ROWS;
+        let mixed = |part: usize| {
+            let (a, b) = (f32::from(near[part]), f32::from(far[part]));
+            (a + (b - a) * down) as u8
+        };
+        let ink = if edge {
+            [255, 255, 255, 255]
+        } else {
+            [mixed(0), mixed(1), mixed(2), 236]
+        };
+        overlay.fill((x, top), (wide, each + 0.6), ink);
+    }
+    // What rushes by along it.
+    for nth in 0..9_u8 {
+        let way = (age * 2.6 + f32::from(nth) * 0.37).fract();
+        let along = if side == 0 { way } else { 1.0 - way };
+        let y = middle + (f32::from(nth * 5 % 9) / 8.0 - 0.5) * high * 0.84;
+        let long = size.0 * 0.12;
+        let shown = come >= 1.0 && goes <= 0.0;
+        if shown {
+            let x = (along * size.0).min(size.0 - long);
+            overlay.fill((x, y), (long, 1.5 * k), [255, 255, 255, 60]);
+        }
+    }
+}
+
+/// `large`, its first cell from `left` and `top`, each of its pixels `fine` across: each
+/// cell from where the one before it ends, in whole pixels.
+fn celled(overlay: &mut Overlay, large: &Large, (left, top): (f32, f32), fine: f32) {
+    let edge = |from: f32, cell: i32| (from + (cell * 64) as f32 * fine).round();
+    for &(cell, (across, down)) in &large.cells {
+        let from = (edge(left, across), edge(top, down));
+        let to = (edge(left, across + 1), edge(top, down + 1));
+        overlay.icon(from, (to.0 - from.0, to.1 - from.1), cell);
+    }
 }
 
 /// Where a side is drawn: on what screen, which side it is, how the cut runs, and how
@@ -284,13 +447,7 @@ fn lined(
         let y = middle.1 + along.1 + with.1 + high * fine / 2.0;
         let left = x - wide * fine / 2.0 - still.from.0 as f32 * fine;
         let top = y - high * fine - still.from.1 as f32 * fine;
-        // Each cell from where the one before it ends, in whole pixels.
-        let edge = |from: f32, cell: i32| (from + (cell * 64) as f32 * fine).round();
-        for &(cell, (across, down)) in &large.cells {
-            let from = (edge(left, across), edge(top, down));
-            let to = (edge(left, across + 1), edge(top, down + 1));
-            overlay.icon(from, (to.0 - from.0, to.1 - from.1), cell);
-        }
+        celled(overlay, &large, (left, top), fine);
     }
 }
 
@@ -367,6 +524,7 @@ mod tests {
         Bill {
             sides: [side(1, one), side(20, two)],
             names: ["ONE".into(), "TWO".into()],
+            cry: None,
         }
     }
 
@@ -377,6 +535,50 @@ mod tests {
         assert_eq!(called(&all(&["Dorna", "Brakk", "Masa"])), "DORNA +2");
         assert_eq!(called(&all(&["gloom stalker"; 3])), "3 GLOOM STALKERS");
         assert_eq!(called(&[]), "");
+    }
+
+    #[test]
+    fn those_who_jump_in_leap_over_a_band_and_the_picture_is_not_cut() {
+        // D-690.
+        let close = |(slot, strikes, _): Wanted| {
+            let cell = u16::try_from(slot).unwrap() + if strikes { 100 } else { 0 };
+            Some(Large {
+                cells: vec![(cell, (0, 0))],
+                from: (0, 0),
+                to: (64, 64),
+            })
+        };
+        let joins = |one: usize, two: usize| Bill {
+            cry: Some("JUMPS IN!".into()),
+            ..bill(one, two)
+        };
+        assert!(joins(1, 0).lasts() < bill(1, 1).lasts());
+        for size in [(1280.0, 720.0), (390.0, 844.0)] {
+            let at = |many: (usize, usize), age: f32| {
+                let bout = bout(&joins(many.0, many.1), age, size, &close);
+                let slice = bout.slice;
+                assert!(slice.slid == 0.0 && slice.gap == 0.0 && slice.field == 0.0);
+                assert!(bout.marks[0].quads().is_empty() && bout.marks[1].quads().is_empty());
+                let quads = bout.marks[2].quads().iter();
+                let all = quads.map(|it| (it.tile, it.at.0 + it.size.0 / 2.0, it.at.1));
+                all.collect::<Vec<_>>()
+            };
+            let stands = |many: (usize, usize), age: f32| -> Vec<(u16, f32, f32)> {
+                let all = at(many, age).into_iter();
+                all.filter_map(|it| Some((it.0?, it.1, it.2))).collect()
+            };
+            // In the air it strikes, over where it lands.
+            let (flies, lands) = (stands((1, 0), 0.3), stands((1, 0), 1.2));
+            assert_eq!((flies[0].0, lands[0].0), (101, 1));
+            assert!(flies[0].1 < lands[0].1 && flies[0].2 < lands[0].2);
+            // Each from its own side; of many as many as there is room for.
+            let both = stands((6, 1), 1.2);
+            assert_eq!(both.len(), SEEN + 1);
+            assert!(both[SEEN].1 > size.0 / 2.0 && both[0].1 < size.0 * 0.8);
+            // The name and what is cried come, and go before they do.
+            let marks = |age: f32| at((1, 0), age).len();
+            assert!(marks(1.2) > marks(0.4) && marks(1.8) < marks(1.2));
+        }
     }
 
     #[test]

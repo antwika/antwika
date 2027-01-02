@@ -1,0 +1,38 @@
+// A rock crab (D-663), of the caverns: a boulder with opinions.
+(
+    pieces: [
+        (name: "torso", on: "body", limb: "chest", brawn: 5000),
+        (name: "neck", on: "torso", limb: "neck"),
+        (name: "heart", on: "torso", organ: "heart"),
+        (name: "belly", on: "torso", limb: "belly"),
+        (name: "leg-0", on: "torso", limb: "thigh", brawn: 1200),
+        (name: "leg-1", on: "torso", limb: "thigh", brawn: 1200),
+        (name: "leg-2", on: "belly", limb: "thigh", brawn: 1200),
+        (name: "leg-3", on: "belly", limb: "thigh", brawn: 1200),
+        (name: "head", on: "neck", limb: "head", organ: "head"),
+        (name: "stomach", on: "belly", organ: "stomach"),
+        (name: "belly-fat", on: "belly", is: "fat"),
+        (name: "foot-0", on: "leg-0", organ: "foot"),
+        (name: "foot-1", on: "leg-1", organ: "foot"),
+        (name: "foot-2", on: "leg-2", organ: "foot"),
+        (name: "foot-3", on: "leg-3", organ: "foot"),
+        (name: "mouth", on: "head", organ: "mouth"),
+        (name: "jaws", on: "head", organ: "hand"),
+        (name: "eye", on: "head", organ: "eye"),
+        (name: "eye-1", on: "head", organ: "eye"),
+    ],
+    // What its body holds (D-158), each amount as (fed, most): fed, as
+    // a newcomer fills to from the earth, and the most it holds. The body
+    // itself, its energy, water and rest, and the ticks between a point
+    // of water it sweats; each part, its health, energy and water, and
+    // the ticks between a point of the one it burns and of the other it
+    // sweats; the most its stomach holds of what it eats; and its fat.
+    holds: (
+        body: (energy: (1600, 2000), water: (1600, 2000), rest: (2600, 3000), sweat: 8),
+        part: (health: 70, energy: (50, 60), water: (40, 50), burn: 500, sweat: 1000),
+        stomach: 2000,
+        fat: (200, 600),
+    ),
+    // As a stalker's. It sees only who is right by it, and sits still till then.
+    wild: (levels: (1, 255), odds: 500, many: (1, 2), period: 11, sloth: 1100, harm: 7, every: 70, sees: 1, fierce: true, charm: 0, hides: 0),
+)

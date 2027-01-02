@@ -35,6 +35,8 @@ impl CpuKernel for Society {
         // thousandths a payday (D-329).
         let interest_most: u32 = tuned(kernel, "interest_most")?;
         let jail_per_coin: u32 = tuned(kernel, "jail_per_coin")?;
+        // What one pays for having gone for another's life, in coins (D-693).
+        let blood_price: u32 = tuned(kernel, "blood_price")?;
         let sight: u32 = tuned(kernel, "sight")?;
         let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
         let tick = kernel.tick();
@@ -90,7 +92,10 @@ impl CpuKernel for Society {
                 })
                 .fold(0, u32::saturating_add)
         };
+        // What is of the wild has a mind too, but no part in any of this: goats were
+        // voted treasurer, and counted among the mouths (D-719).
         let minds: BTreeMap<u32, Mind> = entries(reading.dwarf)
+            .filter(|&(slot, _)| reading.species.get(slot).is_none())
             .map(|(slot, words)| (slot, Mind::read(words)))
             .collect();
         // The grown, living dwarves, who vote and may hold an office.
@@ -443,6 +448,21 @@ impl CpuKernel for Society {
                 move_by(payee, i64::from(owes).saturating_neg());
             }
         }
+        // One told of as having gone for another's life (D-693), a crime to try: of no
+        // thing, and `blood_price` its worth.
+        let told = entries(reading.note).map(|(_, words)| Note::read(words));
+        let told =
+            told.filter(|it| it.what == chronicle::ACCUSED && it.when.wrapping_add(1) == stamp);
+        commands.extend(told.map(|it| {
+            let crime = Crime {
+                thief: it.who,
+                victim: it.other,
+                thing: Entity::NONE,
+                worth: blood_price,
+                seen: u32::try_from(it.amount).unwrap_or(0).max(1),
+            };
+            PluginCommand::Spawn(vec![(SocietyWrites::crime, crime.to_words())])
+        }));
         // A thief tried (D-170): the judge beside it, each crime it was
         // seen at it pays for: the victim what its thing was worth, and
         // the colony the fine; and the thing is its own.
@@ -525,6 +545,33 @@ impl CpuKernel for Society {
                 sentenced.insert(crime.thief.slot, (ruling, until));
                 polity.convictions = polity.convictions.saturating_add(u32::from(ruling != 0));
                 commands.push(PluginCommand::Despawn(entity(generations, slot)));
+                continue;
+            }
+            if crime.thing == Entity::NONE {
+                // For blood it pays the price of it, and works that off, or sits in
+                // the cell for it, if there is one (D-693).
+                move_by(crime.thief.slot, i64::from(crime.worth).saturating_neg());
+                let ruling = if chained {
+                    SENTENCE_CELL
+                } else {
+                    SENTENCE_WORK
+                };
+                let until = now_tick.saturating_add(crime.worth.saturating_mul(jail_per_coin));
+                sentenced.insert(crime.thief.slot, (ruling, until));
+                Crime { seen: 0, ..crime }.write(words);
+                polity.convictions = polity.convictions.saturating_add(1);
+                let price = i32::try_from(crime.worth).unwrap_or(i32::MAX);
+                let told = note(
+                    crime.thief,
+                    chronicle::CONDEMNED,
+                    crime.victim,
+                    stamp,
+                    price,
+                );
+                commands.push(PluginCommand::Spawn(vec![(
+                    SocietyWrites::note,
+                    told.to_words(),
+                )]));
                 continue;
             }
             // The thief pays the colony the fine, and gives the thing

@@ -10,6 +10,8 @@ pub struct Manifest {
     pub plugins: Vec<String>,
     /// The appearance file's path, resolved, if any.
     pub appearance: Option<String>,
+    /// The sounds file's path, resolved, if any (D-705).
+    pub sounds: Option<String>,
     /// Ticks per second at normal speed.
     pub ticks_per_second: u32,
     /// Keys the game claims, by name, and the input kind each sends.
@@ -26,6 +28,9 @@ impl Manifest {
         );
         if let Some(appearance) = &self.appearance {
             text.push_str(&format!("appearance={appearance}\n"));
+        }
+        if let Some(sounds) = &self.sounds {
+            text.push_str(&format!("sounds={sounds}\n"));
         }
         for plugin in &self.plugins {
             text.push_str(&format!("plugin={plugin}\n"));
@@ -54,6 +59,7 @@ impl Manifest {
                         value.parse().map_err(|_| format!("tick rate `{value}`"))?;
                 }
                 "appearance" => manifest.appearance = Some(value.to_string()),
+                "sounds" => manifest.sounds = Some(value.to_string()),
                 "plugin" => manifest.plugins.push(value.to_string()),
                 "input" => {
                     let (key, kind) = value
@@ -81,6 +87,7 @@ mod tests {
             name: "n".into(),
             plugins: vec!["a".into(), "b".into()],
             appearance: Some("x/y.ron".into()),
+            sounds: Some("x/s.ron".into()),
             ticks_per_second: 60,
             inputs: vec![("ArrowUp".into(), 2), ("w".into(), 4)],
         };

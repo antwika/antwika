@@ -1,11 +1,14 @@
 //! The letters large words are written in (D-588): heavy and round, each drawn
 //! small by hand and made twice as fine, its corners smoothed, with an edge about
 //! it. The font the rest is written in is made to be read small: blown up it was
-//! all steps.
+//! all steps. A letter of another writing, as Hangul, is made of the font's all the
+//! same, finer than these and as heavy (D-714).
 
+use antwika_render_wgpu::font::Font;
 use antwika_render_wgpu::overlay::Overlay;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::rc::Rc;
 
 /// Each letter, a row after another; how wide each is, is its own.
 const DRAWN: &[(char, [&str; 9])] = &[
@@ -318,14 +321,17 @@ const DRAWN: &[(char, [&str; 9])] = &[
 /// How many fine rows a letter is high, and how far its edge goes about it.
 const HIGH: i32 = 18;
 const EDGE: i32 = 2;
+/// How many dots of one made of the font there are to a fine pixel, each way.
+const GRAIN: i32 = 2;
 
 /// Runs of what is filled: from where across, in which row, and how long.
 type Runs = Vec<(i32, i32, i32)>;
 
 /// A letter made fine: how wide it is, and what of it, and of its edge, is
-/// filled.
+/// filled, in parts of a fine pixel, `grain` to one.
 struct Letter {
     wide: i32,
+    grain: i32,
     body: Runs,
     edge: Runs,
 }
@@ -379,16 +385,61 @@ fn fine(drawn: &[&str; 9]) -> Letter {
     };
     Letter {
         wide,
+        grain: 1,
         body: runs((0, wide), (0, HIGH), body),
         edge: runs((-EDGE, wide + EDGE), (-EDGE, HIGH + EDGE), edge),
     }
 }
 
+/// The letter for `of` as the font has it, heavier, if it has it.
+fn lettered(font: &Font, of: char) -> Option<Letter> {
+    let high = HIGH * GRAIN;
+    let (across, dots) = font.dots(of, high as usize)?;
+    let across = across as i32;
+    let at = |x: i32, y: i32| {
+        let within = (0..across).contains(&x) && (0..high).contains(&y);
+        within && dots[(y * across + x) as usize]
+    };
+    let body = |x: i32, y: i32| at(x, y) || at(x - 1, y) || at(x, y - 1);
+    let far = EDGE * GRAIN;
+    let edge = |x: i32, y: i32| {
+        let mut round = (-far..=far).flat_map(|dy| (-far..=far).map(move |dx| (dx, dy)));
+        round.any(|(dx, dy)| dx * dx + dy * dy <= far * far + 1 && body(x + dx, y + dy))
+    };
+    Some(Letter {
+        wide: (across + GRAIN - 1) / GRAIN,
+        grain: GRAIN,
+        body: runs((0, across + 1), (0, high + 1), body),
+        edge: runs((-far, across + far + 1), (-far, high + far + 1), edge),
+    })
+}
+
+/// The letters made so far, and the font for those that are not drawn by hand.
+struct Made {
+    font: Font,
+    all: BTreeMap<char, Rc<Letter>>,
+}
+
+thread_local! {
+    static MADE: RefCell<Made> = RefCell::new(Made {
+        font: Font::default(),
+        all: DRAWN.iter().map(|(of, drawn)| (*of, Rc::new(fine(drawn)))).collect(),
+    });
+}
+
 /// The letter for `of`, as a capital; what there is none for is a gap.
-fn letter(of: char) -> &'static Letter {
-    static ALL: OnceLock<BTreeMap<char, Letter>> = OnceLock::new();
-    let all = ALL.get_or_init(|| DRAWN.iter().map(|(of, drawn)| (*of, fine(drawn))).collect());
-    all.get(&of.to_ascii_uppercase()).unwrap_or(&all[&' '])
+fn letter(of: char) -> Rc<Letter> {
+    MADE.with_borrow_mut(|made| {
+        let of = of.to_ascii_uppercase();
+        if let Some(letter) = made.all.get(&of) {
+            return Rc::clone(letter);
+        }
+        let own = of.is_alphabetic().then(|| lettered(&made.font, of));
+        let letter = own.flatten().map(Rc::new);
+        let letter = letter.unwrap_or_else(|| Rc::clone(&made.all[&' ']));
+        made.all.insert(of, Rc::clone(&letter));
+        letter
+    })
 }
 
 /// How wide `text` is, each fine pixel `size` wide.
@@ -450,23 +501,26 @@ pub(crate) fn write(
     // the one before.
     for (letter, corner, own) in &placed {
         let under = (corner.0, corner.1 + 2.0 * own);
+        let own = own / letter.grain as f32;
         for run in &letter.edge {
-            put(*run, under, *own, ink(inks.edge, 1.0));
+            put(*run, under, own, ink(inks.edge, 1.0));
         }
     }
     for (letter, corner, own) in &placed {
+        let own = own / letter.grain as f32;
         for run in &letter.edge {
-            put(*run, *corner, *own, ink(inks.edge, 1.0));
+            put(*run, *corner, own, ink(inks.edge, 1.0));
         }
     }
     for (letter, corner, own) in &placed {
+        let own = own / letter.grain as f32;
         for run in &letter.body {
-            let along = run.1 as f32 / (HIGH - 1) as f32;
+            let along = (run.1 as f32 / (HIGH * letter.grain - 1) as f32).min(1.0);
             let mix = |at: usize| {
                 let (top, foot) = (f32::from(inks.top[at]), f32::from(inks.foot[at]));
                 (top + (foot - top) * along) as u8
             };
-            put(*run, *corner, *own, ink([mix(0), mix(1), mix(2)], 1.0));
+            put(*run, *corner, own, ink([mix(0), mix(1), mix(2)], 1.0));
         }
     }
 }
@@ -493,6 +547,12 @@ mod tests {
         assert_eq!(wide("wow", 2.0), wide("WOW", 2.0));
         assert_eq!(wide("%", 1.0), wide(" ", 1.0));
         assert_eq!(wide("", 1.0), 0.0);
+        // One of another writing is as the font has it, as high and no lighter (D-714).
+        let hangul = letter('\u{d55c}');
+        assert!((14..22).contains(&hangul.wide) && hangul.grain == GRAIN);
+        let last = hangul.body.iter().map(|run| run.1).max().unwrap();
+        assert!((HIGH * GRAIN - 4..=HIGH * GRAIN).contains(&last), "{last}");
+        assert!(hangul.edge.iter().all(|run| run.1 >= -EDGE * GRAIN));
     }
 
     #[test]

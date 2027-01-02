@@ -16,6 +16,8 @@ pub struct Standing {
     on: BTreeMap<Spot, Vec<(bool, u32)>>,
     /// Where anybody is, or is headed for.
     taken: BTreeSet<Spot>,
+    /// Where nobody is to stand about: it is in the way of what is built there.
+    kept: BTreeSet<Spot>,
 }
 
 impl Standing {
@@ -39,13 +41,25 @@ impl Standing {
         standing
     }
 
+    /// The same, with nobody to stand about on `kept` who need not (D-709).
+    #[must_use]
+    pub fn clear_of(mut self, kept: BTreeSet<Spot>) -> Self {
+        self.kept = kept;
+        self
+    }
+
     /// Where the one in `slot`, standing at `at` with nowhere to go, steps
     /// to: the nearest tile `free` says it may, if another keeps the one it is
     /// on. Of several who make room at once, each to another.
     pub fn aside(&self, slot: u32, at: Spot, free: impl Fn(Spot) -> bool) -> Option<Spot> {
         let who = self.on.get(&at)?;
         let turn = who.iter().position(|&it| it == (true, slot))?;
-        let turn = turn.checked_sub(1)?;
+        // In the way, even the first of them goes.
+        let turn = if self.kept.contains(&at) {
+            turn
+        } else {
+            turn.checked_sub(1)?
+        };
         // Straight beside it before a corner, the shorter step.
         const BESIDE: [(i32, i32); 8] = [
             (0, 1),
@@ -57,11 +71,13 @@ impl Standing {
             (1, -1),
             (-1, -1),
         ];
-        BESIDE
+        let beside = BESIDE
             .iter()
             .map(|&(dx, dy)| (at.0.saturating_add(dx), at.1.saturating_add(dy), at.2))
-            .filter(|to| !self.taken.contains(to) && free(*to))
-            .nth(turn)
+            .filter(|to| !self.taken.contains(to) && free(*to));
+        // Out of what is to be kept clear, or, with no such tile, nearer to that.
+        let clear = beside.clone().filter(|to| !self.kept.contains(to));
+        clear.chain(beside).nth(turn)
     }
 }
 
@@ -108,5 +124,17 @@ mod tests {
         assert_eq!(standing.aside(5, (7, 7, 1), |_| true), None);
         assert_eq!(standing.aside(1, at, |_| false), None);
         assert_eq!(standing.aside(1, (1, 1, 1), |_| true), None);
+        // In the way of what is built, one alone goes too (D-709): off it, or, in the
+        // middle of it, on till it is.
+        let round = |reach: i32| {
+            let all = (-reach..=reach).flat_map(|dx| (-reach..=reach).map(move |dy| (dx, dy)));
+            all.map(|(dx, dy)| (7 + dx, 7 + dy, 1))
+                .collect::<BTreeSet<Spot>>()
+        };
+        let off = |reach: i32| {
+            let standing = standing.clone().clear_of(round(reach));
+            standing.aside(5, (7, 7, 1), |_| true)
+        };
+        assert_eq!((off(0), off(1)), (Some((7, 8, 1)), Some((7, 8, 1))));
     }
 }

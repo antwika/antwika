@@ -12,6 +12,7 @@ use antwika_domain::world::World;
 use antwika_ports::compute::Compute;
 use antwika_ports::data_source::DataSource;
 use antwika_ports::storage::Storage;
+use antwika_render_wgpu::tongue::{fill, say};
 use antwika_runtime::distant::{Ask, Distant, Told};
 use antwika_runtime::{EngineInstance, Runtime};
 use std::collections::{BTreeMap, VecDeque};
@@ -455,12 +456,21 @@ impl Session {
         } else {
             format!("1/{den}x")
         };
-        let state = if self.paused { " · paused" } else { "" };
+        let state = if self.paused {
+            format!(" · {}", say("paused"))
+        } else {
+            String::new()
+        };
         format!(
-            "{} · tick {} · {speed}{state}",
-            self.manifest.name,
-            self.world().tick()
+            "{} · {} · {speed}{state}",
+            say(&self.manifest.name),
+            self.at_tick("tick {tick}")
         )
+    }
+
+    /// `text` of the tick it has got to.
+    fn at_tick(&self, text: &str) -> String {
+        fill(text, &[("tick", &self.world().tick().to_string())])
     }
 
     /// Brings the copy of the world up to date with what changed in the
@@ -1050,7 +1060,7 @@ impl Session {
     pub fn act(&mut self, action: Action) -> Result<String, String> {
         match action {
             // Which stops a skip, wherever it has got to.
-            Action::TogglePause if self.skip.take().is_some() => Ok("stopped skipping".into()),
+            Action::TogglePause if self.skip.take().is_some() => Ok(say("stopped skipping")),
             Action::Skip(minutes) => {
                 // From what is shown: what the engine was ahead is worked out
                 // again.
@@ -1061,25 +1071,30 @@ impl Session {
                 let until = until.saturating_add(u64::from(minutes) * 60 * clock);
                 (self.skip, self.paused) = (Some((from, until)), false);
                 self.hold = Duration::ZERO;
-                Ok(format!("skipping {} minutes", (until - now) / clock / 60))
+                let minutes = ((until - now) / clock / 60).to_string();
+                Ok(fill("skipping {minutes} minutes", &[("minutes", &minutes)]))
             }
             Action::TogglePause => {
                 (self.paused, self.whole) = (!self.paused, false);
-                Ok(if self.paused { "paused" } else { "running" }.into())
+                Ok(if self.paused {
+                    say("paused")
+                } else {
+                    say("running")
+                })
             }
             Action::Step => {
                 if !self.paused {
-                    return Err("pause first, then step".into());
+                    return Err(say("pause first, then step"));
                 }
                 if self.show_next() {
-                    return Ok(format!("stepped to tick {}", self.world().tick()));
+                    return Ok(self.at_tick("stepped to tick {tick}"));
                 }
                 if let Some(away) = self.working_away() {
                     away.ask(1);
-                    return Ok("stepping".into());
+                    return Ok(say("stepping"));
                 }
                 self.run(1)?;
-                Ok(format!("stepped to tick {}", self.world().tick()))
+                Ok(self.at_tick("stepped to tick {tick}"))
             }
             Action::Faster | Action::Slower => {
                 self.speed = match action {
@@ -1095,13 +1110,17 @@ impl Session {
                     .map_err(|error| error.0)?;
                 self.saved = Some(snapshot);
                 self.log.clear();
-                Ok(format!("saved tick {} to {SNAPSHOT}", self.world().tick()))
+                Ok(self
+                    .at_tick("saved tick {tick} to {file}")
+                    .replace("{file}", SNAPSHOT))
             }
             Action::SaveTexture => {
                 let texture = to_texture(&self.snapshot()).map_err(|error| format!("{error:?}"))?;
                 let png = antwika_storage_fs::encode_png(&texture)?;
                 self.storage.write(TEXTURE, &png).map_err(|error| error.0)?;
-                Ok(format!("saved tick {} to {TEXTURE}", self.world().tick()))
+                Ok(self
+                    .at_tick("saved tick {tick} to {file}")
+                    .replace("{file}", TEXTURE))
             }
             Action::Load => {
                 let snapshot = self.storage.read(SNAPSHOT).map_err(|error| error.0)?;
@@ -1114,10 +1133,13 @@ impl Session {
                 self.log.clear();
                 self.under_way = false;
                 self.refresh()?;
-                Ok(format!("loaded tick {}", self.world.tick()))
+                Ok(self.at_tick("loaded tick {tick}"))
             }
             Action::Replay => {
-                let saved = self.saved.clone().ok_or("save first, then replay")?;
+                let saved = self
+                    .saved
+                    .clone()
+                    .ok_or_else(|| say("save first, then replay"))?;
                 let ticks = self.world().tick().saturating_sub(decoded(&saved)?.tick());
                 let compute = self.compute.as_ref();
                 let mut replayed = start(

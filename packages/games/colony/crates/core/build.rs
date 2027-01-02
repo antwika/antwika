@@ -522,10 +522,11 @@ fn smelling(smells: &str, kinds: &str, workshops: &str) -> String {
         each.collect::<Vec<String>>().join(", ")
     };
     format!(
-        "#[allow(dead_code)]\npub mod smells {{\n    pub const REACH: u32 = {};\n    pub const BLOOD: i32 = {};\n    pub const CORPSE: i32 = {};\n    pub const KINDS: &[(u32, i32)] = &[{}];\n    pub const WORKSHOPS: &[(u32, i32)] = &[{}];\n}}\n",
+        "#[allow(dead_code)]\npub mod smells {{\n    pub const REACH: u32 = {};\n    pub const BLOOD: i32 = {};\n    pub const CORPSE: i32 = {};\n    pub const PLOT: i32 = {};\n    pub const KINDS: &[(u32, i32)] = &[{}];\n    pub const WORKSHOPS: &[(u32, i32)] = &[{}];\n}}\n",
         one("reach"),
         one("blood"),
         one("corpse"),
+        one("plot"),
         list(&smells[..split], &named(kinds)),
         list(&smells[split..], &named(workshops)),
     )

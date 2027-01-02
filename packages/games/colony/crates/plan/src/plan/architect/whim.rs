@@ -146,6 +146,7 @@ impl Survey {
             self.free(at)
                 && !self.strewn.contains(&at)
                 && !self.kept_clear(at)
+                && self.lonely(at, self.farm.too_near())
                 && !self.avenue(at)
                 && self.din.at(at) <= self.economy.din_most
         };

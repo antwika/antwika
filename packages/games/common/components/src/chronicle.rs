@@ -7,7 +7,7 @@ use antwika_domain::storage::ColumnRef;
 
 /// Hurt: `amount` health lost to harm in a tick.
 pub const HURT: u32 = 1;
-/// Fell from one level to another.
+/// Fell, `amount` levels (D-694).
 pub const FELL: u32 = 2;
 /// Died: a vital part broke.
 pub const DIED: u32 = 3;
@@ -95,6 +95,22 @@ pub const LOST_FOOT: u32 = 41;
 pub const PUNISHED: u32 = 42;
 /// Was comforted by `other`, a friend, after a fight that shook it (D-658).
 pub const COMFORTED: u32 = 43;
+/// Made up its mind to kill `other`, when nobody sees (D-693).
+pub const PLOTTED: u32 = 44;
+/// Crept up on `other` to kill it, and let it be, as it was not alone any more.
+pub const CALLED_OFF: u32 = 45;
+/// Fell upon `other` to kill it, `amount` 1 if that never saw it come.
+pub const AMBUSHED: u32 = 46;
+/// Killed `other`, whom it had plotted against; `amount` saw it.
+pub const MURDERED: u32 = 47;
+/// Was told of as the one that went for the life of `other`, by `amount` of them.
+pub const ACCUSED: u32 = 48;
+/// Thinks it was `other` that killed one dear to it, whether it was or not.
+pub const SUSPECTED: u32 = 49;
+/// Was convicted of going for the life of `other`, and is to pay `amount`.
+pub const CONDEMNED: u32 = 50;
+/// Was landed on by `other`, that fell from above, and hurt by `amount` (D-694).
+pub const LANDED_ON: u32 = 51;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

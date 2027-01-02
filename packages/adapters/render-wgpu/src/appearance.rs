@@ -1,5 +1,6 @@
 //! How a game's entities look: the appearance file.
 
+use crate::tongue::{first, last, told};
 use serde::Deserialize;
 
 /// One rule: entities with `component` are drawn with `off` while
@@ -291,7 +292,8 @@ pub struct TerrainRule {
     /// east 2, south 4, west 8, in `joins`' bits, or the rule's own; past
     /// the edge, set. Its variant is its place in a square of `period`
     /// tiles a side, across and then down, so that a pattern `period`
-    /// tiles wide joins up.
+    /// tiles wide joins up. A family alike whatever is beside it has tiles
+    /// of the mask 0 alone (D-706).
     #[serde(default)]
     pub autotile: bool,
     /// The component whose bits set the mask, if not this rule's.
@@ -300,6 +302,10 @@ pub struct TerrainRule {
     /// Tiles a side of the square its variants repeat in; one if 0.
     #[serde(default)]
     pub period: u32,
+    /// Whether it is drawn on the tiles whose bits are not set, in place of
+    /// those whose are (D-706): what rock casts on the ground beside it.
+    #[serde(default)]
+    pub beside: bool,
 }
 
 /// A floor drawn on every tile of the level shown, under all else
@@ -422,6 +428,11 @@ pub struct Inspect {
     /// What the bar along the top counts (D-146).
     #[serde(default)]
     pub status: Vec<Stat>,
+    /// The season, told in that bar (D-662): a component, its field, and what it
+    /// is called for each value.
+    #[serde(default)]
+    #[serde(deserialize_with = "last")]
+    pub season: Option<(String, String, Vec<String>)>,
     /// Where what is picked is headed, marked on the map (D-291).
     #[serde(default)]
     pub aim: Option<Aim>,
@@ -493,6 +504,7 @@ pub struct Making {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Job {
     pub task: u32,
+    #[serde(deserialize_with = "told")]
     pub title: String,
     pub progress: (String, String, String),
     /// Only while a component's field is this, a step of the work.
@@ -567,6 +579,7 @@ pub struct Kinds {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Board {
     /// Its title.
+    #[serde(deserialize_with = "told")]
     pub title: String,
     /// The key that opens it.
     pub key: String,
@@ -606,6 +619,7 @@ pub struct Group {
     /// Names for its values, in place of the appearance's naming of the
     /// field; past the end, the last.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub values: Vec<String>,
 }
 
@@ -616,6 +630,7 @@ pub struct Group {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Heat {
     /// Its title, said on the bar while it is shown.
+    #[serde(deserialize_with = "told")]
     pub title: String,
     /// The key that shows it, and hides it again.
     pub key: String,
@@ -641,6 +656,7 @@ pub struct Heat {
     /// What each byte of a chunk names, from 1 on, and its tint (D-501): a
     /// map of kinds, not of more and less.
     #[serde(default)]
+    #[serde(deserialize_with = "first")]
     pub kinds: Vec<(String, (u8, u8, u8))>,
 }
 
@@ -653,11 +669,14 @@ pub struct Heat {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct GroundNaming {
     /// Each bits component and the word for a tile set in it.
+    #[serde(deserialize_with = "last")]
     pub bits: Vec<(String, String)>,
     /// The word for a tile set in none.
+    #[serde(deserialize_with = "told")]
     pub open: String,
     /// The bits of what is known, and the word for what is not.
     #[serde(default)]
+    #[serde(deserialize_with = "last")]
     pub known: Option<(String, String)>,
     /// The patches, their field, and the naming it is named by.
     #[serde(default)]
@@ -692,6 +711,7 @@ pub enum Stat {
     /// How many entities have every one of `with` and none of `without`.
     Count {
         /// What it is.
+        #[serde(deserialize_with = "told")]
         label: String,
         /// What they have.
         with: Vec<String>,
@@ -703,6 +723,7 @@ pub enum Stat {
     /// names is that value, if given.
     Sum {
         /// What it is.
+        #[serde(deserialize_with = "told")]
         label: String,
         /// The component.
         component: String,
@@ -715,12 +736,23 @@ pub enum Stat {
     /// The mean of `component`'s `field`, a signed number.
     Mean {
         /// What it is.
+        #[serde(deserialize_with = "told")]
         label: String,
         /// The component.
         component: String,
         /// The field.
         field: String,
     },
+}
+
+impl Stat {
+    /// What it is called.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        match self {
+            Self::Count { label, .. } | Self::Sum { label, .. } | Self::Mean { label, .. } => label,
+        }
+    }
 }
 
 /// Where the number of things an entity stands for is: the field
@@ -780,9 +812,11 @@ pub struct Naming {
     pub field: String,
     /// Names by the field's value; past the end, the last.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub values: Vec<String>,
     /// The name, when no values are listed.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub name: String,
     /// Names as the naming of this component lists them, not its own: a
     /// kind of thing is called what the things of it are.
@@ -798,13 +832,16 @@ pub struct Field {
     pub field: String,
     /// Words by value; past the end, the last.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub values: Vec<String>,
     /// What follows it.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub then: String,
     /// Words by how high a number is: the first whose least the value
     /// reaches, listed from the highest (D-146).
     #[serde(default)]
+    #[serde(deserialize_with = "last")]
     pub bands: Vec<(i32, String)>,
     /// Ticks a second, if the number is a tick, to show it as minutes and
     /// seconds (D-146).
@@ -847,6 +884,7 @@ pub struct Field {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Row {
     /// What the line is.
+    #[serde(deserialize_with = "told")]
     pub label: String,
     /// The component.
     pub component: String,
@@ -913,10 +951,12 @@ pub enum Rows {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Section {
     /// Its heading.
+    #[serde(deserialize_with = "told")]
     pub title: String,
     /// The tab it is shown under; sections of no tab are shown under
     /// every one (D-291).
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub tab: String,
     /// Not of a thing with any of these components: what the dead need,
     /// say (D-531).
@@ -936,6 +976,7 @@ pub struct Section {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Broadcast {
     /// What the channel is called.
+    #[serde(deserialize_with = "told")]
     pub channel: String,
     /// The key that turns it on and off.
     pub key: String,
@@ -959,6 +1000,7 @@ pub struct Broadcast {
     pub places: String,
     /// How the show opens, one or another.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub opening: Vec<String>,
     /// How it goes from one thing to the next.
     pub links: ShowLinks,
@@ -971,6 +1013,7 @@ pub struct Broadcast {
     /// `{takes}`, `{done}`, `{use}`, `{stock}`, `{years}`, `{trade}`, `{jobs}`,
     /// `{coins}`, `{debt}`, `{friend}`, `{foe}` and `{hurt}`.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub details: Vec<String>,
     /// How the colony's things, bodies and works are read, for the reports.
     #[serde(default)]
@@ -1021,9 +1064,11 @@ pub struct Broadcast {
     pub replays: Option<Replays>,
     /// What bursts out over the one shown, by its tone.
     #[serde(default)]
+    #[serde(deserialize_with = "last")]
     pub stamps: Vec<(Tone, Vec<String>)>,
     /// And over one with much blood in it, whatever its tone (D-603).
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub gory: Vec<String>,
     /// What a variety show adds to its pictures (D-587).
     #[serde(default)]
@@ -1079,6 +1124,7 @@ pub struct Deeper {
     /// thought of doing and how much it wanted to, the first what it does.
     pub wants: (String, Vec<(String, String)>),
     /// What a kind is good for, by a component it has: the first that holds.
+    #[serde(deserialize_with = "last")]
     pub purposes: Vec<(String, String)>,
     /// Where a tour of the whole goes, and one of a place with a name that was
     /// just found (D-564): there, only to what is within it.
@@ -1090,6 +1136,7 @@ pub struct Deeper {
     /// for each of its kinds, in order, what it is and what is said of it,
     /// `{count}` its tiles.
     #[serde(default)]
+    #[serde(deserialize_with = "last")]
     pub districts: Option<(String, Vec<Quarter>)>,
     /// What is written over a part of the place now and then, faint and brief
     /// (D-617).
@@ -1097,8 +1144,10 @@ pub struct Deeper {
     pub zones: Option<Zones>,
     /// The maps it lays over a level, each by its key, and what is said of it.
     #[serde(default)]
+    #[serde(deserialize_with = "last")]
     pub maps: Vec<(String, Vec<String>)>,
-    /// What there is of the game's own works, each counted, and as it is told.
+    /// What there is of the game's own works, each counted, and as it is told, which is
+    /// said as it is shown: by its last word the words of it ask for it.
     #[serde(default)]
     pub figures: Vec<(Figure, String)>,
     /// What it says for the game between two parts.
@@ -1164,6 +1213,7 @@ pub struct Sites {
     pub job: (String, String, String, String),
     pub mark: (String, String, String),
     pub shop: u32,
+    #[serde(deserialize_with = "last")]
     pub names: Vec<(u32, String)>,
 }
 
@@ -1172,7 +1222,9 @@ pub struct Sites {
 /// there are between two.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Zones {
+    #[serde(deserialize_with = "told")]
     pub areas: Vec<String>,
+    #[serde(deserialize_with = "last")]
     pub round: Vec<(String, String)>,
     pub apart: u32,
 }
@@ -1196,7 +1248,83 @@ pub struct Fights {
     pub hit: String,
     /// What each note's number is as the cause of one that is told of: one with
     /// the wild is told of otherwise.
+    #[serde(deserialize_with = "last")]
     pub causes: Vec<(u32, String)>,
+    /// Who is by one and not in it (D-687): a component, its fields for which fight
+    /// and for what it does, and what each number of that is.
+    #[serde(default)]
+    #[serde(deserialize_with = "last")]
+    pub by: Option<(String, String, String, Vec<String>)>,
+    /// What one has lost for good: a component, and each field with what it is.
+    #[serde(default)]
+    #[serde(deserialize_with = "last")]
+    pub lost: Option<(String, Vec<(String, String)>)>,
+    /// How one meant it as it came (D-655): a field, and its numbers in words.
+    #[serde(default)]
+    #[serde(deserialize_with = "last")]
+    pub meant: Option<(String, Vec<String>)>,
+    /// What one did in the end, if it did not fight on: a field, and each number of it
+    /// that is told of, in words.
+    #[serde(default)]
+    #[serde(deserialize_with = "last")]
+    pub ways: Option<(String, Vec<(u32, String)>)>,
+    /// What is called out beside a blow (D-688).
+    #[serde(default)]
+    pub calls: Calls,
+}
+
+/// What is called out beside those who fight, as each blow lands (D-688).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Calls {
+    /// The field of the move one makes, one more than its place among the moves, and
+    /// that of the tick it is through with it.
+    pub act: String,
+    pub until: String,
+    /// The file of the moves there are, each with its name and whether it strikes.
+    pub listed: String,
+    /// What is called for one, by its name: with nothing here, its name.
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub words: std::collections::BTreeMap<String, Vec<String>>,
+    /// For one that lands on nothing, and for one that was got out of the way of, by
+    /// the name of the move that does.
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub missed: Vec<String>,
+    #[serde(default)]
+    #[serde(deserialize_with = "last")]
+    pub dodged: (String, Vec<String>),
+    /// How bad it was, by how many hundredths of the part it took at the least, the
+    /// most first.
+    #[serde(default)]
+    #[serde(deserialize_with = "last")]
+    pub harms: Vec<(u32, String)>,
+    /// The moves, as read of that file.
+    #[serde(skip)]
+    pub moves: Vec<Strike>,
+}
+
+/// A move of a fight, as far as it is told of: what it is called, and whether it
+/// strikes.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Strike {
+    pub name: String,
+    #[serde(default)]
+    pub strikes: u32,
+}
+
+/// The moves a file lists.
+///
+/// # Errors
+///
+/// What is no list of moves.
+pub fn parse_moves(text: &str) -> Result<Vec<Strike>, String> {
+    #[derive(Deserialize)]
+    struct Moves {
+        moves: Vec<Strike>,
+    }
+    let listed: Moves = ron::from_str(text).map_err(|error| error.to_string())?;
+    Ok(listed.moves)
 }
 
 /// A kind of district: what it is called, and what is said of it.
@@ -1210,7 +1338,9 @@ pub struct Stop {
     pub of: String,
     #[serde(default)]
     pub only: Option<(String, u32)>,
+    #[serde(deserialize_with = "told")]
     pub title: String,
+    #[serde(deserialize_with = "told")]
     pub say: Vec<String>,
 }
 
@@ -1234,9 +1364,13 @@ pub enum Figure {
 /// is said meanwhile.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Advert {
+    #[serde(deserialize_with = "told")]
     pub title: String,
+    #[serde(deserialize_with = "told")]
     pub big: String,
+    #[serde(deserialize_with = "told")]
     pub small: String,
+    #[serde(deserialize_with = "told")]
     pub say: Vec<String>,
 }
 
@@ -1263,7 +1397,9 @@ pub struct People {
 pub struct Measure {
     #[serde(default)]
     pub stat: Option<Stat>,
+    #[serde(deserialize_with = "told")]
     pub name: String,
+    #[serde(deserialize_with = "told")]
     pub title: String,
     pub least: i64,
     #[serde(default)]
@@ -1279,7 +1415,9 @@ pub struct Measure {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Reason {
     pub sign: Sign,
+    #[serde(deserialize_with = "told")]
     pub say: String,
+    #[serde(deserialize_with = "told")]
     pub many: String,
     pub weight: i32,
 }
@@ -1302,8 +1440,10 @@ pub enum Sign {
 /// `{all}` standing for the greatest and the least, how much, and how many.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Share {
+    #[serde(deserialize_with = "told")]
     pub title: String,
     pub of: Spread,
+    #[serde(deserialize_with = "told")]
     pub say: Vec<String>,
 }
 
@@ -1311,9 +1451,17 @@ pub struct Share {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub enum Spread {
     /// How many have a field so high, by bands, the highest first.
-    Bands(String, String, Vec<(i32, String)>),
+    Bands(
+        String,
+        String,
+        #[serde(deserialize_with = "last")] Vec<(i32, String)>,
+    ),
     /// How many have each of a field's bits set, by its word.
-    Flags(String, String, Vec<String>),
+    Flags(
+        String,
+        String,
+        #[serde(deserialize_with = "told")] Vec<String>,
+    ),
     /// Each by how much it has, the most first.
     Ranks(String, String),
 }
@@ -1324,37 +1472,61 @@ pub enum Spread {
 #[serde(default)]
 pub struct Analysis {
     /// Over such: `IN DEPTH`.
+    #[serde(deserialize_with = "told")]
     pub title: String,
     /// Of a measure that fell, rose, or runs out.
+    #[serde(deserialize_with = "told")]
     pub falls: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub rises: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub ends: Vec<String>,
     /// Of a sudden jump or drop, `{times}` its usual step; and of
     /// one that stands far apart from the rest (D-569).
+    #[serde(deserialize_with = "told")]
     pub jumps: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub drops: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub apart: Vec<String>,
     /// What lies behind it, by the reasons, by what happened; or nothing.
+    #[serde(deserialize_with = "told")]
     pub because: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub after: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub puzzled: Vec<String>,
     /// Why one is as it is, or did what it did; and what two have between them.
+    #[serde(deserialize_with = "told")]
     pub sorry: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub glad: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub motive: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub before: Vec<String>,
     /// Who cannot stand whom, both ways, one way, or most of all.
+    #[serde(deserialize_with = "told")]
     pub feud: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub scorn: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub outcast: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub ties_title: String,
     /// Whose family it is, and how large.
+    #[serde(deserialize_with = "told")]
     pub family: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub founder: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub family_title: String,
     /// What the court has done.
+    #[serde(deserialize_with = "told")]
     pub court: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub again: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub court_title: String,
 }
 
@@ -1367,7 +1539,9 @@ pub struct Analysis {
 #[serde(default)]
 pub struct VarietyShow {
     pub feels: Vec<(Tone, Vec<Vec<String>>)>,
+    #[serde(deserialize_with = "last")]
     pub gasps: Vec<(Tone, Vec<String>)>,
+    #[serde(deserialize_with = "told")]
     pub again: Vec<String>,
     /// Which fights are opened as a bout is (D-589), if any.
     pub versus: Option<Bouts>,
@@ -1382,6 +1556,13 @@ pub struct Bouts {
     pub what: Vec<u32>,
     pub hate: i32,
     pub apart: u32,
+    /// What is cried as more jump into one that is on (D-690), and how many seconds
+    /// there are between two such, at the least.
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub joins: Vec<String>,
+    #[serde(default)]
+    pub rests: u32,
 }
 
 /// What the channel says as it goes on to a thing: about the one it just
@@ -1389,25 +1570,54 @@ pub struct Bouts {
 /// else; and when something cuts in.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct ShowLinks {
+    #[serde(deserialize_with = "told")]
     pub still: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub back: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub level: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub else_: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub breaking: Vec<String>,
+    /// How it goes from `{from}`, whom it was with, to one that has to do with that
+    /// one (D-684): who was in what just happened, one of its family, a friend, one it
+    /// cannot stand; and to one close by.
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub too: Vec<String>,
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub kin: Vec<String>,
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub dear: Vec<String>,
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub foe: Vec<String>,
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub near: Vec<String>,
     /// As it cuts back to a moment ago, and on to a later one (D-585).
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub earlier: Vec<String>,
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub later: Vec<String>,
     /// Before what it recalls of the one it shows.
+    #[serde(deserialize_with = "told")]
     pub recall: Vec<String>,
     /// Of what happened to the same one before, the `{nth}` time; and of the
     /// `{nth}` of its kind, whoever it happened to, `{recap}` the last (D-568).
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub nth_who: Vec<String>,
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub nth_kind: Vec<String>,
     /// Before the story so far.
+    #[serde(deserialize_with = "told")]
     pub recap: Vec<String>,
 }
 
@@ -1415,6 +1625,7 @@ pub struct ShowLinks {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Report {
     /// The sort a kind of thing is, on the kind, and what each sort is called.
+    #[serde(deserialize_with = "last")]
     pub sorts: (String, String, Vec<String>),
     /// Where a thing lies: its tile's `x`, `y` and `z`.
     pub place: (String, String, String, String),
@@ -1434,12 +1645,14 @@ pub struct Report {
     pub wear: ((String, String), (String, String)),
     /// How well a part of a body is, of how much; and its wound, by its words.
     pub health: (String, String, String),
+    #[serde(deserialize_with = "last")]
     pub wound: (String, String, Vec<String>),
     /// The wound one bleeds to death of, and the field that says it was seen to
     /// (D-571).
     #[serde(default)]
     pub bleeds: Option<(u32, String)>,
     /// What a body needs, each by its name: how much it has, of how much.
+    #[serde(deserialize_with = "first")]
     pub needs: Vec<(String, String, String, String)>,
     pub years: (String, String),
     /// How many jobs one has done, a field for each trade.
@@ -1451,7 +1664,18 @@ pub struct Report {
     /// How it is governed (D-556), if it is.
     #[serde(default)]
     pub govern: Option<Govern>,
+    /// How much of something is said in words and not by a bare number (D-686), by its
+    /// name: each from how much on, the most first.
+    #[serde(default)]
+    #[serde(deserialize_with = "last")]
+    pub scales: std::collections::BTreeMap<String, Vec<(i32, String)>>,
+    /// What of all that has happened is counted in the sum of it all (D-685): its key
+    /// in the words, what it is called, and the numbers of its notes.
+    #[serde(default)]
+    #[serde(deserialize_with = "told")]
+    pub tally: Vec<(String, String, Vec<u32>)>,
     /// What is said of it all, by what it is of.
+    #[serde(deserialize_with = "told")]
     pub words: std::collections::BTreeMap<String, Vec<String>>,
 }
 
@@ -1462,7 +1686,9 @@ pub struct Report {
 /// next; and the components of those too young to vote.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Govern {
+    #[serde(deserialize_with = "first")]
     pub offices: Vec<(String, String, String)>,
+    #[serde(deserialize_with = "first")]
     pub laws: Vec<(String, String, String, bool)>,
     pub term: u32,
     #[serde(default)]
@@ -1474,13 +1700,18 @@ pub struct Govern {
 /// when it knows something is to come of it, a hint to stay.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Follows {
+    #[serde(deserialize_with = "told")]
     pub title: String,
+    #[serde(deserialize_with = "told")]
     pub meet: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub again: Vec<String>,
     /// What is another with one it was with before, `{what}` from `{from}` to
     /// `{to}` (D-568).
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub since: Vec<String>,
+    #[serde(deserialize_with = "told")]
     pub soon: Vec<String>,
 }
 
@@ -1528,23 +1759,31 @@ pub struct Story {
     /// Whether what may have moved it to that is told too (D-545).
     #[serde(default)]
     pub why: bool,
+    /// Whether that was the end of it: once told, nothing from before is told of the
+    /// same one any more (D-684).
+    #[serde(default)]
+    pub ends: bool,
     /// Not of those that have one of these.
     #[serde(default)]
     pub without: Vec<String>,
     /// Over the words, in capitals.
+    #[serde(deserialize_with = "told")]
     pub title: String,
     pub weight: i32,
     #[serde(default)]
     pub tone: Tone,
+    #[serde(deserialize_with = "told")]
     pub say: Vec<String>,
     /// What the one it is of feels, if not what its tone says (D-587).
     #[serde(default)]
     pub feels: Vec<String>,
     /// What it was, told later.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub recap: String,
     /// What an alert of it says; none, no alert.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub alert: String,
     /// How many tiles high the view of it is.
     #[serde(default = "near")]
@@ -1566,13 +1805,16 @@ pub struct Happening {
     pub without: Vec<String>,
     #[serde(default)]
     pub other: Option<(String, String)>,
+    #[serde(deserialize_with = "told")]
     pub title: String,
     pub weight: i32,
     #[serde(default)]
     pub tone: Tone,
+    #[serde(deserialize_with = "told")]
     pub say: Vec<String>,
     /// More of it (D-554), said after, of what it is at, as `details` are.
     #[serde(default)]
+    #[serde(deserialize_with = "told")]
     pub more: Vec<String>,
     #[serde(default = "near")]
     pub tiles: u32,
@@ -1639,6 +1881,9 @@ pub struct Appearance {
     /// The character sheet, if things can be picked and looked at.
     #[serde(default)]
     pub inspect: Option<Inspect>,
+    /// What the seasons make of the tiles of the land above (D-662).
+    #[serde(default)]
+    pub seasons: Option<crate::season::Seasons>,
 }
 
 /// Parses an appearance file.
@@ -1662,5 +1907,14 @@ mod tests {
         assert_eq!(appearance.tiles[0].on, "nand-on");
         assert_eq!(appearance.wires.unwrap().sources.len(), 3);
         assert!(parse_appearance("(").is_err());
+    }
+
+    #[test]
+    fn the_moves_of_a_fight_are_read_by_their_names() {
+        let text = include_str!("../../../games/colony/data/content/moves.ron");
+        let moves = parse_moves(text).unwrap();
+        assert!(moves[0].name == "punch" && moves[0].strikes == 1);
+        assert!(moves.iter().any(|it| it.strikes == 0));
+        assert!(parse_moves("(").is_err());
     }
 }

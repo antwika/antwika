@@ -40,7 +40,7 @@ for name in "${wanted[@]}"; do
   how=$(all | grep "^$name|" | cut -d'|' -f3)
   [ -n "$how" ] || { echo "no situation $name" >&2; continue; }
   { tr ';' '\n' <<< "$how"; echo "save $OUT/$name.snap"; echo quit; } |
-    ./target/release/examples/look > "$OUT/$name.log" 2>&1 &
+    "${CARGO_TARGET_DIR:-./target}"/release/examples/look > "$OUT/$name.log" 2>&1 &
 done
 wait
 for name in "${wanted[@]}"; do

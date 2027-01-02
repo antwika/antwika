@@ -418,6 +418,8 @@ antwika_abi::reads! {
         tile: crate::Tile,
         founder: crate::Founder,
         rest: crate::Rest,
+        beast: crate::Beast,
+        looks: crate::Looks,
     }
 }
 
@@ -493,6 +495,7 @@ antwika_abi::writes! {
         beast: crate::Beast,
         species: crate::Species,
         maimed: crate::Maimed,
+        looks: crate::Looks,
     }
 }
 
@@ -521,6 +524,8 @@ pub struct Newcomer {
     /// and the scars it bears.
     pub skill: Skill,
     pub scars: u32,
+    /// How it looks (D-698).
+    pub looks: Looks,
 }
 
 /// How practised one of `years` is at the `role` it comes for, by `roll` (D-648):
@@ -551,7 +556,11 @@ pub fn name_of(sex: Sex, taken: &BTreeSet<u32>, names: u32, (roll, nth): (u32, u
     let free: Vec<u32> = (0..names)
         .filter(|name| fits(name) && !taken.contains(name))
         .collect();
-    let at = usize::try_from(roll.wrapping_add(nth)).unwrap_or(0);
+    // In an order of its own for each `roll`, not one after another in the list
+    // (D-698).
+    let mut free = free;
+    free.sort_by_key(|&name| (crate::random_u32(u64::from(roll), 0, name, 54), name));
+    let at = usize::try_from(nth).unwrap_or(0);
     let last = taken.last().map_or(0, |last| last.saturating_add(1));
     at.checked_rem(free.len())
         .and_then(|at| free.get(at).copied())
@@ -736,6 +745,7 @@ pub fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> 
             }
             .to_words(),
         ),
+        (ArriveWrites::looks, newcomer.looks.to_words()),
         (
             ArriveWrites::name,
             Name {

@@ -33,6 +33,8 @@ pub fn turns(note: &Note) -> impl Iterator<Item = Turn> {
         chronicle::SHOVED | chronicle::HATED => [Some(turn(who, other, true)), None],
         // One is stolen from by whom the note is of.
         chronicle::STOLE => [Some(turn(other, who, true)), None],
+        // And one that another went for the life of (D-693).
+        chronicle::AMBUSHED => [Some(turn(other, who, true)), None],
         // One is punished by whom the note is of (D-657).
         chronicle::PUNISHED => [Some(turn(other, who, true)), None],
         chronicle::FED | chronicle::BEFRIENDED | chronicle::COMFORTED => {
@@ -47,7 +49,9 @@ pub fn turns(note: &Note) -> impl Iterator<Item = Turn> {
 
 /// Whether others take sides over a turn: not over what one comes to feel.
 pub fn seen(turn: &Turn) -> bool {
-    !matches!(turn.what, chronicle::HATED | chronicle::BEFRIENDED)
+    // Nor over what nobody else may have seen (D-693): that is told of.
+    let own = [chronicle::HATED, chronicle::BEFRIENDED, chronicle::AMBUSHED];
+    !own.contains(&turn.what)
 }
 
 /// `regard` with its warmth as it is now kept among the most it ever was.
@@ -97,6 +101,7 @@ mod tests {
         assert_eq!(of(chronicle::SHOVED), [(1, 2, true)]);
         assert_eq!(of(chronicle::STOLE), [(2, 1, true)]);
         assert_eq!(of(chronicle::PUNISHED), [(2, 1, true)]);
+        assert_eq!(of(chronicle::AMBUSHED), [(2, 1, true)]);
         assert_eq!(of(chronicle::FED), [(1, 2, false)]);
         assert!(of(chronicle::SLIPPED).is_empty());
         let alone = chronicle::note(dwarf(1), chronicle::STOLE, Entity::NONE, 5, 0);

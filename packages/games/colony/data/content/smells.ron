@@ -30,4 +30,6 @@
     // Blood lying on the floor, and a body dead and not taken away.
     blood: -8,
     corpse: -50,
+    // A plot of soil sown with a crop, dung and all (D-664).
+    plot: -3,
 )

@@ -11,6 +11,7 @@ mod dig;
 mod grove;
 mod maps;
 mod market;
+mod seasons;
 mod sprout;
 mod strain;
 
@@ -45,6 +46,17 @@ pub const STRAIN_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<Straining>,
+};
+
+/// The `seasons` system.
+pub const SEASONS_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("seasons"),
+    reads: FfiSlice::new(&colony_core::season::SeasonsReads::NAMES),
+    writes: FfiSlice::new(&colony_core::season::SeasonsWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::season::SeasonsWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<seasons::Seasons>,
 };
 
 /// The `compost` system.
@@ -117,7 +129,8 @@ pub const DELVE_SYSTEM: SystemEntry = SystemEntry {
 #[cfg(test)]
 fn descriptor() -> &'static antwika_abi::descriptor::PluginDescriptor {
     use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SystemEntry};
-    static SYSTEMS: [SystemEntry; 5] = [
+    static SYSTEMS: [SystemEntry; 6] = [
+        SEASONS_SYSTEM,
         DIG_SYSTEM,
         GROVE_SYSTEM,
         SPROUT_SYSTEM,

@@ -10,6 +10,10 @@
 // (D-147); without, a ground cell is that one tile, and a thing is drawn
 // after the ground, back to front.
 floor: floor #*
+// over: a family laid over the ground, the characters it is laid on, and those
+// whose cells set its mask.
+over: rim # #*
+over: shade ,: #*
 key:
   # stone #*
   * ore #*

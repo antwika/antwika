@@ -291,17 +291,17 @@ fn one_that_slipped_sits_on_the_floor_a_moment_and_gets_up() {
 #[test]
 fn what_lies_where_they_brawl_is_knocked_about() {
     // D-601: stones all about two with their picks in hand, who take none up.
-    let stone = |x: i32, y: i32| {
+    let stone = |x: i32, y: i32, more: &str| {
         format!(
-            r#"(id: "stone-{x}-{y}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            r#"(id: "stone-{x}-{y}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}{more}}}),"#,
             kind_number("stone")
         )
     };
     let scene = Scene::new("minds-pair");
     let at = (14..20).flat_map(|x| (11..14).map(move |y| (x, y)));
-    let strewn = |scene: Scene| {
+    let strewn = |scene: Scene, more: &str| {
         at.clone()
-            .fold(scene, |scene, (x, y)| scene.work_add(&stone(x, y)))
+            .fold(scene, |scene, (x, y)| scene.work_add(&stone(x, y, more)))
     };
     let moved = |scene: &Scene| {
         let slots = at
@@ -320,8 +320,10 @@ fn what_lies_where_they_brawl_is_knocked_about() {
         .clone()
         .at_blows("dwarf-0", 1, "dwarf-1")
         .at_blows("dwarf-1", 2, "dwarf-0");
-    let (calm, brawl) = (moved(&strewn(scene)), moved(&strewn(fight)));
+    let (calm, brawl) = (moved(&strewn(scene, "")), moved(&strewn(fight.clone(), "")));
     assert!(brawl >= calm + 3, "{brawl} moved, against {calm}");
+    // But what is built where it stands is left standing (D-717).
+    assert_eq!(moved(&strewn(fight, r#", "Torch": {}"#)), 0);
 }
 
 /// The word of a `Shaken` that says from when it has been well away.
@@ -466,7 +468,6 @@ fn a_friend_comforts_one_a_fight_shook() {
     // D-658: a word of one it is fond of, and it is told of.
     const COMFORTED: u32 = 43;
     let scene = Scene::new("camp");
-    let who = scene.slot("dwarf-2");
     let line = scene.line("dwarf-2").to_string();
     let shaken = r#"components: {"Shaken": {"depth": Int(900), "most": Int(900), "foe": Signal(Entity("dwarf-4")), "x": Int(18), "y": Int(15), "off": Int(1)}, "#;
     let scene = Scene(
@@ -474,7 +475,11 @@ fn a_friend_comforts_one_a_fight_shook() {
             .0
             .replacen(&line, &line.replacen("components: {", shaken, 1), 1),
     );
-    let (world, told) = scene.play_until(2500, |world| {
+    let word = r#"(id: "word", components: {"Heard": {"who": Signal(Entity("dwarf-2")), "speaker": Signal(Entity("dwarf-3")), "topic": Int(TOPIC), "said": Int(0)}}),"#;
+    let word = word.replace("TOPIC", &common_components::speech::CHAT.to_string());
+    let scene = scene.work_add(&word);
+    let who = scene.slot("dwarf-2");
+    let (world, told) = scene.play_until(40, |world| {
         let notes = values(world, "Note").into_iter();
         notes
             .map(|(_, it)| it)

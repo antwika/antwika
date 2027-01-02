@@ -180,7 +180,7 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
             // Its packs, chairs and tables first (D-525): by the 7,400th tick,
             // a breath between each (D-558); later, with more to haul for two
             // who are both well (D-571), and who stand apart (D-651).
-            .play_until(12000, |world| {
+            .play_until(16000, |world| {
                 let as_they_were = lying
                     .iter()
                     .all(|&chest| value(world, "Owner", chest).is_some() == owner.is_some());

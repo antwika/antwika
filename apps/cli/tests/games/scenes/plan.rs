@@ -211,8 +211,9 @@ fn short_of_rooms_the_plan_keeps_its_blocks_from_a_workshop_nobody_asks_for() {
     // A: a door each: housed, it builds of them, a workshop or paving.
     assert!(shops(&scene.clone().housed(2)) > before);
     // B: no rooms: a home for each comes first, and the blocks wait for
-    // one (D-192).
-    assert_eq!(shops(&scene), before);
+    // one (D-192). One of them may pave a tile.
+    let stands = |ticks: u64| plan_built(&scene.play(ticks)).0;
+    assert_eq!(stands(1300), stands(0));
 }
 
 #[test]

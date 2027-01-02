@@ -232,6 +232,38 @@ fn loose(bounds: Bounds, keys: &[Key]) -> Option<Vec<Sprite>> {
     Some(found.map(sprite).collect())
 }
 
+/// Which cells of the `atlas`, of `size` pixels a side, hide all that is under them: no
+/// pixel of them is seen through.
+fn solid(tileset: &Tileset, atlas: &Image) -> Vec<bool> {
+    let (size, columns) = (tileset.tile_size, tileset.columns.max(1));
+    let cells = u32::try_from(tileset.cells().len()).unwrap_or(0);
+    let full = |cell: u32| {
+        let (x, y) = (cell % columns * size, cell / columns * size);
+        let mut all = (0..size).flat_map(|down| (0..size).map(move |over| (x + over, y + down)));
+        all.all(|(x, y)| atlas.pixel(x, y)[3] == u8::MAX)
+    };
+    // The first is nothing, whatever is painted there.
+    (0..cells).map(|cell| cell > 0 && full(cell)).collect()
+}
+
+/// `layers` of keys, bottom first, with nothing where a tile of one above hides it: of a
+/// floor laid in layers a pixel is then painted once, and not once for each (D-718).
+fn bared(layers: &[Vec<Key>], solid: &[bool]) -> Vec<Vec<Key>> {
+    let mut bared = layers.to_vec();
+    let tiles = layers.iter().map(Vec::len).max().unwrap_or(0);
+    let mut hidden = vec![false; tiles];
+    for keys in bared.iter_mut().rev() {
+        for (key, hidden) in keys.iter_mut().zip(&mut hidden) {
+            if *hidden {
+                *key = crate::key(0);
+            }
+            let hides = solid.get(usize::from(crate::index(*key))).copied();
+            *hidden |= hides.unwrap_or(false) && key[3] & crate::flags::EMPTY == 0;
+        }
+    }
+    bared
+}
+
 /// How many pixels down in it the foot of the tile `it` is, if it stands: the foot of
 /// its picture, its own small shadow not counted.
 fn foot(it: &TileInfo) -> Option<u8> {
@@ -290,6 +322,8 @@ pub struct Renderer {
     /// How far down in it the foot of each tile that stands is; the lowest layer any
     /// does on, and each that does.
     stand: Vec<Option<u8>>,
+    /// Which cells of the atlas hide all that is under them.
+    solid: Vec<bool>,
     standing: Standing,
     sprite_uniform: wgpu::Buffer,
     sprite_group: wgpu::BindGroup,
@@ -728,6 +762,7 @@ impl Renderer {
                 .flat_map(|t| [t.color.0, t.color.1, t.color.2, t.color.3])
                 .collect(),
         };
+        let solid = solid(tileset, atlas);
         let atlas = texture(&device, &queue, atlas, wgpu::TextureFormat::Rgba8UnormSrgb);
         let colors = texture(
             &device,
@@ -834,6 +869,7 @@ impl Renderer {
             shadows: None,
             lit: None,
             stand: tileset.tiles.iter().map(foot).collect(),
+            solid,
             standing: (usize::MAX, Vec::new()),
             sprite_uniform,
             sprite_group,
@@ -876,6 +912,37 @@ impl Renderer {
         }
     }
 
+    /// Takes tiles of the atlas painted over (D-662), each for its cell, and what
+    /// each is from far off.
+    pub fn paint(&self, tiles: &[crate::season::Painted]) {
+        let side = self.tile_size;
+        let write = |view: &wgpu::TextureView, (x, y): (u32, u32), side: u32, rgba: &[u8]| {
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    ..view.texture().as_image_copy()
+                },
+                rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * side),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: 1,
+                },
+            );
+        };
+        for (cell, rgba) in tiles {
+            let at = crate::season::corner(*cell, self.columns, side);
+            write(&self.atlas, at, side, rgba);
+            let far = crate::season::average(rgba);
+            write(&self.colors, (u32::from(*cell), 0), 1, &far);
+        }
+    }
+
     /// Uploads a frame's layers of keys, bottom first, each
     /// `bounds.width` by `bounds.height`, row by row. Textures are made
     /// again only when the bounds or the number of layers change.
@@ -893,8 +960,9 @@ impl Renderer {
                 .collect();
             self.planes = planes;
         }
-        self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
         self.standing = standing(bounds, layers, &self.stand);
+        let layers = &bared(layers, &self.solid);
+        self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
         for (plane, keys) in self.planes.iter_mut().zip(layers) {
             for gpu in plane {
                 gpu.chain = chain(
@@ -918,14 +986,16 @@ impl Renderer {
     /// layer: their key texels, the mip texels above them that change, and
     /// only the rectangles of each level that hold those texels.
     pub fn update(&mut self, layers: &[Vec<Key>], changed: &[usize]) {
+        if changed.is_empty() {
+            return;
+        }
+        let bounds = self.bounds;
+        self.standing = standing(bounds, layers, &self.stand);
+        let layers = &bared(layers, &self.solid);
         for (plane, keys) in self.planes.iter_mut().zip(layers) {
             update_plane(&self.queue, self.bounds.width.max(1), plane, keys, changed);
         }
-        if !changed.is_empty() {
-            let bounds = self.bounds;
-            self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
-            self.standing = standing(bounds, layers, &self.stand);
-        }
+        self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
     }
 
     /// Takes what lights what is drawn next: what stands throws shadows by it (D-599).
@@ -1069,7 +1139,9 @@ impl Renderer {
         let aside = self.slicing.as_ref().map(|slicing| slicing.view.clone());
         let shown = target;
         let target = aside.as_ref().unwrap_or(shown);
-        let shadows = if camera.zoom >= SHADED {
+        // Nothing of the world is seen: nothing of it is painted.
+        let bare = overlay.covers() && cut.is_none();
+        let shadows = if camera.zoom >= SHADED && !bare {
             self.shade(sprites, blend)
         } else {
             0
@@ -1168,7 +1240,7 @@ impl Renderer {
                     pass.draw(0..4, marks[0].clone());
                 });
             };
-            for (layer, plane) in self.planes.iter().enumerate() {
+            for (layer, plane) in self.planes.iter().enumerate().filter(|_| !bare) {
                 let cast = self
                     .shadows
                     .iter()
@@ -1193,7 +1265,9 @@ impl Renderer {
                     pass.draw(0..4, range.clone());
                 }
             }
-            lay(&mut pass, self.planes.len());
+            if !bare {
+                lay(&mut pass, self.planes.len());
+            }
         }
         self.draw_overlay(&mut encoder, target, &marks[1], 0);
         if let Some(slicing) = &self.slicing {
@@ -1877,6 +1951,40 @@ mod tests {
         }
         renderer.update(&[keys.clone()], &[]);
         renderer.update(&[keys], &[usize::MAX]);
+    }
+
+    #[test]
+    fn what_a_tile_above_hides_is_left_out_and_what_shows_through_is_not() {
+        // D-718: of the cells, the first is nothing, the second full, the third has a
+        // pixel seen through.
+        let named = |index: u32| crate::tileset::TileInfo {
+            name: format!("tile-{index}"),
+            color: (50, 100, 150, 255),
+            cell: None,
+            bounds: None,
+            stands: false,
+        };
+        let tileset = Tileset {
+            tile_size: 2,
+            columns: 2,
+            image: String::new(),
+            tiles: (0..3).map(named).collect(),
+            groups: std::collections::BTreeMap::new(),
+        };
+        let mut atlas = Image {
+            width: 4,
+            height: 4,
+            rgba: vec![255; 64],
+        };
+        // The one at the top right of the third, which is below the first.
+        atlas.rgba[(2 * 4 + 1) * 4 + 3] = 254;
+        let solid = solid(&tileset, &atlas);
+        assert_eq!(solid, [false, true, false]);
+        let of = |tiles: [u16; 4]| tiles.map(crate::key).to_vec();
+        let mut above = of([1, 2, 0, 1]);
+        above[3][3] = crate::flags::EMPTY;
+        let layers = [of([2, 1, 1, 1]), above.clone()];
+        assert_eq!(bared(&layers, &solid), [of([0, 1, 1, 1]), above]);
     }
 
     #[test]

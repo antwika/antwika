@@ -8,6 +8,7 @@ use crate::sheet::{column, heat_tiles, word};
 use antwika_gui::{CELL, unit};
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::tongue::say;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// How long it takes to come and to go, and how long it is there, in seconds.
@@ -26,7 +27,9 @@ const LOOKS: f32 = 1.0;
 const WITHIN: f32 = 0.8;
 
 /// What is over the name of each, and how large it is by that.
-const PLAN: &str = "Architect's plan:";
+fn plan() -> String {
+    say("Architect's plan:")
+}
 const SMALL: f32 = 0.42;
 /// The ground on the surface is laid out for nothing (D-623).
 pub(crate) const SURFACE: i32 = 0;
@@ -173,12 +176,12 @@ impl Hints {
         overlay.text(corner, scale, ink, &name);
         let small = (scale * SMALL).max(k * 0.8);
         let over = (
-            (across - wide(PLAN, small) / 2.0).clamp(0.0, size.0),
+            (across - wide(&plan(), small) / 2.0).clamp(0.0, size.0),
             corner.1 - CELL.1 * small - 2.0 * k,
         );
         let shade = (over.0 + small * 0.6, over.1 + small * 0.6);
-        overlay.text(shade, small, [14, 12, 20, (110.0 * share) as u8], PLAN);
-        overlay.text(over, small, [226, 224, 230, (150.0 * share) as u8], PLAN);
+        overlay.text(shade, small, [14, 12, 20, (110.0 * share) as u8], &plan());
+        overlay.text(over, small, [226, 224, 230, (150.0 * share) as u8], &plan());
     }
 }
 

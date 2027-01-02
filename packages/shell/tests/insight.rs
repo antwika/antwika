@@ -213,13 +213,13 @@ fn a_fall_of_the_mood_is_told_with_what_lies_behind_it() {
     let found = hall.found(&almanac, 0);
     let turn = of(&found, About::Turn(0));
     let told = turn.lines.join(" ");
-    assert!(told.contains("700") && told.contains("-300"), "{told}");
+    assert!(told.contains("85%") && told.contains("35%"), "{told}");
     assert!(told.contains("3 of 6 are sleepy"), "{told}");
     assert!(told.contains("died"), "{told}");
     let Card::Graph { values, .. } = &turn.card else {
         panic!("{:?}", turn.card)
     };
-    assert_eq!((values.len(), values[0], values[29]), (30, 700, -300));
+    assert_eq!((values.len(), values[0], values[29]), (30, 85, 35));
     // Up again with nothing to be seen for it, nobody can say why.
     for turn in 30..70_u64 {
         hall.at(100 + turn * 150);
@@ -230,7 +230,7 @@ fn a_fall_of_the_mood_is_told_with_what_lies_behind_it() {
     }
     let found = hall.found(&almanac, 0);
     let told = of(&found, About::Turn(0)).lines.join(" ");
-    assert!(told.contains("-300") && told.contains("900"), "{told}");
+    assert!(told.contains("35%") && told.contains("95%"), "{told}");
     let puzzled = ["No idea", "Experts", "Ask the mountain", "Nobody knows"];
     assert!(puzzled.iter().any(|it| told.contains(it)), "{told}");
     // Rested, that is what is behind it.
@@ -244,7 +244,7 @@ fn a_fall_of_the_mood_is_told_with_what_lies_behind_it() {
         almanac.count(&hall.eyes());
     }
     let told = of(&hall.found(&almanac, 0), About::Turn(0)).lines.join(" ");
-    assert!(told.contains("100") && told.contains("999"), "{told}");
+    assert!(told.contains("55%") && told.contains("99%"), "{told}");
     assert!(told.to_lowercase().contains("none are sleepy"), "{told}");
     // An earlier moment is another time: counted from nothing.
     hall.at(50);
@@ -804,6 +804,11 @@ fn all_that_came_between_two_is_told_with_what_is_to_come() {
     assert_eq!(cold.lines.len(), 10, "every layer: {:?}", cold.lines);
     let names = ["Dorna", "Brakk"].map(|name| all(&cold).contains(name));
     assert_eq!(names, [true, true]);
+    assert!(
+        cold.lines[0].contains("can hardly stand"),
+        "{:?}",
+        cold.lines
+    );
     let Card::Thread { rows, warmth, .. } = &cold.card else {
         panic!("{cold:?}")
     };
@@ -1255,23 +1260,27 @@ fn a_fight_that_is_over_is_told_blow_by_blow() {
     let hand = hall.hand(1);
     hall.put(hand, "Wound", &[("kind", 3), ("left", 900)]);
     let told = fight(&hall).unwrap();
-    let Card::Fight {
-        struck,
-        harm,
-        wounds,
-        ..
-    } = &told.card
-    else {
+    let shown = pages(&told);
+    let Card::Fight { struck, harm, .. } = shown[0] else {
         panic!("{:?}", told.card);
     };
     assert_eq!((*struck, *harm), ([5, 3], [40, 12]));
+    // Then the wounds, and how it ended, with nobody by.
+    let Card::List { rows, .. } = shown[1] else {
+        panic!("{shown:?}");
+    };
     assert!(
-        wounds[0].is_empty() && wounds[1][0].starts_with("deep cut"),
-        "{wounds:?}"
+        rows.len() == 1 && rows[0].1.starts_with("deep cut: "),
+        "{rows:?}"
     );
+    assert_eq!(shown.len(), 3);
     let words = all(&told);
     assert!(
         words.to_lowercase().contains("a quarrel") && words.contains("10 seconds"),
+        "{words}"
+    );
+    assert!(
+        words.contains("Nobody saw") || words.contains("No one else"),
         "{words}"
     );
     // One of them did not live through it.
@@ -1291,24 +1300,234 @@ fn a_fight_that_is_over_is_told_blow_by_blow() {
         words.contains("Nobody won") || words.contains("A draw"),
         "{words}"
     );
-    // With a friend beside one, they are told of together, and their blows.
+    // With a friend beside one, all are told of, by their sides, and their blows
+    // together (D-687).
     over(&mut hall, 2, 2, [4700, 6, 30]);
     let told = fight(&hall).unwrap();
-    let Card::Fight { struck, pair, .. } = &told.card else {
+    let Card::Sides { sides, .. } = &told.card else {
         panic!("{:?}", told.card);
+    };
+    assert_eq!((sides[0].len(), sides[1].len()), (1, 2));
+    let Card::Fight { struck, pair, .. } = pages(&told)[1] else {
+        panic!("{told:?}");
     };
     assert_eq!(*struck, [5, 9]);
     assert!(pair[1].1.ends_with(" +1"), "{pair:?}");
-    let words = all(&told);
-    assert!(
-        words.contains("3 joined in") || words.contains("piled on: 3"),
-        "{words}"
-    );
     // One with the wild is not told of so.
     let hunted = [("fight", 8), ("over", 28), ("ended", 4710)];
     hall.set(3, "Fighter", &hunted);
     let told = fight(&hall).unwrap();
-    assert!(matches!(&told.card, Card::Fight { struck: [5, 9], .. }));
+    assert!(matches!(&told.card, Card::Sides { .. }));
+}
+
+/// The pictures of `insight`, one after another.
+fn pages(insight: &Insight) -> Vec<&Card> {
+    let more = insight.more.iter().map(|it| &it.1);
+    std::iter::once(&insight.card).chain(more).collect()
+}
+
+#[test]
+fn a_fight_that_was_watched_is_told_of_with_all_who_were_in_it_and_by_it() {
+    // D-687: who came into it when, what it left and not what was before, who was
+    // maimed in it, and who stood by.
+    let mut hall = Hall::new();
+    let mut almanac = Almanac::default();
+    let on = |hall: &mut Hall, who: usize, side: u32, foe: usize| {
+        let foe = hall.slot(foe);
+        let fight = [
+            ("fight", 9),
+            ("side", side),
+            ("over", 20),
+            ("began", 100),
+            ("foe", foe),
+        ];
+        hall.set(who, "Fighter", &fight);
+    };
+    let old = hall.hand(1);
+    hall.put(old, "Wound", &[("kind", 2)]);
+    hall.at(101);
+    // Who began it is who it was noted of, whichever side that is.
+    hall.note(1, 35, 0, 100);
+    on(&mut hall, 0, 1, 1);
+    on(&mut hall, 1, 2, 0);
+    hall.set(4, "Witness", &[("fight", 9), ("does", 1)]);
+    hall.set(5, "Witness", &[("fight", 9), ("does", 3)]);
+    hall.set(3, "Witness", &[("fight", 9), ("does", 1)]);
+    almanac.count(&hall.eyes());
+    // Two more, some seconds in, one of them of those who stood by.
+    hall.at(190);
+    on(&mut hall, 2, 2, 0);
+    on(&mut hall, 3, 2, 0);
+    almanac.count(&hall.eyes());
+    hall.at(300);
+    let hand = hall.hand(0);
+    hall.put(hand, "Wound", &[("kind", 3)]);
+    hall.put(hand, "Health", &[("amount", 10), ("most", 100)]);
+    hall.set(0, "Maimed", &[("hand", 1)]);
+    for (who, struck, harm) in [(0, 4, 20), (1, 2, 10), (2, 7, 60), (3, 0, 0)] {
+        let way = if who == 0 { 3 } else { 0 };
+        let came = [
+            ("ended", 299),
+            ("struck", struck),
+            ("harm", harm),
+            ("meant", 2),
+            ("way", way),
+        ];
+        hall.set(who, "Fighter", &came);
+    }
+    almanac.count(&hall.eyes());
+    let found = hall.reports(&almanac, 0);
+    let told = of(&found, About::Fight);
+    let pages = pages(told);
+    let Card::Sides { sides, .. } = pages[0] else {
+        panic!("{pages:?}");
+    };
+    let late: Vec<bool> = sides[1].iter().map(|it| it.2).collect();
+    assert_eq!((sides[0].len(), late), (1, vec![true, false, true]));
+    let words = all(told);
+    let name = |who: usize| called(&hall, who);
+    for (who, of) in [
+        (1, "to hurt"),
+        (1, "went for"),
+        (0, "Gave in"),
+        (2, "jumped in"),
+        (2, "7 blows"),
+        (0, "lost a hand"),
+        (4, "saw it all"),
+    ] {
+        let line = told
+            .lines
+            .iter()
+            .find(|line| line.contains(of) || line.contains("stood by") && of == "saw it all");
+        assert!(
+            line.is_some_and(|line| line.contains(&name(who))),
+            "{of} {}: {words}",
+            name(who)
+        );
+    }
+    let Card::List { rows, .. } = pages[2] else {
+        panic!("{pages:?}");
+    };
+    // The cut it had before is none of it.
+    assert!(rows.len() == 1 && rows[0].0 == name(0), "{rows:?}");
+    let Card::List { rows, .. } = pages[3] else {
+        panic!("{pages:?}");
+    };
+    let what: Vec<&str> = rows.iter().map(|it| it.0.as_str()).collect();
+    assert_eq!(
+        what,
+        [
+            "It ended", "It took", "For good", "Gave in", "Watched", "Cheered"
+        ]
+    );
+    assert!(
+        rows[0].1.contains("had enough") && rows[1].1 == "13 seconds",
+        "{rows:?}"
+    );
+    // And where no more is told of how such is read, no more is said of it.
+    let cast = hall.assets.appearance.inspect.as_mut().unwrap();
+    let fights = &mut cast
+        .broadcast
+        .as_mut()
+        .unwrap()
+        .deeper
+        .as_mut()
+        .unwrap()
+        .fights;
+    (fights.by, fights.lost) = (None, None);
+    (fights.meant, fights.ways) = (None, None);
+    let found = hall.reports(&Almanac::default(), 0);
+    assert!(!all(of(&found, About::Fight)).contains("lost a hand"));
+}
+
+/// What the dwarf `who` is called.
+fn called(hall: &Hall, who: usize) -> String {
+    let eyes = hall.eyes();
+    let sheet = antwika_shell::sheet(eyes.world, eyes.inspect, hall.dwarves[who], None);
+    sheet.unwrap()[0].text.clone()
+}
+
+#[test]
+fn however_much_happens_it_goes_to_somebody_else_no_faster() {
+    // D-683: something grave of another every other second, for three minutes.
+    let mut hall = Hall::new();
+    hall.at(9000);
+    let mut director = Director::new(&hall.eyes(), camera(), 0);
+    let (mut turns, mut shots, mut last) = (0, 0, None);
+    let mut shortest = f32::MAX;
+    for second in 0..180_u32 {
+        hall.at(9000 + u64::from(second) * 15);
+        if second % 2 == 0 {
+            let what = [22, 28, 29, 39, 40, 41][second as usize / 2 % 6];
+            let who = (second as usize / 2 * 5) % 6;
+            hall.note(who, what, who, 9000 + second * 15 - 1);
+        }
+        let now = hall.eyes().world.tick();
+        let events = hall.eyes().events(now - 15, now);
+        director.hear(&hall.eyes(), &events);
+        let mut on = director.shot().unwrap().clone();
+        for _ in 0..30 {
+            director.step(&hall.eyes(), 1.0 / 30.0, (640.0, 360.0), &|_| None);
+            let shot = director.shot().unwrap();
+            let new = (shot.event.of, shot.event.who, shot.event.when)
+                != (on.event.of, on.event.who, on.event.when);
+            // Not one that only looks where something is about to be.
+            if new && !on.lines.is_empty() {
+                shortest = shortest.min(on.age);
+                shots += 1;
+            }
+            if new && shot.event.who != Entity::NONE {
+                turns += u32::from(last.is_some_and(|last| last != shot.event.who));
+                last = Some(shot.event.who);
+            }
+            on = shot.clone();
+        }
+    }
+    assert!((4..=9).contains(&turns), "{turns} turns in three minutes");
+    assert!((12..=30).contains(&shots), "{shots} shots in three minutes");
+    assert!(shortest >= 5.4, "{shortest}");
+}
+
+#[test]
+fn the_colony_is_told_of_as_a_whole_early_and_then_now_and_then() {
+    // D-685.
+    let mut hall = Hall::new();
+    hall.at(9000);
+    hall.note(0, 35, 1, 300);
+    hall.note(1, 35, 2, 900);
+    // One death that was noted down twice is one.
+    hall.note(4, 3, 4, 1000);
+    hall.note(4, 36, 4, 1002);
+    let eyes = hall.eyes();
+    let mut director = Director::new(&eyes, camera(), 0);
+    let mut told = Vec::new();
+    for turn in 0..400 * 30 {
+        director.step(&eyes, 1.0 / 30.0, (640.0, 360.0), &|_| None);
+        let shot = director.shot().unwrap();
+        let sum = shot.event.of == antwika_shell::Of::Insight(About::Colony);
+        let new = told
+            .last()
+            .is_none_or(|last: &(u32, _, _)| last.0 + 10 < turn / 30);
+        if sum && new {
+            told.push((turn / 30, shot.card.clone(), shot.lines.join(" ")));
+        }
+    }
+    assert!(told[0].0 < 20, "{}", told[0].0);
+    assert!((2..=3).contains(&told.len()), "{}", told.len());
+    assert!(told[1].0 - told[0].0 >= 170);
+    let Some(Card::Figures { rows, .. }) = &told[0].1 else {
+        panic!("{:?}", told[0]);
+    };
+    let of = |name: &str| rows.iter().find(|it| it.0 == name).unwrap().1;
+    assert_eq!(
+        (of("Dwarves"), of("Minutes old"), of("Fights"), of("Deaths")),
+        (6, 10, 2, 1)
+    );
+    assert!(
+        told[0].2.contains('6') && told[0].2.contains("2 fights"),
+        "{}",
+        told[0].2
+    );
 }
 
 #[test]
@@ -1331,7 +1550,12 @@ fn why_one_does_what_it_does_is_read_from_what_it_weighed() {
         wants,
         &[("drink".to_string(), 500), ("work".to_string(), 320)]
     );
-    assert!(all(choice).contains("500"), "{}", all(choice));
+    // In words, and not how much as a bare number (D-686).
+    let told = all(choice);
+    assert!(
+        told.contains("badly wants to") && !told.contains("500"),
+        "{told}"
+    );
 }
 
 #[test]
@@ -1654,7 +1878,7 @@ fn what_one_has_just_made_is_held_up() {
     }
     at_it(&mut hall, 95);
     let mut director = Director::new(&hall.eyes(), camera(), 0);
-    shown(&hall, &mut director, 14);
+    shown(&hall, &mut director, 30);
     // It is done, there is one more of it, and it begins another.
     let inspect = hall.assets.appearance.inspect.as_ref().unwrap();
     let names = inspect
@@ -1665,7 +1889,7 @@ fn what_one_has_just_made_is_held_up() {
     let name = names.values[makes as usize].clone();
     hall.thing(&name, 1, Entity::NONE, 0);
     at_it(&mut hall, 2);
-    let all = shown(&hall, &mut director, 12);
+    let all = shown(&hall, &mut director, 20);
     let made = all.iter().find(|it| it.0 == "FRESH FROM THE BENCH");
     assert!(
         made.is_some_and(|it| it.2.contains(&name)),
@@ -1718,7 +1942,7 @@ fn what_leaps_all_at_once_is_told_with_what_came_just_before_it() {
     }
     let leap = leaps(&hall, &almanac).expect("a drop");
     let words = all(&leap);
-    assert!(words.contains("57") && words.contains("died"), "{words}");
+    assert!(words.contains("78%") && words.contains("died"), "{words}");
     let Card::Graph {
         values,
         leap: marked,
@@ -1728,7 +1952,7 @@ fn what_leaps_all_at_once_is_told_with_what_came_just_before_it() {
         panic!("{:?}", leap.more);
     };
     let (from, to) = marked.unwrap();
-    assert!(values[from] > 500 && values[to] < 110 && values.len() < 38);
+    assert!(values[from] > 75 && values[to] < 56 && values.len() < 38);
     // Up again, for no reason anybody knows.
     for step in 0..8 {
         count(&mut hall, &mut almanac, 900 + step);
@@ -1772,7 +1996,7 @@ fn it_remembers_those_it_was_with_and_what_was_before() {
         all.iter()
             .any(|it| words.iter().any(|word| it.2.contains(word)))
     };
-    assert!(any(&["200"]), "{all:?}");
+    assert!(any(&["content"]), "{all:?}");
     let other = hall.eyes().events(20_000, 21_000)[1];
     // Rich since, each of them, and in no other mood.
     for who in 0..6 {
@@ -1985,7 +2209,9 @@ fn a_trade_that_was_made_is_told_of_and_what_is_being_built_by_its_name() {
             if let Some(Card::Deal { gives, .. }) = &shot.card {
                 let gives = gives.clone().map(|it| it.1);
                 assert!(
-                    gives.iter().all(|it| shot.lines[0].contains(it)),
+                    gives
+                        .iter()
+                        .all(|it| shot.lines[0].to_lowercase().contains(it)),
                     "{shot:?}"
                 );
                 return gives;

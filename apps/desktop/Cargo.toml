@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 antwika-gui.workspace = true
 antwika-abi.workspace = true
+antwika-audio.workspace = true
 antwika-composition.workspace = true
 antwika-compute-wgpu.workspace = true
 antwika-domain.workspace = true
@@ -24,6 +25,7 @@ antwika-runtime.workspace = true
 antwika-shell.workspace = true
 antwika-storage-fs.workspace = true
 common-systems.workspace = true
+sys-locale.workspace = true
 game-colony.workspace = true
 pollster.workspace = true
 wgpu.workspace = true

@@ -303,7 +303,7 @@
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
-            "bubble-help",
+            "bubble-help", "bubble-help",
         ], through: Some((field: "about", component: "Mind")), only: Some((field: "topic", values: [2])), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "task", values: [
             "bubble-dwarf-mine", "bubble-dwarf-drink", "bubble-dwarf-eat",
@@ -323,7 +323,7 @@
             "bubble-dwarf-chat", "bubble-dwarf-chat", "bubble-dwarf-mine",
             "bubble-dwarf-mine", "bubble-dwarf-mine", "bubble-dwarf-walk",
             "bubble-dwarf-walk", "bubble-dwarf-dead", "bubble-dwarf-drink",
-            "bubble-dwarf-walk",
+            "bubble-dwarf-walk", "bubble-dwarf-walk",
         ], through: Some((field: "about", component: "Mind")), only: Some((field: "topic", values: [4])), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "topic", values: ["bubble-chat", "bubble-frame", "bubble-help", "bubble-chat", "bubble-gossip", "bubble-frame", "bubble-frame", "bubble-help", "bubble-gossip", "bubble-gossip"], gone: Some((field: "about", tile: "bubble-chat")), follow: Some((field: "speaker", up: 23, newest: "said"))),
         // A dwarf's face is not drawn over it (D-419): its mood is on its
@@ -337,14 +337,14 @@
         // One dead (D-531), lying where it fell, still, none the less who it
         // was; under its cairn, not at all.
         (component: "Dead", field: "", on: "dwarf-dead", without: ["Species", "Buried"], figures: ["dwarf"],
-            variety: Some((component: "Name", field: "index", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
+            variety: Some((component: "Looks", field: "hair", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
                 then: Some((component: "Sex", field: "number", suffixes: ["", "-f"]))))),
-        (component: "Species", field: "number", values: ["dwarf-mine", "goat", "stalker", "tortoise", "troll"], figures: ["dwarf", "goat", "stalker", "tortoise", "troll"], facing: Some((east: "goat-e"))),
+        (component: "Species", field: "number", values: ["dwarf-mine", "goat", "stalker", "tortoise", "troll", "hare", "fox", "bear", "moth", "crab"], figures: ["dwarf", "goat", "stalker", "tortoise", "troll", "hare", "fox", "bear", "moth", "crab"], facing: Some((east: "goat-e"))),
         // A dwarf by its task once it is where it does it, walking before
         // that, always facing the viewer (D-416); asleep on a bed, in it;
         // not a goat, which has a mind too but is drawn by its species
         // (D-243).
-        (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-walk", "dwarf-walk", "dwarf-dead", "dwarf-drink", "dwarf-walk"], without: ["Species", "Dead"],
+        (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-walk", "dwarf-walk", "dwarf-dead", "dwarf-drink", "dwarf-walk", "dwarf-walk"], without: ["Species", "Dead"],
             figures: ["dwarf"],
             over: [(tile: "dwarf-sleep", rule: "Hospital", draws: "hospital-bed-sleeping"), (tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
             // Asleep, it lies, whatever it was about (D-491): it is at no
@@ -353,9 +353,9 @@
             // Told to stand a moment, with something new in mind or a
             // thing picked up, it hops once (D-474, D-476).
             facing: Some((south: "dwarf-walk", pose: "working", hop: Some(("Destination", "hold")))),
-            // Five looks, by its name (D-419), each a male's, bearded and
+            // Five looks, by the colour of its hair (D-419, D-698), each a male's, bearded and
             // helmeted, and a female's, her hair in braids (D-469).
-            variety: Some((component: "Name", field: "index", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
+            variety: Some((component: "Looks", field: "hair", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
                 then: Some((component: "Sex", field: "number", suffixes: ["", "-f"]))))),
         (component: "Trader", field: "", on: "trader", figures: ["trader"]),
         // A bin and a barrel of drinks, over what is packed in them on a
@@ -647,6 +647,8 @@
         (component: "Soil", field: "", on: "soil"),
         // A cistern, which no earth seeps into (D-497).
         (component: "Pool", field: "", on: "cistern", without: ["Seep"], only: Some((field: "clean", values: [0]))),
+        // And frozen over in winter (D-662).
+        (component: "Ice", field: "", on: "ice"),
         // A pool of nature's by the pools round it, so that its banks show
         // only at its edges (D-241).
         (component: "Pool", field: "", on: "water", autotile: true, only: Some((field: "clean", values: [0]))),
@@ -770,21 +772,39 @@
         // The air beside it as one gulf with it (D-537).
         (component: "Air", tile: "gulf", autotile: true, period: 1),
         // Rock and ore drawn by the rock round them, as one mass with
-        // faces where they meet the floor (D-147).
+        // faces where they meet the floor (D-147), the rock's laid over it
+        // (D-706).
         (component: "Lode", tile: "ore", autotile: true, joins: "Chunk", period: 4),
+        (component: "Chunk", tile: "rim", autotile: true, period: 2),
         (component: "Chunk", tile: "stone", autotile: true, period: 4),
-        // A cave's natural floor, rougher than one dug, shadowed by the
-        // rock round it as the floor is (D-151).
-        (component: "Hollow", tile: "cave", autotile: true, joins: "Chunk", period: 4),
+        // What the rock casts on the ground beside it, whatever ground it is
+        // (D-147, D-706).
+        (component: "Chunk", tile: "shade", autotile: true, beside: true),
+        // A cave's natural floor, rougher than one dug (D-151).
+        (component: "Hollow", tile: "cave", autotile: true, joins: "Chunk", period: 8),
     ],
-    // Flagstones under all, shadowed beside the rock (D-147); grass on the
-    // surface (D-150).
-    floor: Some((tile: "floor", joins: "Chunk", period: 4, surface: Some("grass"))),
+    // Flagstones under all (D-147); grass on the surface (D-150).
+    floor: Some((tile: "floor", joins: "Chunk", period: 8, surface: Some("grass"))),
     // Fog over all the colony's dwarves have not seen (D-293).
     fog: Some((tile: "fog", component: "Known")),
     background: (74, 60, 48),
     // A little brighter than the sheets are drawn (D-544).
     brighten: 12,
+    // The land above by its seasons, spring first (D-662): fresh green; as it is
+    // painted; gold and red; and snow, over the grass and on every bough.
+    seasons: Some((
+        component: "Season", number: "number", come: "come",
+        tiles: [
+            ("grass-", [
+                (to: (126, 168, 74), greens: 45, all: 0, even: 0), (to: (0, 0, 0), greens: 0, all: 0, even: 0),
+                (to: (168, 138, 66), greens: 80, all: 0, even: 0), (to: (226, 232, 244), greens: 96, all: 60, even: 55),
+            ]),
+            ("tree", [
+                (to: (128, 178, 84), greens: 55, all: 0, even: 0), (to: (0, 0, 0), greens: 0, all: 0, even: 0),
+                (to: (206, 112, 46), greens: 92, all: 0, even: 0), (to: (216, 224, 240), greens: 85, all: 15, even: 30),
+            ]),
+        ],
+    )),
     // A click on a dwarf or the trader shows its sheet (D-93).
     inspect: Some((
         select: ["Mind", "Trader"],
@@ -795,7 +815,7 @@
         kinds: Some((component: "Stack", field: "kind", kind: "Kind", number: "number")),
         // A glance at a dwarf (D-146).
         brief: [
-            (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead", "washing", "keeping away from"]), (field: "working", values: [" (on the way)", ""])]),
+            (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead", "washing", "keeping away from", "creeping up on"]), (field: "working", values: [" (on the way)", ""])]),
             (label: "mood", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
             (label: "", component: "Youth", fields: [(field: "until", values: ["a child"])]),
         ],
@@ -882,12 +902,18 @@
                 still: ["Still with {the}", "And it goes on", "A moment later", "We stay right here", "[No|Do not] blink", "Meanwhile, same place", "{the}, once more", "And then", "Next, for {the}", "It is not over"],
                 back: ["Back to {the}", "You remember {the}", "And what of {the}?", "Let us look in on {the}", "{the}, as promised", "Back where {the} is", "How goes it, {the}?", "Time for {the} again"],
                 level: ["Meanwhile, {where}", "Far from there, {where}", "At the same time, {where}", "And now, {where}", "Follow us {where}", "Mind the step: {where}"],
-                else_: ["Elsewhere", "Not far from there", "At the same time", "Meanwhile", "Across the hall", "Round the corner", "In other news", "A few steps away"],
+                else_: ["Elsewhere", "At the same time", "Meanwhile", "In other news", "[Now for|And now,] something else", "Somewhere else"],
+                // And to one that has to do with whom it was with (D-684).
+                too: ["{the} was in it too", "And {the}?", "Now, {the}'s side of it", "What does {the} say?", "Over to {the}"],
+                kin: ["{from}'s family: {the}", "{the}, {from}'s own blood", "And at home: {the}", "Family! {the}"],
+                dear: ["{from}'s friend, {the}", "{from} likes this one", "A friend of {from}: {the}", "{the}, {from}'s buddy"],
+                foe: ["{from} cannot stand {the}", "{from}'s least favourite", "No friend of {from}: {the}", "And over there: {the}. Grr"],
+                near: ["Not far from there", "Round the corner", "A few steps away", "Right beside them", "Just across the hall"],
                 breaking: ["Just in", "We interrupt this", "Happening now", "Wait. Look at this", "This cannot wait", "Hold everything", "As we speak"],
                 earlier: ["Moments earlier", "Let us go back a little", "[Seconds|Moments] before", "Here is how it happened", "Back up a bit", "This is what you missed"],
                 later: ["A little later", "Some time later", "[Moments|A while] later", "And then, at last", "Not long after", "We skipped the dull part"],
-                nth_who: ["[Oh, {who}!|{who}, again!] Time number {nth}.", "The {nth} time for {who}. [Still funny.|Oh dear.]", "[Seen this before?|Familiar?] {ago}: {recap}. Now the {nth}."],
-                nth_kind: ["Number {nth} of these. [Who counts?|We do.]", "[Again?!|Once more!] {ago}: {recap}.", "[A classic.|It is going round.] That is the {nth}."],
+                nth_who: ["[Oh, {who}!|{who}, again!] That is the {nth} time.", "The {nth} time for {who}. [Still funny.|Oh dear.]", "[Seen this before?|Familiar?] {ago}: {recap}. Now the {nth}."],
+                nth_kind: ["The {nth} of these. [Who counts?|Yes, we count.]", "[Again?!|Once more!] {ago}: {recap}.", "[A classic.|It is going round.] That is the {nth}."],
                 recall: ["[Remember?|Recall?] {ago}: {recap}.", "Same dwarf! {ago}: {recap}.", "[What a day.|Poor thing.] {recap}, {ago}.", "On top of this: {recap}, {ago}.", "Oh, and {ago}: {recap}.", "[It adds up.|See?] {ago}, {recap}."],
                 recap: ["The story so far!", "[Breathe.|Phew.] What have we seen?", "Time to count the bruises.", "The day, in short!", "[Quick recap!|In case you blinked!]", "Once more, with feeling!"],
             ),
@@ -928,7 +954,25 @@
                     term: 9000,
                     young: ["Youth"],
                 )),
+                // A bare number says nothing: how much of something in words (D-686).
+                scales: {
+                    "mood": [(700, "over the moon"), (400, "happy"), (100, "content"), (-99, "so-so"), (-399, "grumpy"), (-699, "miserable"), (-100000, "at rock bottom")],
+                    "warmth": [(800, "adores"), (500, "loves"), (150, "likes"), (50, "does not mind"), (-49, "has no thoughts on"), (-199, "is tired of"), (-499, "dislikes"), (-799, "can hardly stand"), (-100000, "hates")],
+                    "wish": [(700, "simply must"), (400, "badly wants to"), (150, "wants to"), (-100000, "might as well")],
+                },
+                // What the sum of it all counts (D-685), by the numbers of its notes.
+                tally: [("fights", "Fights", [35]), ("deaths", "Deaths", [3, 23, 30, 36]), ("came", "Born or moved in", [12, 13])],
                 words: {
+                    "colony_title": ["The colony so far"],
+                    "colony_people": ["Dwarves"],
+                    "colony_minutes": ["Minutes old"],
+                    "colony_made": ["Things known"],
+                    "colony_levels": ["Levels deep"],
+                    "few_more": ["{many} more"],
+                    "colony": ["{people} dwarves, {minutes} minutes in!", "{minutes} minutes old. {people} dwarves!"],
+                    "colony_new": ["Brand new! {people} dwarves!", "{people} dwarves, just arrived!"],
+                    "colony_dead": ["{fights} fights, {deaths} dead. Oh dear.", "{deaths} gone, {fights} fights. [Mop!|Sniff.]"],
+                    "colony_calm": ["{fights} fights, nobody dead! [Yet.|Yay!]", "All alive! {fights} fights."],
                     "stores_title": ["What the colony has"],
                     "stores": ["{all} things! {kinds} kinds!", "All they own: {all} things.", "Shelf check: {all} things, {kinds} kinds."],
                     "stores_most": ["Mostly {sort}: {count}. Look: {thing}!", "So much {sort}! {count}. And {thing}.", "Top: {sort}, {count}. {thing}, too."],
@@ -958,8 +1002,8 @@
                     "body_fine": ["Doing great! {need}: {share} left.", "Just a bit of {need} gone: {share} left!"],
                     "thread_title": ["How they came to be close"],
                     "thread_cold_title": ["How it came to this"],
-                    "thread_cold": ["{who} and {other}: {warmth}. Brr.", "Oh dear. {who}, {other}: {warmth}.", "Ice! {warmth} one way, {back} the other."],
-                    "thread_warm": ["{who} and {other}: {warmth}. Aww!", "{who} adores {other}: {warmth}!", "So sweet! {warmth} and {back}."],
+                    "thread_cold": ["{who} {warmth} {other}. Brr.", "Oh dear. {who} {warmth} {other}.", "Ice! {who} {warmth} {other}."],
+                    "thread_warm": ["{who} {warmth} {other}. Aww!", "So sweet! {who} {warmth} {other}.", "Look! {who} {warmth} {other}!"],
                     "thread_kin_cold": ["And they are family!", "Same blood. Soon on the floor."],
                     "thread_kin_warm": ["Family, and friends!", "Family hug!"],
                     "thread_turned": ["They were friends once. Sniff.", "{who} liked {other}. Then, snap."],
@@ -968,8 +1012,8 @@
                     "thread_sided": ["It began with {friend}.", "{who} did it for {friend}."],
                     "thread_camp": ["{who} has backup: {side}.", "{count} on that side: {who}, {side}."],
                     "thread_camps": ["{others} hate {who} back.", "Against {who}: {others}."],
-                    "thread_uneven": ["{who}: {warmth}. {other}: {back}. Awkward.", "{other} feels {back}. Oh."],
-                    "thread_unanswered": ["{other} has not noticed. Aww.", "From {other}? {back}. Ouch."],
+                    "thread_uneven": ["But {other} {back} {who}. Awkward.", "And {other} {back} {who}. Oh."],
+                    "thread_unanswered": ["{other} has not noticed. Aww.", "And {other} {back} {who}. Ouch."],
                     "thread_next_feud": ["One push, and BAM.", "It gets worse. Yay?", "Somebody will lose teeth."],
                     "thread_next_cold": ["It may pass.", "A few calm days, maybe."],
                     "thread_next_dear": ["Friends till the end. Whenever that is.", "If one dies, oh dear."],
@@ -1022,17 +1066,38 @@
                     "estate_poor": ["Poor! Number {rank} of {all}. {richest} laughs.", "Number {rank} of {all}. Sniff."],
                     "estate_best": ["Best bit: {best}, {dear}!", "Treasure! {best}: {dear}."],
                     "fight_title": ["After the fight"],
-                    "fight": ["{cause}. {seconds} seconds. {who}, {other}, floor.", "{who} and {other}: BAM! Over {cause}. {seconds} seconds."],
-                    "fight_band": ["{many} joined in! Wheee!", "Everybody piled on: {many}!"],
-                    "fight_blows": ["{struck} hits to {struck2}!", "{who} {struck}, {other} {struck2}. Crunch!"],
-                    "fight_won": ["{winner} wins! {loser} leaks.", "{loser} loses. And some teeth."],
+                    "fight_sides_title": ["Who was in it"],
+                    "fight_hurt_title": ["The worst of it"],
+                    "fight_end_title": ["How it ended"],
+                    "fight": ["{starter} went for {target}, {meant}. Over {cause}!", "It was {starter}! At {target}, {meant}. Over {cause}."],
+                    "fight_sides": ["{who} against {other}!", "{many} in it: {who}, {other}."],
+                    "fight_joins": ["Then {joined} jumped in!", "{after} seconds in, {joined} joined!"],
+                    "fight_best": ["Busiest: {best}, {most} blows!", "{best} landed {most} blows. Wow."],
+                    "fight_won": ["Winning: {winner}! Leaking: {loser}.", "Bad day for {loser}. Teeth gone!"],
                     "fight_even": ["A draw! Everybody bleeds.", "Nobody won. The floor lost."],
-                    "fight_hurt": ["{loser}: {wound}, {part}. Mop, please!", "Poor {loser}! {part}: {wound}. Eww."],
+                    "fight_blows": ["Blows"],
+                    "fight_harm": ["Of the harm"],
+                    "fight_lost_one": ["{who} lost {what}"],
+                    "fight_ways": ["{how}: {whom}!", "{how}? {whom}."],
+                    "fight_hurt": ["Worst: {hurt}. {wound}, {part}. Mop!", "Poor {hurt}! {part}: {wound}. Eww."],
+                    "fight_lost": ["{lost}. For good.", "And this: {lost}. Forever."],
                     "fight_dead": ["{dead} is not getting up. Oh.", "And {dead}? Dead. Very."],
-                    "fight_after": ["They will do it again.", "Not over. [Watch those two.|Yay?]"],
+                    "fight_spent": ["All out of breath. {seconds} seconds!", "{seconds} seconds. Then, tired. Aww."],
+                    "fight_stopped": ["{hurt} could not go on. {seconds} seconds.", "Over in {seconds} seconds. {hurt} had enough."],
+                    "fight_by": ["{watched} saw it all.", "And who stood by? {watched}!"],
+                    "fight_alone": ["Nobody saw it. We did!", "No one else there. [Good.|Aww.]"],
+                    "fight_row_end": ["It ended"],
+                    "fight_row_long": ["It took"],
+                    "fight_row_dead": ["Dead"],
+                    "fight_row_lost": ["For good"],
+                    "fight_row_end_dead": ["one of them fell"],
+                    "fight_row_end_ways": ["one side had enough"],
+                    "fight_row_end_hurt": ["one was too hurt"],
+                    "fight_row_end_spent": ["all out of breath"],
+                    "fight_row_seconds": ["{seconds} seconds"],
                     "choice_title": ["Why it does that"],
-                    "choice": ["In {who}'s head: \"{first}\", {score}!", "{who} wants: \"{first}\". {score}!"],
-                    "choice_over": ["Nearly: \"{second}\", {score2}.", "\"{second}\" lost, at {score2}."],
+                    "choice": ["{who} {score}: \"{first}\"!", "One thought! {who} {score}: \"{first}\"."],
+                    "choice_over": ["Nearly: \"{second}\".", "\"{second}\" lost[, by a hair|. Next time]."],
                     "choice_how": ["{rules} wishes, one tiny head!", "No script. {rules} wishes fight it out!"],
                     "facts_title": ["Did you know?"],
                     "facts": ["Did you know? [No!|Now you do.]", "Fun facts!"],
@@ -1055,7 +1120,7 @@
                     "search_end": ["{steps} steps. Go, {who}!", "There! {steps} steps. [Hup, hup!|Off you go!]"],
                     "mind_title": ["A mind, wired"],
                     "mind": ["Inside {who}: {rules} wishes, {senses} senses!", "{who} senses {senses} things at once!"],
-                    "mind_won": ["\"{first}\" shouts loudest: {score}!", "And the winner: \"{first}\"!"],
+                    "mind_won": ["\"{first}\" shouts loudest!", "And the winner: \"{first}\"!"],
                     "tick_title": ["One tick of the world"],
                     "tick": ["{systems} systems, {clock} times a second!", "Tick! {systems} systems wake up."],
                     "tick_how": ["All at once. Nobody waits!", "Any order, same world. Always!"],
@@ -1085,7 +1150,7 @@
                 (stat: Some(Count(label: "", with: ["Stack", "Energy"])), name: "the food there is", title: "Food in store", least: 60, scarce: true),
                 (stat: Some(Count(label: "", with: ["Name"], without: ["Dead", "Species"])), name: "the number of dwarves", title: "Population", least: 2),
                 (stat: Some(Sum(label: "", component: "Colony", field: "mined")), name: "the rock dug out", title: "Tiles dug", least: 60),
-                (stat: Some(Sum(label: "", component: "Polity", field: "turnover")), name: "the trade of a day", title: "Trade", least: 12),
+                (stat: Some(Sum(label: "", component: "Polity", field: "turnover")), name: "what a day's trade is worth", title: "Trade", least: 12),
             ],
             // Why one is glad or sorry, as it is seen on it now.
             sorrows: [
@@ -1109,7 +1174,7 @@
             shares: [
                 (title: "Who does what", of: Flags("Role", "held", ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "suturer", "bonesetter", "diagnostician"]), say: ["The job of {high} of {all}: {top}!", "{top}: {high}. {bottom}: {low}. Eek!"]),
                 (title: "How old they are", of: Bands("Age", "years", [(60, "60 and up"), (45, "45 to 59"), (30, "30 to 44"), (16, "16 to 29"), (0, "children")]), say: ["Mostly {top}!", "{high} of {all}: {top}!"]),
-                (title: "Rich and poor", of: Ranks("Account", "balance"), say: ["{top}: {high}. {bottom}: {low}. Ouch!", "Top: {top}, {high}. Last: {bottom}, {low}."]),
+                (title: "Rich and poor", of: Ranks("Account", "balance"), say: ["{top}: {high} coins. {bottom}: {low}. Ouch!", "Top: {top}, {high} coins. Last: {bottom}, {low}."]),
                 (title: "How they feel", of: Bands("Mood", "level", [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")]), say: ["{high} of {all} feel {top}!", "Mood? {top}! {high} of {all}."]),
             ],
             analysis: (
@@ -1159,7 +1224,25 @@
                     when: ("Mind", "task", 10), job: ("Crafting", "on", "progress", "needs"), mark: ("Mark", "kind", "what"), shop: 2,
                     names: [(1, "bed"), (4, "well"), (5, "door"), (6, "wall"), (8, "stair"), (9, "workshop taken apart"), (10, "floor"), (11, "thing taken apart"), (12, "torch"), (13, "hospital bed"), (14, "coffer"), (15, "smooth wall"), (16, "piece of furniture"), (17, "cistern"), (18, "drain"), (19, "length of pipe"), (20, "valve"), (21, "pump"), (22, "crop plot"), (23, "cairn")],
                 )),
-                fights: (component: "Fighter", fight: "fight", side: "side", foe: "foe", over: "over", began: "began", ended: "ended", struck: "struck", harm: "harm", hit: "hit", causes: [(7, "a shove"), (17, "a quarrel"), (20, "a theft")]),
+                fights: (component: "Fighter", fight: "fight", side: "side", foe: "foe", over: "over", began: "began", ended: "ended", struck: "struck", harm: "harm", hit: "hit", causes: [(7, "a shove"), (17, "a quarrel"), (20, "a theft"), (46, "an old hatred")],
+                    by: Some(("Witness", "fight", "does", ["", "Watched", "Ran away", "Cheered"])),
+                    meant: Some(("meant", ["hard", "for fun", "to hurt", "to kill"])),
+                    ways: Some(("way", [(2, "Punished"), (3, "Gave in"), (4, "Ran for it")])),
+                    lost: Some(("Maimed", [("eye", "an eye"), ("hand", "a hand"), ("foot", "a foot")])),
+                    // Beside each blow as it lands (D-688): the moves by their names, new
+                    // ones too, which say their own with nothing here for them.
+                    calls: (
+                        act: "act", until: "until", listed: "content/moves.ron",
+                        words: {
+                            "punch": ["Punch!", "Pow!"], "kick": ["Kick!", "Boot!"], "lunge": ["Headlong!", "Lunge!"], "bite": ["Bite!", "Chomp!"],
+                            "swing": ["Clonk!", "Whack!"], "throw": ["Incoming!", "Catch!"], "slam": ["Slam!", "Shove!"],
+                            "headbutt": ["Headbutt!", "Bonk!"], "pull": ["Beard pull!", "Yank!"], "tackle": ["Tackle!", "Timber!"],
+                            "suplex": ["Suplex!", "Up and over!"], "spin": ["Spin!", "Wheee!"],
+                        },
+                        missed: ["Miss!", "Whiff!"],
+                        dodged: ("weave", ["Dodged!", "Too slow!"]),
+                        harms: [(60, "ruined!"), (30, "ouch!"), (12, "ow"), (0, "a tickle")],
+                    )),
                 owner: ("Owner", "by"), worth: ("Worth", "coins"), room: ("Room", "door", "worth"),
                 wants: ("Thought", [("first", "first_score"), ("second", "second_score"), ("third", "third_score")]),
                 purposes: [
@@ -1194,6 +1277,8 @@
                     (of: "Species", only: Some(("number", 2)), title: "What lives there", say: ["Do not move. Stalkers: {count}.", "{count} pairs of eyes. Hi!"]),
                     (of: "Species", only: Some(("number", 3)), title: "What lives there", say: ["A tortoise! {count}! So round!", "That hill just blinked. Aww! {count}!"]),
                     (of: "Species", only: Some(("number", 4)), title: "What lives there", say: ["Not a rock. A troll! {count}.", "Troll. Back. Slowly."]),
+                    (of: "Species", only: Some(("number", 8)), title: "What lives there", say: ["Moths! {count}! They like lamps!", "{count} moths. Who lit that?"]),
+                    (of: "Species", only: Some(("number", 9)), title: "What lives there", say: ["That rock has eyes. {count} do.", "Do not sit on it. Crab!"]),
                     (of: "Pool", title: "Water in the dark", say: ["Black water. {count} pools.", "{count} pools. Do not touch."]),
                 ],
                 districts: Some(("z", [
@@ -1224,7 +1309,7 @@
             // What flies where something happens (D-562), by its note's number.
             walls: Some(("Solid", "Tile")),
             draws: [(1, 8)],
-            bursts: [(39, Blood, 40), (39, Gibs, 2), (40, Blood, 90), (40, Gibs, 7), (41, Blood, 90), (41, Gibs, 7), (1, Blood, 14), (3, Blood, 90), (3, Gibs, 7), (3, Hair, 4), (4, Blood, 34), (2, Dust, 12), (2, Blood, 50), (2, Teeth, 4), (7, Dust, 5), (15, Dust, 8), (15, Teeth, 2), (16, Chips, 14), (22, Dust, 26), (22, Chips, 22), (22, Blood, 100), (22, Gibs, 8), (28, Blood, 60), (28, Hair, 5), (29, Blood, 130), (29, Gibs, 16), (30, Blood, 140), (30, Gibs, 16), (30, Teeth, 4), (30, Hair, 6), (36, Blood, 80), (35, Dust, 14), (6, Sparks, 18)],
+            bursts: [(46, Blood, 50), (47, Blood, 60), (51, Dust, 12), (39, Blood, 40), (39, Gibs, 2), (40, Blood, 90), (40, Gibs, 7), (41, Blood, 90), (41, Gibs, 7), (1, Blood, 14), (3, Blood, 90), (3, Gibs, 7), (3, Hair, 4), (4, Blood, 34), (2, Dust, 12), (2, Blood, 50), (2, Teeth, 4), (7, Dust, 5), (15, Dust, 8), (15, Teeth, 2), (16, Chips, 14), (22, Dust, 26), (22, Chips, 22), (22, Blood, 100), (22, Gibs, 8), (28, Blood, 60), (28, Hair, 5), (29, Blood, 130), (29, Gibs, 16), (30, Blood, 140), (30, Gibs, 16), (30, Teeth, 4), (30, Hair, 6), (36, Blood, 80), (35, Dust, 14), (6, Sparks, 18)],
             // Who washes splashes it about (D-644), as often as it throws it over itself.
             throws: [(("Mind", "task", 50, "working"), Water, (16, 28))],
             // What bursts out over the one shown, as in a variety show (D-587).
@@ -1258,13 +1343,13 @@
                     (Plain, ["OH?", "HMM!", "NICE!"]),
                 ],
                 // Fists, and a creature of the wild (D-589).
-                versus: Some((what: [35, 28], hate: -300, apart: 90)),
+                versus: Some((what: [35, 28], hate: -300, apart: 90, joins: ["JUMPS IN!", "JOINS IN!", "PILES ON!"], rests: 14)),
                 again: ["ONE MORE TIME!", "AGAIN!!", "AND AGAIN!!!", "WAIT, WHAT?!", "REWIND!", "LOOK CLOSER!!", "ONCE MORE!"],
             ),
             stories: [
                 (what: 1, feels: ["sweat"], without: ["Species"], title: "Ouch", weight: 14, tone: Funny, say: ["Ow! Poor {who}!", "Boop. Crack. {who}!", "{who} said a bad word.", "[Ow.|Ouch!|Crunch.] {who}!", "{who} leaks a little."]),
-                (what: 2, feels: ["sweat"], title: "The long way down", weight: 58, tone: Tense, shake: 60, alert: "{who} fell to level {level}.", recap: "{who} fell down a level", say: ["Wheee! Splat. {who}!", "{who} found level {level}. Face first.", "La la la... BAM. {who}.", "[No floor!|Oops!] Bye, {who}!"]),
-                (what: 3, feels: ["cloud"], without: ["Species"], title: "A light goes out", weight: 96, tone: Sad, alert: "{who} is dead.", recap: "{who} died", say: ["{who} is dead. Oh.", "{who} stopped moving.", "Bye, {who}. [Sniff.|We liked you.]", "And then there was no {who}."], tiles: 9),
+                (what: 2, feels: ["sweat"], title: "The long way down", weight: 58, tone: Tense, shake: 60, alert: "{who} fell to level {level}.", recap: "{who} fell to the level below", say: ["Wheee! Splat. {who}!", "{who} found level {level}. Face first.", "La la la... BAM. {who}.", "[No floor!|Oops!] Bye, {who}!"]),
+                (what: 3, ends: true, feels: ["cloud"], without: ["Species"], title: "A light goes out", weight: 96, tone: Sad, alert: "{who} is dead.", recap: "{who} died", say: ["{who} is dead. Oh.", "{who} stopped moving.", "Bye, {who}. [Sniff.|We liked you.]", "And then there was no {who}."], tiles: 9),
                 (what: 4, title: "Slip of the pick", weight: 16, tone: Funny, say: ["Own pick. Own hand. {who}!", "Sharp end, {who}!", "Chop! Oh. {who}'s [finger|hand]."]),
                 (what: 6, feels: ["coin", "sparkle"], title: "Gold", weight: 50, tone: Grand, recap: "{who} struck gold", say: ["Gold! {who} found gold!", "Shiny! Go, {who}!", "{who} sees sparkles!", "[Ooh!|Bling!] Gold for {who}!"], tiles: 9),
                 (what: 7, without: ["Species"], title: "Out of the way", weight: 9, tone: Funny, say: ["{other} shoves {who}. Rude!", "Move! says {other} to {who}.", "Elbow! {other} to {who}. [Noted.|Hmm.]"]),
@@ -1282,16 +1367,16 @@
                 (what: 20, why: true, title: "Thief!", weight: 78, tone: Tense, alert: "{who} was seen stealing from {other}.", recap: "{who} stole from {other}", say: ["Thief! {who} robs {other}!", "Yoink! {who} takes {other}'s!", "Hey! That is {other}'s, {who}!", "{amount} coins! Bad {who}! Poor {other}!"], tiles: 8),
                 (what: 21, report: "polity", title: "Judgement", weight: 72, tone: Grand, alert: "{who} was found guilty of stealing.", recap: "{who} was found guilty of stealing", say: ["Guilty! Pay up, {who}!", "Bang! Guilty, {who}!", "{who} robbed {other}. It costs!", "{who} pays {amount}. [Yay, {other}!|Sorry, {other}!]"], tiles: 9),
                 (what: 22, feels: ["star", "sweat"], title: "Cave-in", weight: 94, tone: Tense, shake: 100, alert: "The roof came down on {who}, on level {level}!", recap: "a roof came down on {who}", say: ["Hum, hum... CRUNCH. {who}!", "The roof! On {who}!", "Creak... BOOM. {who}!", "Where is {who}? Under there."], tiles: 10),
-                (what: 23, feels: ["cloud", "flower"], title: "A long life", weight: 90, tone: Sad, alert: "{who} has died of old age.", recap: "{who} died of old age", say: ["{who}, {amount}. Sleep well.", "{amount} years! Bye, {who}.", "No blood at all. Just {who}, {amount}."], tiles: 9),
+                (what: 23, ends: true, feels: ["cloud", "flower"], title: "A long life", weight: 90, tone: Sad, alert: "{who} has died of old age.", recap: "{who} died of old age", say: ["{who}, {amount}. Sleep well.", "{amount} years! Bye, {who}.", "No blood at all. Just {who}, {amount}."], tiles: 9),
                 (what: 25, title: "Another dwarf", weight: 26, tone: Sad, recap: "age changed {who}", say: ["{who} has changed. Aww.", "Who is this? Still {who}.", "Oh, {who}. The years!"]),
                 (what: 26, title: "The years", weight: 34, tone: Sad, recap: "{who} came down with an ailment of age", say: ["Creak. {who}!", "{who} is a bit rusty.", "Ow, my everything! says {who}."]),
                 (what: 27, report: "found", title: "Discovery", weight: 92, tone: Grand, shake: 20, alert: "{who} has found {other}!", recap: "{who} found {other}", say: ["Whoa! {who} found {other}!", "Poke. Hole. {other}! Go, {who}!", "Hello? {other}! says {who}.", "{who} found {other}: {amount} levels!"], tiles: 20),
                 (what: 28, feels: ["sweat"], title: "Under attack", weight: 95, tone: Tense, shake: 70, alert: "A {other} is attacking {who}!", recap: "a {other} went for {who}", say: ["{other}! Run, {who}!", "La la... CHOMP! {who}!", "Teeth! {other}! {who}!", "[Rustle...|Hm?] {other} on {who}!"], tiles: 9),
                 (what: 29, title: "Slain", weight: 93, tone: Grand, alert: "{who} has slain a {other}!", recap: "{who} slew a {other}", say: ["{who} killed the {other}!", "Squish! Bye, {other}! Go, {who}!", "{who} wins! {other} everywhere!", "{other} down! [Gross!|Yay,] {who}!"], tiles: 9),
-                (what: 30, feels: ["cloud"], title: "Taken", weight: 97, tone: Sad, shake: 40, alert: "{who} was killed by a {other}.", recap: "a {other} killed {who}", say: ["The {other} ate {who}. Well, most.", "No more {who}. Burp, {other}.", "Crunch. Bye, {who}. Hi, {other}."], tiles: 9),
+                (what: 30, ends: true, feels: ["cloud"], title: "Taken", weight: 97, tone: Sad, shake: 40, alert: "{who} was killed by a {other}.", recap: "a {other} killed {who}", say: ["The {other} ate {who}. Well, most.", "No more {who}. Burp, {other}.", "Crunch. Bye, {who}. Hi, {other}."], tiles: 9),
                 (what: 31, title: "Laid to rest", weight: 74, tone: Sad, recap: "{who} was laid to rest", say: ["Stones for {who}. Shh.", "Sleep well, {who}.", "Bye, {who}. [Sniff.|Pat, pat.]"], tiles: 9),
                 // A deep cut nobody sewed up (D-571).
-                (what: 36, feels: ["cloud"], title: "Bled out", weight: 95, tone: Sad, alert: "{who} has bled to death.", recap: "{who} bled to death of a cut that nobody sewed", say: ["Drip. Drip. Stop. {who}.", "{who} ran out of blood.", "One stitch! [Just one.|Too late.] {who}."], tiles: 7),
+                (what: 36, ends: true, feels: ["cloud"], title: "Bled out", weight: 95, tone: Sad, alert: "{who} has bled to death.", recap: "{who} bled to death of a cut that nobody sewed", say: ["Drip. Drip. Stop. {who}.", "{who} ran out of blood.", "One stitch! [Just one.|Too late.] {who}."], tiles: 7),
                 // What is lost for good to a blow (D-620).
                 (what: 39, feels: ["cloud"], title: "An eye for nothing", why: true, weight: 92, tone: Sad, shake: 40, alert: "{who} has lost an eye.", recap: "{who} lost an eye", say: ["Plop. There goes {who}'s eye!", "{who}: one eye. Ahoy!", "Somebody, find {who}'s eye! It rolled!"], tiles: 7),
                 (what: 40, feels: ["cloud"], title: "One hand short", why: true, weight: 92, tone: Sad, shake: 40, alert: "{who} has lost a hand.", recap: "{who} lost a hand", say: ["{who} waves. Bye, hand!", "Hook for {who}, please!", "High four? No. {who} has none."], tiles: 7),
@@ -1300,6 +1385,15 @@
                 // another has (D-578).
                 (what: 37, feels: ["coin"], title: "Let us make a deal", weight: 54, tone: Funny, recap: "{who} bought {ware} of {seller}", say: ["{ware} for {pays}! Both happy!", "Sold! {ware}, for {pays}!", "{who} gets {ware} for {pays}! [Yay!|No returns!]"], tiles: 8),
                 (what: 38, feels: ["vein"], title: "Envy", why: true, weight: 58, tone: Tense, recap: "{who} could not stomach what {other} has", say: ["{who} sees what {other} has. Hmm.", "{other} has more. {who} counts.", "Want! {who} stares at {other}. [Uh-oh.|Twitch.]", "So unfair! {who} glares at {other}."], tiles: 9),
+                // A plot to kill, from first to last (D-693).
+                (what: 44, feels: ["vein"], why: true, title: "A dark thought", weight: 80, tone: Tense, recap: "{who} made up its mind about {other}", say: ["{who} has a plan. For {other}.", "{who} smiles at {other}. Hmm.", "Sleep well, {other}. {who} will not.", "{who} sharpens something. [Why?|Uh-oh.]"], tiles: 8),
+                (what: 45, feels: ["sweat"], title: "Not today", weight: 46, tone: Tense, recap: "{who} let {other} be, for once", say: ["Somebody came! {who} whistles.", "{who}? Just passing by!", "Lucky {other}! [So close.|Phew.]"], tiles: 8),
+                (what: 46, feels: ["vein"], why: true, title: "From behind", weight: 96, tone: Tense, shake: 70, alert: "{who} is trying to kill {other} on level {level}!", recap: "{who} fell upon {other}", say: ["La la... STAB! {other}!", "Behind you, {other}! {who}!", "{who} means it, {other}!", "Shh... BAM! {who}! {other}!"], tiles: 7),
+                (what: 47, feels: ["cloud"], why: true, title: "Murder", weight: 98, tone: Sad, shake: 40, alert: "{who} has murdered {other}.", recap: "{who} murdered {other}", say: ["{other} is dead. {who} did it.", "{who} walks off. {other} does not.", "Murder! {who}! Poor {other}."], tiles: 8),
+                (what: 48, feels: ["sweat"], title: "Fingers point", weight: 84, tone: Tense, alert: "{who} is accused of going for the life of {other}.", recap: "{who} was accused over {other}", say: ["It was {who}! Get {who}!", "They all look at {who}. Gulp.", "{who}! What did you do to {other}?!"], tiles: 8),
+                (what: 49, feels: ["cloud"], title: "Who did it?", weight: 66, tone: Tense, recap: "{who} thinks {other} did it", say: ["Was it {other}? {who} wonders.", "{who} stares at {other}. Long.", "{who} has a feeling about {other}."], tiles: 8),
+                (what: 50, report: "polity", title: "For blood", weight: 82, tone: Grand, alert: "{who} is condemned for going for the life of {other}.", recap: "{who} was condemned over {other}", say: ["Bang! {who} pays for {other}!", "Guilty of blood, {who}!", "{amount} coins for a life, {who}."], tiles: 9),
+                (what: 51, feels: ["star"], title: "Look out below", weight: 62, tone: Funny, shake: 50, recap: "{other} landed on {who}", say: ["Splat! {other}, on {who}!", "{who} caught {other}. With its head.", "It rains {other}! Ow, {who}!"], tiles: 7),
                 // Two that come to blows (D-562), and what came of it after.
                 (what: 35, feels: ["vein"], why: true, report: "fight", title: "Fists", weight: 91, tone: Tense, shake: 55, alert: "{who} and {other} are fighting on level {level}!", recap: "{who} and {other} came to blows", say: ["BAM! {who} hits {other}!", "{who}! {other}! Teeth!", "[Crunch!|Squelch!|Splat!] {who} and {other}!", "{who} has {other}'s beard! All of it!"], tiles: 7),
                 // A new treasurer or judge, and a judge voted out (D-556).
@@ -1310,6 +1404,7 @@
             scenes: [
                 (when: ("Mind", "task", [46]), without: ["Dead"], other: Some(("Mind", "aid")), title: "To arms", weight: 82, tone: Tense, say: ["Hit it, {who}!", "{who} or the {other}!", "Swing, {who}!", "[Again!|Stab!] {who}, {other}!", "The {other} [lunges|snaps]! {who} [ducks|hits]!", "{who} will not move!", "One of them dies. {who}? {other}?"], tiles: 8),
                 (when: ("Mind", "task", [47]), without: ["Dead"], other: Some(("Mind", "aid")), title: "Run!", weight: 80, tone: Tense, say: ["Run, {who}! {other}!", "Do not look back, {who}!", "[Faster!|Go go go!] {who}!", "{who} runs! {other} drools!"], tiles: 10),
+                (when: ("Mind", "task", [52]), without: ["Dead"], other: Some(("Mind", "aid")), title: "Tip, toe", weight: 90, tone: Tense, say: ["Shh. {who} is behind {other}.", "{other}! Turn round!", "{who} holds its breath. {other} hums.", "So quiet, {who}. [Too quiet.|Oh no.]"], tiles: 8),
                 (when: ("Mind", "task", [45]), also: [("Mind", "working", [0])], without: ["Dead"], other: Some(("Mind", "aid")), title: "The hunt", weight: 76, tone: Tense, say: ["Sniff. {who} smells {other}!", "Behind you, {other}!", "Tip, toe. {who} wants {other}.", "{who} looks at {other}. Hungry!"], tiles: 11),
                 (when: ("Mind", "task", [22]), also: [("Mind", "working", [0, 1])], without: ["Dead"], title: "Hands where we can see them", weight: 60, tone: Tense, say: ["Oh, {who}, no.", "Sneaky {who}!", "Watch those hands!", "[Tip, toe.|Shhh.] {who}?!"], tiles: 8),
                 (when: ("Mind", "task", [42]), also: [("Mind", "working", [1])], without: ["Dead"], other: Some(("Mind", "aid")), title: "Farewell", weight: 56, tone: Sad, say: ["Bye, {other}. {who} cries.", "{who}, by {other}. Sniff.", "A flower from {who}, for {other}."], tiles: 9),
@@ -1335,20 +1430,26 @@
                 (when: ("Mind", "task", [12]), also: [("Mind", "working", [1])], without: ["Dead", "Species"], title: "Heavy lifting", weight: 13, say: ["Heave, {who}!", "There and back, {who}!", "{who} carries {holds}!", "Where to, {who}? With {holds}!"], more: ["And in the pack: {pack}!"], tiles: 11),
                 (when: ("Mind", "task", [18]), also: [("Mind", "working", [1])], without: ["Dead"], title: "Timber", weight: 20, say: ["Chop! Timber! Go, {who}!", "{who} versus tree!", "[Chop!|Thud!|Crack!] {who}!"], more: ["{done}! It [creaks|wobbles]!", "{done}. Poor tree!"], tiles: 9),
                 (when: ("Mind", "task", [35]), without: ["Dead"], title: "On the mend", weight: 30, tone: Sad, say: ["Get well, {who}!", "Lie still, {who}. [Ow.|Aww.]"], more: ["It is {hurt}. Ow."], tiles: 8),
-                (when: ("Mind", "task", [48]), without: ["Dead"], title: "The wild below", weight: 14, tone: Grand, say: ["A {who}! Shhh.", "Big {who}. Be polite.", "Hello, {who}. Please do not eat us."], tiles: 12),
+                (when: ("Mind", "task", [48]), without: ["Dead"], title: "Something wild", weight: 14, tone: Grand, say: ["A {who}! Shhh.", "Big {who}. Be polite.", "Hello, {who}. Please do not eat us."], tiles: 12),
                 (when: ("Species", "number", [1]), without: ["Dead"], title: "And now, a goat", weight: 2, tone: Funny, say: ["A goat! Aww!", "Goat. [Baa.|Just goat.]"], tiles: 9),
+                // Those of the land above, and two of the caverns (D-663).
+                (when: ("Species", "number", [5]), without: ["Dead"], title: "And now, a hare", weight: 3, tone: Funny, say: ["A hare! Do not move!", "Ears! Aww! [Gone.|Oh. Gone.]"], tiles: 9),
+                (when: ("Species", "number", [6]), without: ["Dead"], title: "And now, a fox", weight: 4, tone: Funny, say: ["A fox! Guard the lunch!", "Fox. It wants your supper."], tiles: 9),
+                (when: ("Species", "number", [7]), without: ["Dead"], title: "And now, a bear", weight: 6, tone: Tense, say: ["A bear. Big. Fluffy. No!", "Do not hug the bear."], tiles: 10),
+                (when: ("Species", "number", [8]), without: ["Dead"], title: "And now, a moth", weight: 4, tone: Warm, say: ["A moth! It loves that lamp.", "Flutter, flutter. Aww!"], tiles: 7),
+                (when: ("Species", "number", [9]), without: ["Dead"], title: "And now, a rock", weight: 4, tone: Funny, say: ["A rock. Just a rock. [...|Hm.]", "Did that rock blink?"], tiles: 7),
             ],
         )),
         // Lists of the colony, each opened by its key (D-146).
         boards: [
             (title: "Dwarves", key: "r", select: "Mind", own: true, columns: [
-                (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead", "washing", "keeping away from"])]),
+                (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead", "washing", "keeping away from", "creeping up on"])]),
                 (label: "", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
                 (label: "", component: "Youth", fields: [(field: "until", values: ["child"])]),
             // The colony's dwarves only, not its goats (D-157) nor what lives in the caverns.
-            ], skip: [(component: "Species", field: "number", values: [1, 2, 3, 4])]),
+            ], skip: [(component: "Species", field: "number", values: [1, 2, 3, 4, 5, 6, 7, 8, 9])]),
             (title: "Events", key: "e", select: "Note", columns: [
-                (label: "", component: "Note", fields: [(field: "when", clock: 15, then: "  "), (field: "who", then: " "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped", "broke", "argued with", "made friends with", "came to hate", "stole from", "was fined for stealing from", "was struck in a cave-in", "came to the end of its years", "grew set in its ways", "was changed by old age", "came down with an ailment of age", "found", "was set upon by", "slew", "was killed by", "was laid to rest", "was voted treasurer after", "was voted judge after", "was voted out of office", "came to blows with", "bled to death", "bought of", "envied", "lost an eye", "lost a hand", "lost a foot", "punished", "was comforted by"], then: " "), (field: "other")]),
+                (label: "", component: "Note", fields: [(field: "when", clock: 15, then: "  "), (field: "who", then: " "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped", "broke", "argued with", "made friends with", "came to hate", "stole from", "was fined for stealing from", "was struck in a cave-in", "came to the end of its years", "grew set in its ways", "was changed by old age", "came down with an ailment of age", "found", "was set upon by", "slew", "was killed by", "was laid to rest", "was voted treasurer after", "was voted judge after", "was voted out of office", "came to blows with", "bled to death", "bought of", "envied", "lost an eye", "lost a hand", "lost a foot", "punished", "was comforted by", "plots against", "called it off with", "fell upon", "murdered", "was accused of going for", "suspects", "was condemned for going for", "was landed on by"], then: " "), (field: "other")]),
             ], order: Some(Newest("Note", "when")), skip: [(component: "Note", field: "what", values: [5])], last: 80),
             (title: "Relations", key: "w", select: "Regard", columns: [
                 (label: "", component: "Regard", fields: [(field: "who", then: " -> "), (field: "whom", then: ": "), (field: "warmth", bands: [(400, "dear friend"), (100, "friend"), (1, "likes"), (0, "indifferent"), (-399, "dislikes"), (-100000, "hates")])]),
@@ -1356,7 +1457,7 @@
             // The colony as a whole (D-420): all it has, by kind; what its
             // dwarves are at; the work its plan marks.
             (title: "Inventory", key: "n", select: "Stack", columns: [], group: Some((field: "kind", count: "count"))),
-            (title: "Tasks", key: "j", select: "Mind", columns: [], skip: [(component: "Species", field: "number", values: [1, 2, 3, 4])], group: Some((field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"]))),
+            (title: "Tasks", key: "j", select: "Mind", columns: [], skip: [(component: "Species", field: "number", values: [1, 2, 3, 4, 5, 6, 7, 8, 9])], group: Some((field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"]))),
             (title: "Work", key: "k", select: "Mark", columns: [], group: Some((field: "kind"))),
         ],
         // The bar's figures over time (D-420).
@@ -1432,6 +1533,8 @@
         ties: [
             (when: ("Mind", "task", [15]), toward: "aid", color: (240, 200, 60)),
         ],
+        // The season, there too (D-662).
+        season: Some(("Season", "number", ["spring", "summer", "autumn", "winter"])),
         // The bar along the top (D-146).
         status: [
             // Dwarves, not goats (D-157).
@@ -1449,7 +1552,7 @@
         names: [
             (component: "Name", field: "index", values: ["Dorna", "Brakk", "Helvi", "Torgun", "Masa", "Odrik", "Ragna", "Bjarki", "Sigrun", "Thrain", "Ylva", "Kili", "Astrid", "Durin", "Inga", "Gromm", "Freyja", "Balin", "Hild", "Orri", "Edda", "Varin", "Solveig", "Nain", "Gudrun", "Fili", "Runa", "Dvalin", "Ase", "Bruni", "Tova", "Hrolf", "Saga", "Knurr", "Embla", "Ulfar", "Disa", "Torvi", "Vigdis", "Ketil", "Alva", "Borin", "Ylfa", "Grimr", "Liv", "Hakon", "Brynja", "Snorri"]),
             (component: "Cavern", field: "number", values: ["the Whispering Hollow", "Grandmother's Larder", "the Drowned Choir", "the Long Yawn", "Mudbeard's Folly", "the Upside-Down Garden", "the Cold Kitchen", "the Bone Orchard", "the Echo That Answered", "the Lost Boot", "the Velvet Dark", "the Hungry Stair", "the Last Lantern", "the Sleeping Giant's Ear", "the Quiet One", "the Place Below the Place", "the Root of It All", "the End of the Song"]),
-            (component: "Species", field: "number", values: ["dwarf", "goat", "gloom stalker", "moss tortoise", "cave troll"]),
+            (component: "Species", field: "number", values: ["dwarf", "goat", "gloom stalker", "moss tortoise", "cave troll", "hare", "fox", "bear", "lamp moth", "rock crab"]),
             // A kind of thing, as what a dwarf thinks of having (D-527).
             (component: "Kind", field: "number", like: "Stack"),
             (component: "Limb", field: "kind", values: ["head", "neck", "chest", "belly", "hips", "upper arm", "forearm", "thigh", "shin"]),
@@ -1618,7 +1721,7 @@
             // At a glance (D-291): what it does and with whom, its needs
             // as bars, its mood, and any hurt.
             (title: "Doing", tab: "Now", rows: Fields([
-                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead", "washing", "keeping away from"], then: " "),
+                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead", "washing", "keeping away from", "creeping up on"], then: " "),
                     // And what (D-410): the rock it mines, what it
                     // crafts, the thing it hauls, what it builds.
                     (field: "act", when: [("Mind", "task", [0])], values: ["rock", "out a floor", "through a roof", "a stair"], then: " "),
@@ -2180,7 +2283,7 @@
             // What it thinks (D-527), the latest first; its words written by
             // `scripts/worlds.py`.
             (title: "Thoughts", tab: "Thoughts", rows: Refers(component: "Musing", by: "who", fields: [(field: "when", clock: 15, then: "  "), (field: "what", values: ["So thirsty!", "Tongue like leather.", "Water!", "Tummy growls!", "I would eat a boot.", "Supper? Please?", "So sleepy...", "Bed. Any bed.", "My feet!", "Hello? Anybody?", "Too quiet.", "Nobody hugs me.", "I want to play!", "A song, please!", "Stone. Again.", "Who took the light?", "Something moved!", "Dark. Nope.", "Eww!", "What died?", "Mouth. Breathe. Mouth.", "Mmm!", "Sniff! Lovely!", "Smells like home.", "So pretty!", "Ooh, nice!", "We made this!", "What a hole.", "Tidy up!", "Ugh. Out.", "Too much sky!", "Where is my roof?", "Wind! Rude.", "Ow ow ow!", "That is my blood!", "It hurts!", "I dig like a mole!", "My poor fingers!", "Pick, please!", "It is ripping!", "Held by hope.", "New bag, please!", "I look good!", "Look at me!", "So fancy!", "I want a", "One day, my own", "Oh, for that", "I love", "Hugs for", "Yay,", "Ugh.", "I will bite", "I hate", "Where is", "I miss", "Come back,", "I miss", "Sleep well,", "Oh,", "I love my", "So big already,", "All for", "Hello, tiny", "So small! Oh,", "Welcome,", "I want a pick!", "I am big!", "This stone is a goat.", "Creak.", "My knees!", "I was young once.", "Sorry,", "I was right,", "The nerve of", "New friend!", "I like", "More time with", "Wheee. Ow.", "Nobody saw that.", "My bottom!", "THE ROOF!", "Never again!", "It fell! On ME!", "Bye, old tool.", "Snap. Again!", "Now what?", "I made that!", "So sturdy!", "Ta-da!", "Hee hee.", "Did they see?", "Mine now.", "I love this!", "Best job ever!", "Whee, work!", "Hate it. Hate it.", "Boooring!", "Never again!", "Dig dig dig!", "Rock! Yum.", "Ooh, what is this?", "Left a bit.", "Stone, hup!", "So cosy, soon!", "Tap, tap.", "Oh, pretty!", "My best yet!", "Heavy!", "Hup, hup!", "Why so far?", "Timber!", "Sorry, tree!", "Chop chop!", "A hall here!", "Lines! Lovely!", "A whole city!", "I have an idea!", "They will love it!", "Shh. Secret plan.", "My coins?!", "Pay me!", "Hmph.", "La la la!", "Life is good!", "Happy!", "I cannot...", "Everything is bad.", "I might snap.", "Where is", "Not fair. Not", "So quiet without", "We cannot leave", "Somebody, bury", "A grave for", "Where is?! Where is", "Find", "Anybody seen", "Everything creaks.", "Ow, old.", "Herbs, please.", "I want it all! Like", "Why not me? Why", "Not fair,", "Hm.", "La la.", "Snack?"], then: " "), (field: "about", then: ". "), (field: "past", values: ["", "That row!", "Such words!", "I was not done!", "An elbow! Me!", "Still bruised.", "I am no sack!", "They took it!", "Thief!", "I count my things now.", "Always that one.", "Again and again!", "It is everything.", "We were friends.", "We used to hug.", "That hurts more.", "I saw it! Poor", "Nobody hurts", "This is for", "They fed me!", "Soup saved me.", "I remember the soup.", "We two! Always!", "Best team ever!", "Old friends, aww.", "We used to bite!", "I hid from that one. Ha!", "I was wrong. Sorry!", "We both miss", "We both lost", "We both think of", "Our last word: a bad one.", "Too late for sorry.", "Why does it hurt?", "My best friend...", "So much left to do.", "I saved a seat.", "That fall. Ow.", "One wet step!", "My own feet!", "The roof. On me!", "Crack. I still hear it.", "Lucky? Me?", "Those eyes! A", "It nearly ate me! That", "Every shadow is a", "I came with nothing!", "It was all grass!", "Our first stone. Aww.", "After all that!", "At last!", "Not all of us made it.", "No pay. Again.", "Tomorrow, they said.", "I wrote it down."], then: " "), (field: "of", then: ". "), (field: "hope", values: ["", "Maybe we can hug.", "We shall see.", "One push. Oops.", "Mugs tonight!", "I will say hi!", "Touch them and die.", "I will visit!", "Tomorrow.", "Fine. Be gone.", "Good life for them!", "A tiny pick!", "I will make them tough.", "I will bring flowers.", "I will finish it.", "Nobody else goes.", "I will carry them.", "Soon as I can.", "Somebody pays.", "Others first!", "This, then me!", "Me! Now!", "Come over!", "Game night!", "Your loss.", "It will mend!", "Slow on stairs.", "Just a leg.", "I can wait!", "Two more paydays.", "Pay, or else.", "I will ask nicely!", "A good one next.", "Mine. Hands off.", "Kids will play here!", "One more level!", "My name goes here.", "I will teach them!", "A few more years.", "I outlive them all.", "I will put it back.", "Not again. Soon.", "Prove it.", "More torches!", "A torch goes here.", "Come on, then.", "Tomorrow is better!", "Something must change.", "I will break something.", "Lamps for all!", "I will be tall!", "No bedtime, ever!", "Hope they love it!", "Next one: better!", "Best ever. Mine."])], newest: "when", last: 30)),
-            (title: "Story", tab: "Story", rows: Refers(component: "Note", by: "who", fields: [(field: "when", clock: 15, then: "  "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped", "broke", "argued with", "made friends with", "came to hate", "stole from", "was fined for stealing from", "was struck in a cave-in", "came to the end of its years", "grew set in its ways", "was changed by old age", "came down with an ailment of age", "found", "was set upon by", "slew", "was killed by", "was laid to rest", "was voted treasurer after", "was voted judge after", "was voted out of office", "came to blows with", "bled to death", "bought of", "envied", "lost an eye", "lost a hand", "lost a foot", "punished", "was comforted by"], then: " "), (field: "other")], newest: "when", last: 20)),
+            (title: "Story", tab: "Story", rows: Refers(component: "Note", by: "who", fields: [(field: "when", clock: 15, then: "  "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped", "broke", "argued with", "made friends with", "came to hate", "stole from", "was fined for stealing from", "was struck in a cave-in", "came to the end of its years", "grew set in its ways", "was changed by old age", "came down with an ailment of age", "found", "was set upon by", "slew", "was killed by", "was laid to rest", "was voted treasurer after", "was voted judge after", "was voted out of office", "came to blows with", "bled to death", "bought of", "envied", "lost an eye", "lost a hand", "lost a foot", "punished", "was comforted by", "plots against", "called it off with", "fell upon", "murdered", "was accused of going for", "suspects", "was condemned for going for", "was landed on by"], then: " "), (field: "other")], newest: "when", last: 20)),
             // Every part of the body, as a tree (D-146).
             (title: "Body", tab: "Body", rows: Body([
                 (label: "", component: "Health", fields: [(field: "amount", then: "/"), (field: "most", then: " hp")]),
@@ -2192,8 +2295,8 @@
             // Why (D-117, D-291): the rule it chose, by what it scored, the
             // two after it, and the habit its working hand follows.
             (title: "Why", tab: "Mind", rows: Fields([
-                (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "wash", "nothing"], then: " "), (field: "first_score")]),
-                (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "wash", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "wash", "nothing"], then: " "), (field: "third_score")]),
+                (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "wash", "wipe itself clean", "nothing"], then: " "), (field: "first_score")]),
+                (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "wash", "wipe itself clean", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "wash", "wipe itself clean", "nothing"], then: " "), (field: "third_score")]),
                 (label: "Habit", component: "Thought", fields: [(field: "habit", values: ["putting its tool away", "giving back", "feeding", "foraging", "stocking", "emptying its mouth", "going to sit down", "eating", "chewing", "taking out a drink", "taking out its food", "unloading", "paying in goods", "paying at a well", "paying a seller", "waiting for the goods", "stowing a purchase", "tending", "paying", "waiting to be served", "taking from a store", "carrying a load", "helping carry", "picking a mushroom", "selling", "setting a bed", "hauling", "paying dues", "waiting for its pay", "paying wages", "emptying a well's box", "a well's coins into the coffer", "pocketing coins", "dressing", "stripping the dead", "repacking", "fitting itself out", "storing", "stealing", "returning blocks", "fetching blocks", "stowing blocks", "setting a stool", "hanging a tool on its belt", "mining", "drinking", "sipping", "filling the skin", "filling a cask", "working a pump", "sleeping", "convalescing", "sleeping rough", "minding its step", "mopping", "wringing the mop", "wiping its feet", "clearing a site", "taking its tool in hand", "resting"])]),
             ])),
         ],

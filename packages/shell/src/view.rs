@@ -12,13 +12,15 @@ use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
 use antwika_gui::Laid;
 use antwika_ports::data_source::DataSource;
-use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance};
+use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance, parse_moves};
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::figure::{Book, Figures, parse_figures, parse_models};
 use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::Scene;
+use antwika_render_wgpu::season::Turning;
 use antwika_render_wgpu::shadow::{Lit, Solid};
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
+use antwika_render_wgpu::tongue::{Tongue, fill, parse_tongue, say, speak};
 use antwika_render_wgpu::{Image, Layers, Renderer, render_offscreen};
 use std::rc::Rc;
 
@@ -33,9 +35,96 @@ pub struct Assets {
     pub atlas: Image,
     /// The creatures of pieces, if the appearance has any (D-559).
     pub figures: Option<Rc<Book>>,
+    /// What is written, in every language there is (D-710).
+    pub words: Words,
+}
+
+/// What is written (D-710): the appearance's file, which is in English, the languages
+/// there are beside that, and what whoever looks at it speaks, as the browser or the
+/// system has it: `ko-KR`.
+#[derive(Clone, Debug, Default)]
+pub struct Words {
+    source: String,
+    tongues: Vec<Rc<Tongue>>,
+    /// Empty, for English.
+    pub locale: String,
+}
+
+/// The folder of the languages' files, beside the appearance's.
+const TONGUES: &str = "lang";
+
+impl Words {
+    /// The languages that `appearance`'s folder in `data` has a file for, by their names;
+    /// none, if it has no such folder.
+    fn load(source: &str, appearance: &str, data: &dyn DataSource) -> Result<Self, String> {
+        let folder = resolve(appearance, TONGUES);
+        let files = data.list(&folder).unwrap_or_default();
+        let files = files.iter().filter(|name| name.ends_with(".ron"));
+        let tongues = files.map(|name| {
+            let path = format!("{folder}/{name}");
+            let tongue = parse_tongue(&text(data, &path)?);
+            tongue.map(Rc::new).map_err(|e| format!("{path}: {e}"))
+        });
+        Ok(Self {
+            source: source.to_string(),
+            tongues: tongues.collect::<Result<_, _>>()?,
+            locale: String::new(),
+        })
+    }
+
+    /// The language of `locale`, if there is one beside English: `ko-KR`, `ko_KR.UTF-8`
+    /// and `ko` are all Korean.
+    #[must_use]
+    pub fn tongue(&self, locale: &str) -> Option<Rc<Tongue>> {
+        let is = |code: &str| self.tongues.iter().find(|it| it.code == code).cloned();
+        is(locale).or_else(|| is(locale.split(['-', '_', '.']).next()?))
+    }
+
+    /// All there are, English first: each its code, and its name in itself.
+    fn all(&self) -> Vec<(String, String)> {
+        let english = ("en".to_string(), "English".to_string());
+        let others = self.tongues.iter();
+        let others = others.map(|it| (it.code.clone(), it.name.clone()));
+        std::iter::once(english).chain(others).collect()
+    }
+
+    /// Has all be written in `tongue` from now on, `inspect` with it.
+    fn speak(&self, tongue: Option<Rc<Tongue>>, inspect: &mut Option<Inspect>) {
+        speak(tongue);
+        // It was read before, as it is.
+        let read = parse_appearance(&self.source).ok();
+        let Some(mut read) = read.and_then(|it| it.inspect) else {
+            return;
+        };
+        fn calls(it: &mut Inspect) -> Option<&mut antwika_render_wgpu::appearance::Calls> {
+            let deeper = it.broadcast.as_mut()?.deeper.as_mut()?;
+            Some(&mut deeper.fights.calls)
+        }
+        // The moves of a fight are of another file.
+        let had = inspect.as_mut().and_then(calls).map(|it| it.moves.clone());
+        let to = calls(&mut read).zip(had);
+        to.into_iter().for_each(|(calls, had)| calls.moves = had);
+        *inspect = Some(read);
+    }
 }
 
 impl Assets {
+    /// The inspection in the language of whoever looks at it, which is spoken from now
+    /// on.
+    fn spoken(&self) -> Option<Inspect> {
+        let mut inspect = self.appearance.inspect.clone();
+        match self.words.tongue(&self.words.locale) {
+            None => speak(None),
+            tongue => self.words.speak(tongue, &mut inspect),
+        }
+        inspect
+    }
+
+    /// What the seasons are to make of its tiles (D-662).
+    pub(crate) fn turning(&self) -> Turning {
+        Turning::new(self.appearance.seasons.as_ref(), &self.tileset, &self.atlas)
+    }
+
     /// The scene of `world` with these.
     ///
     /// # Errors
@@ -67,8 +156,19 @@ fn text(data: &dyn DataSource, path: &str) -> Result<String, String> {
 /// No appearance, or a file that does not load.
 pub fn load_assets(appearance: Option<&str>, data: &dyn DataSource) -> Result<Assets, String> {
     let appearance_path = appearance.ok_or("the composition names no appearance")?;
-    let appearance = parse_appearance(&text(data, appearance_path)?)
-        .map_err(|e| format!("{appearance_path}: {e}"))?;
+    let source = text(data, appearance_path)?;
+    let mut appearance =
+        parse_appearance(&source).map_err(|e| format!("{appearance_path}: {e}"))?;
+    let words = Words::load(&source, appearance_path, data)?;
+    // What the moves of a fight are called, as the game lists them (D-688).
+    let cast = appearance.inspect.as_mut();
+    let deeper = cast.and_then(|it| it.broadcast.as_mut()?.deeper.as_mut());
+    let calls = deeper.map(|deeper| &mut deeper.fights.calls);
+    if let Some(calls) = calls.filter(|calls| !calls.listed.is_empty()) {
+        let path = resolve(appearance_path, &calls.listed);
+        let moves = parse_moves(&text(data, &path)?);
+        calls.moves = moves.map_err(|e| format!("{path}: {e}"))?;
+    }
     let tileset_path = resolve(appearance_path, &appearance.tileset);
     let tileset =
         parse_tileset(&text(data, &tileset_path)?).map_err(|e| format!("{tileset_path}: {e}"))?;
@@ -93,6 +193,7 @@ pub fn load_assets(appearance: Option<&str>, data: &dyn DataSource) -> Result<As
         appearance,
         tileset,
         atlas,
+        words,
     })
 }
 
@@ -322,7 +423,10 @@ fn carried(
                 .makes
                 .first()
                 .map(|&(kind, _)| crate::sheet::kind_name(inspect, kind));
-            first.map_or_else(|| "making".into(), |name| format!("making {name}"))
+            first.map_or_else(
+                || say("making"),
+                |name| fill("making {name}", &[("name", &name)]),
+            )
         });
     making.as_ref().map(|(making, setting)| {
         crate::ui::making(overlay, making, &title, below, panels, |kind| {
@@ -379,7 +483,8 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
     }
     // What a player would see over it: what the options pick, open and
     // point at (D-146).
-    let inspect = assets.appearance.inspect.as_ref();
+    let inspect = assets.spoken();
+    let inspect = inspect.as_ref();
     let position = &assets.appearance.position;
     let mut ui = Ui::default();
     if let Some((x, y)) = options.pick {
@@ -406,7 +511,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         ui.offer(&Input::Hover(at));
     }
     (ui.ties, ui.tie_phase) = tied(world, inspect, position, options.level, &scene, 1.0);
-    let session = format!("tick {}", world.tick());
+    let session = fill("tick {tick}", &[("tick", &world.tick().to_string())]);
     let mut overlay = ui.overlay(
         world,
         inspect,
@@ -455,7 +560,9 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
     let background = assets.appearance.background;
     render_offscreen(
         &assets.tileset,
-        &assets.atlas,
+        &assets
+            .turning()
+            .whole(world, &assets.tileset, assets.atlas.clone()),
         background,
         scene.bounds(),
         Layers {
@@ -488,7 +595,8 @@ pub fn televised(
     (seconds, every): (f32, f32),
     mut picture: impl FnMut(usize, &Image) -> Result<(), String>,
 ) -> Result<Vec<String>, String> {
-    let inspect = assets.appearance.inspect.as_ref();
+    let inspect = assets.spoken();
+    let inspect = inspect.as_ref();
     let position = &assets.appearance.position;
     let mut scene = assets.scene(session.world())?;
     let screen = (size.0 as f32, size.1 as f32);
@@ -532,10 +640,14 @@ pub fn televised(
         let (camera, level) = seen.unwrap_or((Camera::fit(scene.start(), screen), 0));
         let time = at as f32 * frame;
         let opened = director.bout().filter(|bout| bout.1 < frame);
-        let opened = opened.map(|(bill, _)| bill.names.join(" VS "));
+        let opened = opened.map(|(bill, _)| match &bill.cry {
+            Some(cry) => format!("{} {cry}", bill.names.join(" ").trim()),
+            None => bill.names.join(" VS "),
+        });
         said.extend(opened.map(|names| format!("{time:>5.1}s L{level} [{names}]")));
         let shot = director.shot().filter(|_| director.replaying().is_none());
         shot.into_iter().for_each(|shot| sync.watch(&eyes, shot));
+        sync.paces(&director);
         let again = director.replaying().filter(|it| it.1 <= frame * 1.5);
         said.extend(again.map(|(event, _)| format!("{time:>5.1}s L{} [REPLAY]", event.level)));
         said.extend(
@@ -569,7 +681,9 @@ pub fn televised(
         );
         let image = render_offscreen(
             &assets.tileset,
-            &assets.atlas,
+            &assets
+                .turning()
+                .whole(world, &assets.tileset, assets.atlas.clone()),
             assets.appearance.background,
             scene.bounds(),
             Layers {
@@ -587,6 +701,7 @@ pub fn televised(
         picture(pictures, &image)?;
         pictures += 1;
     }
+    said.push(sync.pace(seconds));
     said.extend(sync.told(clock));
     Ok(said)
 }
@@ -600,6 +715,23 @@ struct Sync {
     events: Vec<i64>,
     /// Each by its title: for how many ticks it went on, and of how many.
     scenes: Vec<(String, u32, u32)>,
+    /// How fast it goes for who watches: how many shots there were, how many times it
+    /// went to somebody else, to another level, and how many words it said.
+    shots: u32,
+    turns: u32,
+    dives: u32,
+    words: usize,
+    paced: Paced,
+}
+
+/// What was on last, for how fast it goes: whom it was of, its line, and whether it
+/// was on its way to another level.
+#[derive(Debug, Default)]
+struct Paced {
+    of: Option<(crate::Of, Entity, u64)>,
+    who: Option<Entity>,
+    line: String,
+    dives: bool,
 }
 
 impl Sync {
@@ -634,6 +766,42 @@ impl Sync {
             }
             _ => {}
         }
+    }
+
+    /// Counts how fast it goes, whatever it shows (D-683).
+    fn paces(&mut self, director: &Director) {
+        let dives = director.travel().is_some_and(|way| way.age < way.lasts);
+        self.dives += u32::from(dives && !self.paced.dives);
+        self.paced.dives = dives;
+        let shot = director.shot().filter(|shot| !shot.line().0.is_empty());
+        let Some(shot) = shot.filter(|_| director.replaying().is_none()) else {
+            return;
+        };
+        let event = shot.event;
+        let is = Some((event.of, event.who, event.when));
+        self.shots += u32::from(self.paced.of != is);
+        self.paced.of = is;
+        let who = Some(event.who).filter(|&who| who != Entity::NONE);
+        let before = self.paced.who;
+        self.turns += u32::from(who.is_some() && before.is_some() && who != before);
+        self.paced.who = who.or(before);
+        let line = shot.line().0;
+        if self.paced.line != line {
+            self.words += line.split_whitespace().count();
+            self.paced.line = line.to_string();
+        }
+    }
+
+    /// How fast it went, over so many seconds.
+    fn pace(&self, seconds: f32) -> String {
+        let each = |many: f32| many * 60.0 / seconds.max(1.0);
+        format!(
+            "pace: {:.1} shots, {:.1} turns to somebody else, {:.1} levels and {:.0} words a minute",
+            each(self.shots as f32),
+            each(self.turns as f32),
+            each(self.dives as f32),
+            each(self.words as f32)
+        )
     }
 
     fn told(&self, clock: u32) -> Vec<String> {
@@ -724,6 +892,9 @@ pub fn opening(inspect: Option<&Inspect>, key: &str) -> Option<Open> {
         .map(Open::Board)
 }
 
+/// What a scene is drawn for: a world, its tick and a level.
+type Stamp = Option<(u64, u64, i32)>;
+
 /// A window's drawing: the scene, the renderer and the camera, and what
 /// is picked, whose sheet it shows (D-93).
 pub struct View {
@@ -745,7 +916,9 @@ pub struct View {
     blend: f32,
     /// The world, by its lineage and tick, and the level the scene was
     /// last drawn for (D-455).
-    drawn_for: Option<(u64, u64, i32)>,
+    drawn_for: Stamp,
+    /// What the creatures were posed for last: that, and how far between two ticks.
+    posed: Option<(Stamp, u32)>,
     /// The alerts of what has happened (D-540), up to which tick they have
     /// heard of it, and where their boxes were last drawn.
     alerts: Alerts,
@@ -766,8 +939,15 @@ pub struct View {
     stains: Stains,
     /// The gear of the channel and what it sets (D-625).
     dials: Dials,
+    /// The land above as the season has it (D-662).
+    turning: Turning,
     /// What no light goes through, and when and on which level it was looked for.
     walls: (Option<(u64, i32)>, Rc<Solid>),
+    /// What is written, in all languages, the code of the one that is spoken, and whether
+    /// the channel began in another (D-710).
+    words: Words,
+    spoken: String,
+    respoken: bool,
 }
 
 impl View {
@@ -795,6 +975,9 @@ impl View {
             assets.appearance.background,
         );
         renderer.upload(scene.bounds(), scene.layers());
+        // In its season from the first, and then as it turns.
+        let mut turning = assets.turning();
+        renderer.paint(&turning.turn(world, false));
         // On what the appearance says to start on (D-455), not all of a
         // wide map, its dwarves a few pixels each.
         let mut camera = Camera::fit(scene.start(), (screen.0 as f32, screen.1 as f32));
@@ -802,7 +985,9 @@ impl View {
         if antwika_gui::touch() {
             camera.zoom = camera.zoom.max(TOUCH_TILE * antwika_gui::density());
         }
-        Ok(Self {
+        let mut dials = Dials::default();
+        dials.tongues = assets.words.all();
+        let mut view = Self {
             scene,
             renderer,
             camera,
@@ -813,6 +998,7 @@ impl View {
             said: Vec::new(),
             blend: 0.0,
             drawn_for: None,
+            posed: None,
             alerts: Alerts::default(),
             heard: None,
             alert_boxes: Vec::new(),
@@ -822,9 +1008,54 @@ impl View {
             paused: false,
             skipping: None,
             stains: Stains::default(),
-            dials: Dials::default(),
+            dials,
+            turning,
             walls: Default::default(),
-        })
+            words: assets.words.clone(),
+            spoken: "en".to_string(),
+            respoken: false,
+        };
+        speak(None);
+        view.respeak();
+        Ok(view)
+    }
+
+    /// Has all be written in the language that was chosen, or, with none, in that of
+    /// whoever looks at it, if there is one for it (D-710).
+    fn respeak(&mut self) {
+        let chosen = self.dials.settings.language();
+        let tongue = self.words.tongue(chosen.unwrap_or(&self.words.locale));
+        let code = tongue
+            .as_ref()
+            .map_or("en", |tongue| &tongue.code)
+            .to_string();
+        if self.spoken == code {
+            return;
+        }
+        let all = self.dials.tongues.iter();
+        self.dials.spoken = all.take_while(|it| it.0 != code).count();
+        self.spoken = code;
+        self.words.speak(tongue, &mut self.inspect);
+        // What was said in the other is not said again, nor left standing.
+        self.alerts.clear();
+        self.ui.respoken(self.inspect.as_ref());
+        self.respoken = self.director.is_some();
+    }
+
+    /// Has the channel begin anew, if another language is spoken than when it did: all
+    /// it has to say of what it has shown is in that one.
+    fn reopened(&mut self, world: &World) {
+        if !std::mem::take(&mut self.respoken) {
+            return;
+        }
+        let eyes = crate::eyes(world, self.inspect.as_ref(), &self.position);
+        let director = eyes.map(|eyes| Director::new(&eyes, self.shown, self.level()));
+        let was = self.director.take().zip(director);
+        self.director = was.map(|(was, mut director)| {
+            director.almanac = was.almanac;
+            director.close = was.close;
+            director
+        });
     }
 
     /// Picks what is under the pixel `pixel` on the level shown, if the
@@ -867,16 +1098,29 @@ impl View {
     pub fn settle(&mut self, input: &Input) -> bool {
         let took = self.dials.take(input);
         if took {
-            self.set(self.dials.settings);
+            self.set(self.dials.settings.clone());
         }
         took
     }
 
+    /// The code of the language that is spoken, and the inspection in it (D-710).
+    #[must_use]
+    pub fn spoken(&self) -> (&str, Option<&Inspect>) {
+        (&self.spoken, self.inspect.as_ref())
+    }
+
     /// Has all be as `settings` have it: the picture, and what is over it.
     pub fn set(&mut self, settings: Settings) {
-        self.dials.settings = settings;
         self.renderer.grade(settings.grade(), settings.tube());
         antwika_gui::set_larger(settings.scale());
+        self.dials.settings = settings;
+        self.respeak();
+    }
+
+    /// How loud all is to be, as the gear of the channel has it (D-705).
+    #[must_use]
+    pub fn volume(&self) -> f32 {
+        self.dials.settings.volume()
     }
 
     /// Where the gear of the channel was last drawn for a press, if it was (D-625).
@@ -1103,6 +1347,11 @@ impl View {
         self.director.as_ref().map_or(1.0, Director::tempo)
     }
 
+    /// The tones of the alerts come since this was last asked (D-705).
+    pub fn fresh_alerts(&mut self) -> Vec<antwika_render_wgpu::appearance::Tone> {
+        self.alerts.fresh()
+    }
+
     /// The channel's director, while it is on.
     #[must_use]
     pub fn director(&self) -> Option<&Director> {
@@ -1315,6 +1564,7 @@ impl View {
         blend: f32,
         status: &str,
     ) {
+        self.reopened(world);
         self.hear(world);
         let passed = self.goes_by(world);
         self.alerts.wait(passed);
@@ -1348,7 +1598,13 @@ impl View {
             self.scene.show_level(level);
         }
         changed.extend(self.redrawn(world));
-        self.scene.pose(blend);
+        // Paused, they are as they were: more of their pictures would be painted with
+        // each frame, and change them (D-630).
+        let posed = Some((self.drawn_for, blend.to_bits()));
+        if !self.paused || self.posed != posed {
+            self.scene.pose(blend);
+            self.posed = posed;
+        }
         // Nor is more of a fight to come made ready.
         let opens = self.director.as_mut();
         let opens = opens.filter(|it| passed > 0.0 || !self.paused || it.bout().is_some());
@@ -1463,6 +1719,8 @@ impl View {
             .into_iter()
             .for_each(|skipping| crate::screen::skipping(&mut overlay, skipping, size));
         self.renderer.picture(&self.scene.fresh());
+        let turned = self.turning.turn(world, true);
+        self.renderer.paint(&turned);
         self.renderer.light(Some(lit));
         self.renderer.draw(
             target,
@@ -1720,12 +1978,12 @@ fn pointed(
             });
             let mut lines = crate::sheet::brief(world, inspect, first);
             lines.retain(|line| !line.is_empty());
-            lines.extend(
-                here.iter()
-                    .skip(1)
-                    .take(3)
-                    .map(|&other| format!("and {}", crate::sheet::name(world, inspect, other))),
-            );
+            lines.extend(here.iter().skip(1).take(3).map(|&other| {
+                fill(
+                    "and {name}",
+                    &[("name", &crate::sheet::name(world, inspect, other))],
+                )
+            }));
             lines
         }
         None => {

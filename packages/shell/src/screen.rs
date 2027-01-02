@@ -5,10 +5,11 @@
 use crate::broadcast::{ALERT_LASTS, Again, Alert, Director, Shot, Travel};
 use crate::card::{self, Faces, eased_in, popped, rimmed};
 use crate::variety;
-use antwika_gui::{CELL, FONT, Rect, unit, wrap};
+use antwika_gui::{CELL, FONT, Rect, cut, unit, wrap};
 use antwika_render_wgpu::appearance::Tone;
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::{Overlay, PATTERNS};
+use antwika_render_wgpu::tongue::{fill, say};
 
 /// How many letters a second the words are written at.
 const WRITES: f32 = 56.0;
@@ -66,10 +67,15 @@ pub fn channel(
     // The bars, sliding in: the channel's above, what has been along the lower.
     let bar = (18.0 * k * on).round();
     let black = [6, 6, 10, 255];
+    let first = overlay.quads().len();
     overlay.fill((0.0, 0.0), (size.0, bar), black);
     overlay.fill((0.0, size.1 - bar), (size.0, bar), black);
     if on < 1.0 {
         return;
+    }
+    // All the way in, the wall of the studio hides the rest (D-718).
+    if shot.is_some_and(|shot| shot.away() >= 1.0 && shot.page().is_some()) {
+        overlay.cover(first);
     }
     header(overlay, director, (size, bar, k), name, clock, place);
     ticker(overlay, director, (size, bar, k));
@@ -110,10 +116,10 @@ fn header(
     } else {
         [140, 26, 30, 255]
     };
-    let live = "LIVE";
-    let badge = wide(live, k) + 8.0 * k;
+    let live = say("LIVE");
+    let badge = wide(&live, k) + 8.0 * k;
     overlay.fill((0.0, 0.0), (badge, bar), red);
-    overlay.text((4.0 * k, row), k, [255, 255, 255, 255], live);
+    overlay.text((4.0 * k, row), k, [255, 255, 255, 255], &live);
     let channel = name.to_uppercase();
     overlay.text((badge + pad, row), k, [245, 225, 170, 255], &channel);
     let left = badge + pad * 2.0 + wide(&channel, k);
@@ -137,7 +143,7 @@ pub(crate) fn nook(size: (f32, f32), name: &str, clock: &str, place: &str) -> Re
     let k = unit(size) * FONT;
     let (pad, side, letter) = (6.0 * k, 11.0 * k, CELL.0 * k);
     let bar = (18.0 * k).round();
-    let left = wide("LIVE", k) + 8.0 * k + pad * 2.0 + wide(&name.to_uppercase(), k);
+    let left = wide(&say("LIVE"), k) + 8.0 * k + pad * 2.0 + wide(&name.to_uppercase(), k);
     let told = wide(&format!("{place}   {clock}"), k);
     let corner = size.0 - pad - side;
     let steps = 8.0 * letter;
@@ -170,7 +176,7 @@ fn ticker(overlay: &mut Overlay, director: &Director, (size, bar, k): ((f32, f32
         let gone = (director.age * RUNS) % letters as f32;
         let across = (size.0 / letter).ceil() as usize + 2;
         let first = gone.floor() as usize;
-        let shown: String = line.chars().cycle().skip(first).take(across).collect();
+        let shown = running(&line, first, across);
         overlay.text(
             (-gone.fract() * letter, row),
             k,
@@ -178,10 +184,29 @@ fn ticker(overlay: &mut Overlay, director: &Director, (size, bar, k): ((f32, f32
             &shown,
         );
     }
-    let news = "NEWS";
-    let badge = wide(news, k) + 8.0 * k;
+    let news = say("NEWS");
+    let badge = wide(&news, k) + 8.0 * k;
     overlay.fill((0.0, size.1 - bar), (badge, bar), [32, 58, 120, 255]);
-    overlay.text((4.0 * k, row), k, [255, 255, 255, 255], news);
+    overlay.text((4.0 * k, row), k, [255, 255, 255, 255], &news);
+}
+
+/// What is seen of `line`, which goes round without end, from its cell `first` on,
+/// `across` of them: one wide letter half gone leaves a space.
+fn running(line: &str, first: usize, across: usize) -> String {
+    let (mut at, mut shown) = (0, String::new());
+    for letter in line.chars().cycle() {
+        let wide = antwika_gui::across(letter);
+        if at >= first + across {
+            break;
+        }
+        if at >= first {
+            shown.push(letter);
+        } else if at + wide > first {
+            shown.push(' ');
+        }
+        at += wide;
+    }
+    shown
 }
 
 /// Bands that close over the view from its left and open to its right as it cuts to
@@ -313,9 +338,9 @@ pub(crate) fn replaying(
         overlay.fill((x, y + 1.0 * k), (12.0 * k, 12.0 * k), [225, 40, 40, 255]);
     }
     x += 18.0 * k;
-    overlay.text((x, y), large, [245, 245, 245, 255], "REPLAY");
+    overlay.text((x, y), large, [245, 245, 245, 255], &say("REPLAY"));
     let room = ((size.0 - 16.0 * k) / (CELL.0 * k * 1.2)).max(1.0) as usize;
-    let told: String = told.chars().take(room).collect();
+    let told = cut(told, room);
     let across = wide(&told, k * 1.2);
     let at = (
         (size.0 - across) / 2.0,
@@ -634,7 +659,7 @@ fn dive(overlay: &mut Overlay, travel: &Travel, (size, bar, k): ((f32, f32), f32
         overlay.fill((x, y), (long * k, 1.5 * k), opaque(ink, share));
         if named || (level - first) % every == 0 {
             let told = if level == 0 {
-                "sky".to_string()
+                say("sky")
             } else {
                 level.to_string()
             };
@@ -653,9 +678,9 @@ fn dive(overlay: &mut Overlay, travel: &Travel, (size, bar, k): ((f32, f32), f32
     let level = here.round() as i32;
     let called = |level: i32| {
         if level == 0 {
-            "SURFACE".to_string()
+            say("SURFACE")
         } else {
-            format!("LEVEL {level}")
+            fill("LEVEL {level}", &[("level", &level.to_string())])
         }
     };
     // After one it is with, small, by the scale: in large it was over all there
@@ -680,16 +705,20 @@ fn dive(overlay: &mut Overlay, travel: &Travel, (size, bar, k): ((f32, f32), f32
     let arrows = if down { "v" } else { "^" };
     let beat = (travel.age * 9.0) as usize % 3 + 1;
     let by = (travel.to - travel.from).abs();
-    let way = format!(
-        "{0} {1} {by} level{2} {0}",
-        arrows.repeat(beat),
-        if down { "down" } else { "up" },
-        if by == 1 { "" } else { "s" }
-    );
+    let way = match (down, by) {
+        (true, 1) => say("down 1 level"),
+        (false, 1) => say("up 1 level"),
+        (true, _) => fill("down {by} levels", &[("by", &by.to_string())]),
+        (false, _) => fill("up {by} levels", &[("by", &by.to_string())]),
+    };
+    let way = format!("{0} {way} {0}", arrows.repeat(beat));
     let under = middle.1 + CELL.1 * large + 5.0 * k;
     if along < 1.0 {
         let ink = opaque([235, 235, 245], share);
-        rimmed(overlay, (middle.0, middle.1 - 14.0 * k), 1.5 * k, ink, &way);
+        // Letters two cells wide are taller, too.
+        let tall = told.chars().any(|it| antwika_gui::across(it) > 1);
+        let over = 14.0 * k + if tall { 2.0 * large } else { 0.0 };
+        rimmed(overlay, (middle.0, middle.1 - over), 1.5 * k, ink, &way);
     }
     if along >= 0.5 && !travel.place.is_empty() {
         let ink = opaque([170, 215, 235], share);
@@ -781,7 +810,8 @@ fn words(
     };
     let shown = (255.0 * slid) as u8;
     let white = [255, 255, 255, shown];
-    let breaking = if shot.breaking { "BREAKING" } else { "" };
+    let breaking = say("BREAKING");
+    let breaking = if shot.breaking { &*breaking } else { "" };
     strip(breaking, [204, 30, 36, shown], white, 1.2 * k);
     strip(
         &shot.title,
@@ -806,7 +836,10 @@ fn words(
     let is_name = |word: &str| {
         let word = word.trim_matches(|c: char| !c.is_alphanumeric());
         let word = word.strip_suffix("'s").unwrap_or(word);
-        shot.names.iter().any(|(name, _)| name == word)
+        // In another language what a word ends with may be joined to it.
+        let joined = antwika_render_wgpu::tongue::spoken().is_some();
+        let mut names = shot.names.iter().filter(|it| !it.0.is_empty());
+        names.any(|(name, _)| name == word || (joined && word.starts_with(name)))
     };
     let (large, step) = (large * grown, step * grown);
     let written_for = age.min(since).max(0.0);
@@ -819,7 +852,7 @@ fn words(
             let since = written_for - gone as f32 / WRITES;
             let written = (since.max(0.0) * WRITES) as usize;
             gone += letters;
-            let told: String = word.chars().take(written).collect();
+            let told = cut(word, written);
             // It hops as it is said out loud, and stays bright.
             let loud = word.contains('!');
             let hop = if loud {
@@ -861,10 +894,11 @@ pub fn alerts(
             .clamp(0.0, 1.0);
         let more = match alert.more {
             0 => String::new(),
-            more => format!(" (and {more} more)"),
+            more => fill(" (and {more} more)", &[("more", &more.to_string())]),
         };
         let mut text = wrap(&format!("{}{more}", alert.text), columns);
-        let hint = (at == 0 && !antwika_gui::touch()).then(|| format!("{key}: go there"));
+        let hint =
+            (at == 0 && !antwika_gui::touch()).then(|| fill("{key}: go there", &[("key", key)]));
         let title = alert.title.to_uppercase();
         let across = text.iter().map(|line| wide(line, k)).fold(0.0, f32::max);
         let head = wide(&title, k) + hint.as_ref().map_or(0.0, |hint| wide(hint, k) + pad * 2.0);
@@ -918,13 +952,14 @@ pub fn skipping(overlay: &mut Overlay, (share, left): (f32, u64), size: (f32, f3
         (middle, y + 7.0 * k),
         1.6 * k,
         gold,
-        "SKIPPING AHEAD",
+        &say("SKIPPING AHEAD"),
     );
     let bar = (x + 10.0 * k, y + 25.0 * k);
     let long = w - 20.0 * k;
     overlay.fill(bar, (long, 7.0 * k), [255, 255, 255, 36]);
     overlay.fill(bar, (long * share.clamp(0.0, 1.0), 7.0 * k), gold);
-    let told = format!("{}:{:02} to go   pause: stop here", left / 60, left % 60);
+    let left = format!("{}:{:02}", left / 60, left % 60);
+    let told = fill("{left} to go   pause: stop here", &[("left", &left)]);
     let from = middle - wide(&told, k) / 2.0;
     overlay.text((from, y + 37.0 * k), k, [220, 220, 230, 255], &told);
 }
@@ -1039,6 +1074,14 @@ pub fn mark(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_runs_by_goes_round_a_cell_at_a_time_however_wide_its_letters_are() {
+        // D-711.
+        assert_eq!(running("ab*", 1, 4), "b*ab");
+        assert_eq!(running("\u{ac00}\u{b098}*", 0, 4), "\u{ac00}\u{b098}");
+        assert_eq!(running("\u{ac00}\u{b098}*", 1, 4), " \u{b098}*");
+    }
     use crate::broadcast::Shot;
 
     #[test]

@@ -2006,7 +2006,7 @@ mod tests {
         // Besides, each mind, the style, the index, the rock and the
         // settings.
         assert_eq!(wiki.roles.len(), 24, "every role of the vocabulary");
-        assert_eq!(wiki.minds.len(), 5);
+        assert_eq!(wiki.minds.len(), 10);
         // Besides, the home page and the catalogue.
         // And the scene tests, and their notes for the web app (D-402).
         let all = pages + wiki.creatures.len() + wiki.minds.len() + wiki.topics.len() + 7;

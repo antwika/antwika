@@ -5,9 +5,16 @@
 //! first and one at a time: a plot is dug up, a workshop taken apart, and laid
 //! out again where they belong, as anything the colony lacks is. The mark of a
 //! stockpile is rubbed out at once, and the haulers see to what lies there.
+//!
+//! A colony grown and old minds it more (D-665): nothing but homes is laid out
+//! in its living quarters any more, and the plots, workshops and stockpiles that
+//! stand there are moved away too, as are plots near where anybody lives
+//! (D-664); each only once there is a place for it where it belongs, so that
+//! nothing is built again where it was, and worth the more the more dwarves mind
+//! it and the older the colony.
 
 use super::super::*;
-use super::{Marks, Offer};
+use super::Offer;
 use colony_core::district::{LIVING, round_beds};
 
 /// The ground kept clear, and what stands about it.
@@ -19,6 +26,13 @@ pub struct Tidy {
     pub hospital: BTreeSet<Spot>,
     /// The tiles of its stockpiles.
     pub piles: BTreeSet<Spot>,
+    /// Whether the colony is grown enough to mind its living quarters, and what
+    /// moving one thing out of place is worth to it, in ticks of work (D-665).
+    pub late: bool,
+    pub worth: u64,
+    /// The sort of a stockpile in the living quarters that has no other of its
+    /// sort anywhere, if any: the one there goes once it has.
+    pub astray: Option<u32>,
 }
 
 impl Tidy {
@@ -29,6 +43,7 @@ impl Tidy {
             reach,
             hospital: round_beds(wards, reach),
             piles,
+            ..Self::default()
         }
     }
 }
@@ -44,7 +59,25 @@ impl Survey {
     /// Whether `at` is kept for the hurt or for who sleeps there, and for no
     /// goods, work nor crops.
     pub fn kept_clear(&self, at: Spot) -> bool {
-        self.tidy.hospital.contains(&at) || in_room(&self.rooms, at)
+        self.tidy.hospital.contains(&at) || in_room(&self.rooms, at) || self.quarters(at)
+    }
+
+    /// Whether `at` is in the living quarters of a colony that minds (D-665).
+    pub fn quarters(&self, at: Spot) -> bool {
+        self.tidy.late && self.districts.at(at) == Some(LIVING)
+    }
+
+    /// Whether a workshop of `area` could be laid out on some square of the frame
+    /// on level `z` where it belongs: on rock yet to be dug, or on floor free.
+    fn has_bay(&self, area: u32, z: i32) -> bool {
+        let clear =
+            |at: Spot| self.free(at) && !self.strewn.contains(&at) || self.unmarked_rock(at);
+        self.nearest((self.table.0, self.table.1, z)).any(|at| {
+            self.square_middle(at)
+                && self.misplaced(area, at) == 0
+                && self.belongs(area, at)
+                && square(at, 1).all(clear)
+        })
     }
 
     /// Whether a thing of the area `area`, a tile each way from its middle,
@@ -88,12 +121,52 @@ impl Survey {
             .or_else(|| plot(&|at| in_room(&self.rooms, at)))
             .or_else(shop);
         // Marked already, it waits for that to be done.
-        let marks: Marks = worst
-            .into_iter()
-            .filter(|(_, _, at)| !self.marked.contains(at))
-            .collect();
-        let offer = (!marks.is_empty()).then(|| Self::offer(marks, 0, true));
+        let unmarked = |mark: &(u32, u32, Spot)| !self.marked.contains(&mark.2);
+        if let Some(mark) = worst {
+            let offer = unmarked(&mark).then(|| Self::offer(vec![mark], 0, true));
+            return offer.into_iter().collect();
+        }
+        let room = || self.storeroom(self.tidy.astray?);
+        let strays = self.stray_plot().or_else(|| self.stray_shop());
+        let strays = strays.map(|mark| vec![mark]).or_else(room);
+        let worth = self.tidy.worth;
+        let offer = strays
+            .filter(|marks| marks.iter().all(unmarked))
+            .map(|marks| Self::offer(marks, worth, false));
         offer.into_iter().collect()
+    }
+
+    /// The plot nearest to where somebody lives, if that is too near (D-664), or
+    /// in the living quarters, while there is a better place for it. Not one a
+    /// little too near (see `too_near`).
+    fn stray_plot(&self) -> Option<(u32, u32, Spot)> {
+        let near = self.farm.too_near();
+        let plots = self.farm.soils.iter().copied();
+        let stray = plots
+            .filter(|&at| self.floor(at))
+            .filter(|&at| self.quarters(at) || !self.lonely(at, near))
+            .min()?;
+        self.plot_room(false)?;
+        Some((RAZE_MARK, PLOT_MARK, stray))
+    }
+
+    /// A workshop in the living quarters, not at work all day, while there is a
+    /// place where it belongs (D-665).
+    fn stray_shop(&self) -> Option<(u32, u32, Spot)> {
+        let area = |number: u32| colony_core::district::of_workshop(number);
+        let mut shops: Vec<(Spot, u32, u32)> = self
+            .shops
+            .iter()
+            .filter(|&&(number, at)| {
+                number != DRAFTING_TABLE && self.quarters(at) && !self.busy.contains(&at)
+            })
+            .filter_map(|&(number, at)| Some((at, number, area(number)?)))
+            .collect();
+        shops.sort_unstable();
+        let (at, number, _) = shops
+            .into_iter()
+            .find(|&(at, _, area)| self.has_bay(area, at.2))?;
+        Some((APART_MARK, number, at))
     }
 }
 
@@ -156,5 +229,112 @@ mod tests {
             .flat_map(|x| (4..7).map(move |y| (x, y, 0)))
             .collect();
         assert_eq!(bed(&plan), (4, 5, 0), "with no such place, anywhere");
+    }
+
+    /// The hall a level down, in rock all round, its west end the living
+    /// quarters and all the rest the works, as the areas' map has it.
+    fn grown() -> Survey {
+        let mut plan = hall();
+        plan.solid = plan.solid.iter().map(|&(x, y, _)| (x, y, 1)).collect();
+        plan.table.2 = 1;
+        plan.rock = (0..15)
+            .flat_map(|y| (0..15).map(move |x| (x, y, 1)))
+            .filter(|&(x, y, _)| !((1..=13).contains(&x) && (4..=6).contains(&y)))
+            .collect();
+        plan.economy.frame = 4;
+        plan.economy.district = 6000;
+        let mut words = vec![0; colony_core::District::WORDS];
+        words[2] = 1;
+        for (x, y) in (0..15).flat_map(|x| (0..15).map(move |y| (x, y))) {
+            let area = if x < 7 {
+                LIVING
+            } else {
+                colony_core::district::WORKS
+            };
+            let (word, up) = colony_core::appeal::cell((x, y, 1));
+            words[word] |= area.saturating_add(1) << up;
+        }
+        let chunk = BTreeMap::from([((0, 0, 1), words)]);
+        let districts = colony_core::district::Districts(chunk);
+        plan.districts = std::sync::Arc::new(districts);
+        plan.tidy = Tidy {
+            late: true,
+            worth: 4000,
+            ..Tidy::default()
+        };
+        plan.forget();
+        plan
+    }
+
+    #[test]
+    fn a_grown_colony_moves_what_is_no_home_out_of_its_living_quarters() {
+        // D-665: a workshop at each end, and a plot by a bed.
+        let mut plan = grown();
+        let smithy = colony_core::content::workshops::FORGE;
+        plan.shops = vec![
+            (DRAFTING_TABLE, (2, 5, 1)),
+            (smithy, (5, 5, 1)),
+            (smithy, (11, 5, 1)),
+        ];
+        let next = |plan: &Survey| {
+            let offer = plan.cleared((0, 0, 0)).pop()?;
+            assert!(!offer.must && offer.worth == 4000);
+            marks(&offer.step).first().copied()
+        };
+        assert_eq!(next(&plan), Some((APART_MARK, smithy, (5, 5, 1))));
+        // Nothing of the kind is laid out there any more.
+        assert!(plan.kept_clear((5, 5, 1)) && !plan.kept_clear((11, 5, 1)));
+        // Not while it is at work all day, nor marked already, nor by a colony
+        // that is young yet.
+        plan.busy = BTreeSet::from([(5, 5, 1)]);
+        assert_eq!(next(&plan), None);
+        plan.busy.clear();
+        plan.marked.insert((5, 5, 1));
+        assert_eq!(next(&plan), None);
+        plan.marked.clear();
+        plan.tidy.late = false;
+        assert_eq!(next(&plan), None);
+        // Nor with nowhere else for it: no rock nor floor of the works free.
+        plan.tidy.late = true;
+        plan.rock = TileSet::new();
+        plan.strewn = square((11, 5, 1), 3).collect();
+        plan.forget();
+        assert_eq!(next(&plan), None);
+    }
+
+    #[test]
+    fn a_plot_by_a_bed_is_dug_up_while_there_is_a_better_place_for_it() {
+        // D-664: two plots, one by the bed, and one a way off it.
+        let mut plan = grown();
+        plan.tidy.late = false;
+        plan.beds = vec![(1, 5, 1)];
+        plan.farm.off = 6;
+        plan.farm.soils = BTreeSet::from([(3, 5, 1), (6, 5, 1)]);
+        let next = |plan: &Survey| {
+            let offer = plan.cleared((0, 0, 0)).pop()?;
+            marks(&offer.step).first().copied()
+        };
+        assert!(plan.plot_room(false).is_some());
+        assert_eq!(next(&plan), Some((RAZE_MARK, PLOT_MARK, (3, 5, 1))));
+        plan.farm.soils.remove(&(3, 5, 1));
+        assert_eq!(next(&plan), None, "one a little near is left");
+        plan.farm.soils.insert((3, 5, 1));
+        plan.rock = TileSet::new();
+        plan.forget();
+        assert_eq!(next(&plan), None, "nowhere better");
+    }
+
+    #[test]
+    fn a_stockpile_in_the_living_quarters_gets_another_before_it_goes() {
+        let mut plan = grown();
+        plan.tidy.astray = Some(3);
+        let drawn = marks(&plan.cleared((0, 0, 0)).pop().unwrap().step);
+        let piles: Vec<_> = drawn.iter().filter(|mark| mark.0 == PILE_MARK).collect();
+        assert!(
+            piles.len() == 9
+                && piles
+                    .iter()
+                    .all(|mark| mark.1 == 3 && !plan.quarters(mark.2))
+        );
     }
 }

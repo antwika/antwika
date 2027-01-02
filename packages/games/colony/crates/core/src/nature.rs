@@ -1,10 +1,10 @@
 //! What makes each dwarf itself (D-162): a temper drawn within its
 //! species' bounds, a knack and a fumble among the roles, a food it
 //! relishes and one it loathes, a pastime it loves best, and its
-//! strength. A child takes after one parent or the other in each, but
-//! its knack and fumble are its own.
+//! strength. A child takes after its parents in each, something of either and
+//! something of its own (D-698), and its knack and fumble are its own.
 
-use crate::components::{Nature, Natures, Sex, Temper};
+use crate::components::{Looks, Nature, Natures, Sex, Temper};
 use antwika_domain::storage::ColumnRef;
 
 /// Hundredths: a pace or a strength as its species' plain one.
@@ -153,42 +153,105 @@ fn tastes(
     (bit(first) | bit(second), bit(disliked))
 }
 
-/// A child's temper and nature, of its parents' `mother` and `father`:
-/// its temper whole from one, its tastes in food from one, its pastime
-/// and its strength each from one, by `roll`; its knack and fumble its
-/// own, of `choices`.
+/// A trait of a child between `least` and `most`, of its parents' `mother` and
+/// `father` (D-698), by `roll`: somewhere between the two, and up to a fifth of all
+/// there is between `least` and `most` more or less; one in eight is like neither.
+fn mixed((mother, father): (u32, u32), (least, most): (u32, u32), roll: u32) -> u32 {
+    if roll.is_multiple_of(8) {
+        return within(least, most, roll >> 3);
+    }
+    let (low, high) = (mother.min(father), mother.max(father));
+    let between = within(low, high, (roll >> 3) & 0x3ff);
+    let own = most.saturating_sub(least) / 5;
+    let more = within(0, own.saturating_mul(2), roll >> 13);
+    between
+        .saturating_add(more)
+        .saturating_sub(own)
+        .clamp(least, most)
+}
+
+/// A child's temper and nature, of its parents' `mother` and `father`, within
+/// `bounds`: each trait of its temper and its strength between theirs, and something
+/// of its own (D-698); its tastes in food and its pastime each of one of them, or one
+/// time in four its own; its knack and fumble its own, of `choices`.
 pub fn inherit(
     (mother, father): ((Temper, Nature), (Temper, Nature)),
+    bounds: &Natures,
     choices: &Choices,
     roll: &dyn Fn(u32) -> u32,
 ) -> (Temper, Nature) {
-    let from = |salt: u32| {
-        if roll(salt).is_multiple_of(2) {
-            mother
-        } else {
-            father
-        }
+    let (_, drawn) = draw(bounds, choices, u32::MAX, roll);
+    let (hers, his) = (mother.0, father.0);
+    let temper = Temper {
+        work: mixed(
+            (hers.work, his.work),
+            (bounds.work_least, bounds.work_most),
+            roll(40),
+        ),
+        care: mixed(
+            (hers.care, his.care),
+            (bounds.care_least, bounds.care_most),
+            roll(41),
+        ),
+        thrift: mixed(
+            (hers.thrift, his.thrift),
+            (bounds.thrift_least, bounds.thrift_most),
+            roll(42),
+        ),
+        sloth: mixed(
+            (hers.sloth, his.sloth),
+            (bounds.sloth_least, bounds.sloth_most),
+            roll(43),
+        ),
+        talk: mixed(
+            (hers.talk, his.talk),
+            (bounds.talk_least, bounds.talk_most),
+            roll(44),
+        ),
     };
-    let (temper, _) = from(0);
-    let (_, tastes) = from(1);
-    let (_, pastime) = from(2);
-    let (_, strength) = from(3);
-    let (knack, fumble) = talents(choices, u32::MAX, &|salt| roll(salt.saturating_add(4)));
-    // Its likes and dislikes of work its own, as its talents (D-428).
-    let (likes, dislikes) = self::tastes(choices, u32::MAX, (knack, fumble), &|salt| {
-        roll(salt.saturating_add(11))
-    });
+    let from = |salt: u32| match roll(salt) % 8 {
+        0..=2 => mother.1,
+        3..=5 => father.1,
+        _ => drawn,
+    };
+    let tastes = from(45);
+    let strength = mixed(
+        (mother.1.strength, father.1.strength),
+        (bounds.strength_least, bounds.strength_most),
+        roll(47),
+    );
     let nature = Nature {
-        knack,
-        fumble,
         fare: tastes.fare,
         loathes: tastes.loathes,
-        pastime: pastime.pastime,
-        strength: strength.strength,
-        likes,
-        dislikes,
+        pastime: from(46).pastime,
+        strength,
+        ..drawn
     };
     (temper, nature)
+}
+
+/// How one looks (D-698), by `roll`: drawn, or, born to `parents`, with the hair and
+/// the eyes of one of them, but one in eight.
+#[must_use]
+pub fn looks(parents: Option<(Looks, Looks)>, roll: &dyn Fn(u32) -> u32) -> Looks {
+    /// Not tuning: more than there are of any, so that each is about as likely.
+    const MANY: u32 = 10_080;
+    let own = |salt: u32| roll(salt) % MANY;
+    let of = |salt: u32, field: fn(&Looks) -> u32| {
+        let drawn = own(salt);
+        parents.map_or(drawn, |(mother, father)| match roll(salt) >> 20 & 7 {
+            0..=3 => field(&mother),
+            4..=6 => field(&father),
+            _ => drawn,
+        })
+    };
+    Looks {
+        hair: of(50, |it| it.hair),
+        tunic: own(51),
+        cut: own(52),
+        beard: own(53),
+        iris: of(54, |it| it.iris),
+    }
 }
 
 /// The pace, in hundredths of its plain one, at which a dwarf of
@@ -320,30 +383,64 @@ mod tests {
     }
 
     #[test]
-    fn a_child_takes_after_one_parent_or_the_other_in_each_but_its_talents() {
-        let parent = |work, fare, pastime, strength| {
-            (
-                Temper {
-                    work,
-                    ..Temper::default()
-                },
-                Nature {
-                    knack: 9,
-                    fumble: 9,
-                    fare,
-                    loathes: fare.saturating_add(1),
-                    pastime,
-                    strength,
-                    ..Nature::default()
-                },
-            )
+    fn a_child_has_something_of_each_parent_and_something_of_its_own() {
+        let parent = |work, fare, strength| {
+            let temper = Temper {
+                work,
+                ..Temper::default()
+            };
+            let nature = Nature {
+                knack: 9,
+                fumble: 9,
+                fare,
+                loathes: fare,
+                pastime: fare,
+                strength,
+                ..Nature::default()
+            };
+            (temper, nature)
         };
-        let (mother, father) = (parent(100, 20, 30, 90), parent(200, 40, 50, 110));
-        // Even rolls take after the mother, odd the father.
-        let (temper, nature) = inherit((mother, father), &choices(), &|salt| salt);
-        assert_eq!((temper.work, nature.fare, nature.loathes), (100, 40, 41));
-        assert_eq!((nature.pastime, nature.strength), (30, 110));
-        assert!(choices().roles.contains(&nature.knack) && nature.knack != 9);
+        let (mother, father) = (parent(100, 40, 80), parent(130, 50, 90));
+        let born: Vec<(Temper, Nature)> = (0..400_u32)
+            .map(|child| {
+                let roll = |salt: u32| crate::random_u32(1, 2, child, salt);
+                inherit((mother, father), &bounds(), &choices(), &roll)
+            })
+            .collect();
+        let works: Vec<u32> = born.iter().map(|it| it.0.work).collect();
+        assert!(works.iter().all(|it| (100..=220).contains(it)));
+        // Most within a fifth of the whole of its parents; some like neither; and no
+        // two much alike.
+        let near = works.iter().filter(|&&it| it <= 154).count();
+        assert!((330..400).contains(&near), "{near}");
+        let unlike: std::collections::BTreeSet<u32> = works.iter().copied().collect();
+        assert!(unlike.len() > 50, "{}", unlike.len());
+        let fares = |fare| born.iter().filter(|it| it.1.fare == fare).count();
+        assert!(fares(40) > 100 && fares(50) > 100 && fares(40) + fares(50) < 360);
+        assert!(born.iter().all(|it| choices().roles.contains(&it.1.knack)));
+    }
+
+    #[test]
+    fn one_born_has_the_hair_and_the_eyes_of_a_parent_mostly() {
+        let of = |n| Looks {
+            hair: n,
+            tunic: n,
+            cut: n,
+            beard: n,
+            iris: n,
+        };
+        let parents = Some((of(20_001), of(20_002)));
+        let born: Vec<Looks> = (0..200_u32)
+            .map(|child| looks(parents, &|salt| crate::random_u32(1, 2, child, salt)))
+            .collect();
+        let like = |n| born.iter().filter(|it| it.hair == n).count();
+        assert!(like(20_001) > 60 && like(20_002) > 50 && like(20_001) + like(20_002) < 195);
+        assert!(
+            born.iter().all(|it| it.tunic < 20_000),
+            "its clothes its own"
+        );
+        let first = looks(None, &|salt| crate::random_u32(3, 2, 1, salt));
+        assert_ne!(first, looks(None, &|salt| crate::random_u32(4, 2, 1, salt)));
     }
 
     #[test]

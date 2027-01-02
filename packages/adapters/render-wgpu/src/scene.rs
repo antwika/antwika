@@ -166,6 +166,8 @@ struct Ground {
     tiles: Vec<u16>,
     joins: Option<Bits>,
     period: usize,
+    /// Whether it is drawn where its bits are not set (D-706).
+    beside: bool,
 }
 
 /// What a rule's entities differ in looks by (D-419, D-469): each field,
@@ -243,14 +245,17 @@ const CORNERS: [(usize, usize, (i64, i64)); 4] = [
 /// The tiles of a neighbour-aware rule, `{name}-{mask}-{variant}`, by
 /// mask then variant (D-147). Of a family with corners, its tile for every
 /// mask of four sides and four corners (D-599), a corner that lacks one of its
-/// sides not counted.
+/// sides not counted. Of one alike whatever is beside it, its tile of the mask 0
+/// for every mask (D-706).
 fn autotiles(tileset: &Tileset, name: &str, period: usize) -> Result<Vec<u16>, SceneError> {
-    let corners = tileset.index(&format!("{name}-255-0")).is_some();
+    let has = |mask: usize| tileset.index(&format!("{name}-{mask}-0")).is_some();
+    let (corners, alike) = (has(255), !(1..16).any(has));
     (0..if corners { 256 } else { 16 })
         .map(|mask| {
             let lacks = CORNERS.iter().filter(|it| mask & it.1 != it.1);
             lacks.fold(mask, |mask, it| mask & !it.0)
         })
+        .map(|mask| if alike { 0 } else { mask })
         .flat_map(|mask| {
             (0..period * period).map(move |variant| format!("{name}-{mask}-{variant}"))
         })
@@ -864,6 +869,7 @@ impl Scene {
                     tiles,
                     joins,
                     period,
+                    beside: rule.beside,
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
@@ -2152,8 +2158,8 @@ impl Scene {
 
     /// The ground on the level shown, on the bottom layers: the floor on
     /// every tile, if there is one, then each set bit of a terrain rule's
-    /// chunks, within the bounds; a rule drawn by its neighbours by them
-    /// (D-147).
+    /// chunks, within the bounds, or each not set of one drawn `beside`
+    /// them; a rule drawn by its neighbours by them (D-147).
     fn draw_ground(&self, world: &World, frame: &mut Frame) {
         let width = i64::from(self.bounds.width);
         let below = usize::from(self.floor.is_some());
@@ -2181,7 +2187,11 @@ impl Scene {
                 .joins
                 .filter(|&joins| joins != ground.bits)
                 .map(|joins| self.set_bits(world, joins));
-            for (cell, _) in own.iter().enumerate().filter(|&(_, &set)| set) {
+            for (cell, _) in own
+                .iter()
+                .enumerate()
+                .filter(|&(_, &set)| set != ground.beside)
+            {
                 let at = i64::try_from(cell).unwrap_or(0);
                 let tile = match ground.joins {
                     Some(_) => self.by_neighbours(
@@ -2192,8 +2202,11 @@ impl Scene {
                     ),
                     None => ground.tiles[0],
                 };
-                frame.layers[layer][cell] = key(tile);
-                frame.top[cell] = key(tile);
+                // Nothing of what is laid over the ground is seen here.
+                if tile != 0 {
+                    frame.layers[layer][cell] = key(tile);
+                    frame.top[cell] = key(tile);
+                }
             }
         }
     }
@@ -2600,6 +2613,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 4, 3)),
@@ -2724,6 +2738,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 1, 1)),
@@ -2831,6 +2846,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 3, 1)),
@@ -2968,6 +2984,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 3, 1)),
@@ -3118,6 +3135,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 3, 3)),
@@ -3220,6 +3238,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 4, 4)),
@@ -3338,6 +3357,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 3, 3)),
@@ -3488,6 +3508,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 4, 1)),
@@ -3576,6 +3597,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 5, 5)),
@@ -3699,6 +3721,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 8, 3)),
@@ -3844,6 +3867,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 6, 2)),
@@ -4035,6 +4059,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 3, 3)),
@@ -4153,6 +4178,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 3, 3)),
@@ -4251,6 +4277,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 2, 1)),
@@ -4337,6 +4364,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 3, 1)),
@@ -4451,6 +4479,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 2, 1)),
@@ -4563,6 +4592,7 @@ mod tests {
             figures: String::new(),
             dynamic: true,
             inspect: None,
+            seasons: None,
             sized: None,
             start: None,
             bounds: Some((0, 0, 3, 1)),
@@ -4615,6 +4645,7 @@ mod tests {
             autotile: true,
             joins: joins.into(),
             period: 2,
+            beside: false,
         };
         let joined = Appearance {
             tiles: Vec::new(),
@@ -4672,6 +4703,48 @@ mod tests {
         scene.show_level(1);
         scene.update(&world);
         assert_eq!(scene.layers()[0][1], named("floor-7-1"));
+        // What rock casts is laid on what is beside it, and on no rock (D-706):
+        // nothing where there is none beside; and ground alike whatever is
+        // beside it has tiles of the mask 0 alone.
+        let mut laid: Vec<_> = auto.tiles[..1].to_vec();
+        let like = |name: String| crate::tileset::TileInfo {
+            name,
+            ..auto.tiles[0].clone()
+        };
+        laid.extend((0..4).map(|variant| like(format!("floor-0-{variant}"))));
+        laid.extend((0..16).map(|mask| {
+            let none = crate::tileset::TileInfo {
+                cell: Some(0),
+                ..like(format!("shade-{mask}-0"))
+            };
+            if mask & 8 == 0 {
+                none
+            } else {
+                like(format!("shade-{mask}-0"))
+            }
+        }));
+        let laid = Tileset {
+            tiles: laid,
+            ..auto.clone()
+        };
+        let shaded = Appearance {
+            terrain: vec![TerrainRule {
+                period: 1,
+                beside: true,
+                ..by_neighbours("Chunk", "shade", "")
+            }],
+            ..joined.clone()
+        };
+        let mut scene = Scene::new(&world, &shaded, &laid).unwrap();
+        scene.update(&world);
+        let named = |name: &str| key(laid.index(name).unwrap());
+        let floors = ["floor-0-0", "floor-0-1", "floor-0-0"].map(named);
+        assert_eq!(scene.layers()[0], floors);
+        assert_eq!(scene.layers()[1], [key(0), key(0), named("shade-15-0")]);
+        scene.show_level(1);
+        scene.update(&world);
+        assert_eq!(scene.layers()[1][0], named("shade-13-0"));
+        assert_eq!(scene.layers()[1][1], key(0));
         // A tile it lacks, it cannot draw.
         let short = Tileset {
             tiles: auto.tiles[..10].to_vec(),

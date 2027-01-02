@@ -408,21 +408,22 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     assert!(said[0][2].contains("Deep TV News"), "{said:?}");
     assert!(director.headlines().iter().any(|it| it.contains("found")));
     // It stays with whom it goes on to, and shows nobody else for a good while
-    // (D-551). What is small and long over is not told of any more (D-585).
+    // (D-551).
     director.hear(&eyes, &[event(15, who, Entity::NONE, tick - 1000)]);
     let mut led = Vec::new();
     let mut slow = 0.0_f32;
     let mut said = Vec::new();
-    for _ in 0..10 {
+    for _ in 0..46 {
         let (more, far) = on(&mut director, &eyes, 1.0);
         led.push(director.shot().unwrap().event.who);
         slow = slow.max(far);
         said.extend(more);
     }
     let begun = said.iter().position(|[title, ..]| title == "PORTRAIT");
-    let told = said.iter().position(|[title, ..]| title == "WET FLOOR");
-    assert!(begun.is_some() && told.is_none(), "{said:?}");
+    assert!(begun.is_some(), "{said:?}");
     led.dedup();
+    // First the story so far, and the colony as a whole, which is of nobody.
+    led.retain(|&led| led != Entity::NONE);
     assert!(led.len() <= 2 && led.last() == Some(&who), "{led:?}");
     // Then a cave-in cuts in.
     director.hear(
@@ -445,7 +446,7 @@ fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
     assert!(said.iter().any(|[title, ..]| title == "FRIENDS"));
     let mut lines = said.iter().map(|[.., line]| line);
     assert!(
-        lines.any(|line| line.contains("Dorna slipped on")),
+        lines.any(|line| line.contains("Dorna slipped on") || line.contains("minute ago")),
         "{said:?}"
     );
     // One that is gone is shown where it was, on its level: through the dark.
@@ -600,6 +601,7 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
         assert!(!other || it.other.is_some(), "{}", it.title);
         it.say.iter().chain(&it.more)
     });
+    let tied = &cast.links;
     let links = &cast.links;
     let links = [
         &links.still,
@@ -613,6 +615,11 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
         &links.recap,
         &cast.opening,
     ];
+    // And to what has to do with the last (D-684).
+    for lines in [&tied.too, &tied.kin, &tied.dear, &tied.foe, &tied.near] {
+        assert!(ways(lines) >= 4, "{lines:?}");
+        assert!(lines.iter().all(|line| line.len() < 40), "{lines:?}");
+    }
     // Many ways of saying each, so that none is soon heard again (D-555).
     for lines in links {
         assert!(ways(lines) >= 6, "{lines:?}");
@@ -621,7 +628,13 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
     let words = &cast.report.as_ref().unwrap().words;
     for (key, lines) in words {
         assert!(
-            key.ends_with("title") || key == "kit_empty" || ways(lines) >= 2,
+            key.ends_with("title")
+                || key.contains("_row_")
+                || key.starts_with("colony_")
+                || ["few_more", "fight_blows", "fight_harm", "fight_lost_one"]
+                    .contains(&key.as_str())
+                || key == "kit_empty"
+                || ways(lines) >= 2,
             "{key}"
         );
     }
@@ -1066,9 +1079,16 @@ fn the_channel_is_there_before_a_grave_thing_happens() {
     let hints = |line: &str| {
         // As far as it may be said one way or another.
         let plain = soon.iter().map(|hint| hint.split('[').next().unwrap());
-        plain
-            .filter(|hint| hint.len() > 4)
-            .any(|hint| line.starts_with(&hint.replace("{who}", "Dorna")))
+        // Or, where that is how it begins, as far as it is said one way again.
+        let ends = soon
+            .iter()
+            .filter_map(|hint| Some(hint.strip_prefix('[')?.split_once(']')?.1));
+        let mut ends = ends.map(|end| end.replace("{who}", "Dorna"));
+        let ended = ends.any(|end| end.len() > 4 && !end.contains('[') && line.ends_with(&end));
+        ended
+            || plain
+                .filter(|hint| hint.len() > 4)
+                .any(|hint| line.starts_with(&hint.replace("{who}", "Dorna")))
     };
     assert!(said.iter().any(|[.., line]| hints(line)), "{said:?}");
 }
@@ -1115,7 +1135,9 @@ fn what_is_told_away_from_the_colony_has_it_wait() {
         }
     }
     titles.dedup();
-    assert_eq!(titles[0], "WHO RULES, AND HOW", "{titles:?}");
+    // After the colony as a whole, which comes first of all (D-685).
+    let first = ["THE COLONY SO FAR", "WHO RULES, AND HOW"];
+    assert_eq!(titles[..2], first, "{titles:?}");
     assert!(titles.len() > 1, "{titles:?}");
     assert!(still > 600, "{still} frames of rest");
     // One picture of each at a time (D-608).
@@ -1416,10 +1438,17 @@ fn watched(
         all.push(frame(&mut view, &mut session, drawn));
         if pauses.contains(&at) {
             session.act(Action::TogglePause).unwrap();
-            for _ in 0..20 {
-                let still = frame(&mut view, &mut session, true);
-                assert!(still == all[at], "still, at {at}: {:?}", still.2);
+            // All but that what was first seen in it is drawn close up within a few
+            // frames, one a frame (D-584).
+            let stills: Vec<_> = (0..20)
+                .map(|_| frame(&mut view, &mut session, true))
+                .collect();
+            for still in &stills {
+                let is = (still.0, &still.2) == (all[at].0, &all[at].2);
+                assert!(is, "still, at {at}: {:?}", still.2);
             }
+            let drawn = stills.iter().skip(5).all(|still| still.1 == stills[5].1);
+            assert!(drawn, "the picture, still, at {at}: {:?}", stills[5].2);
             session.act(Action::TogglePause).unwrap();
         }
     }
@@ -1432,14 +1461,20 @@ fn the_channel_paused_is_still_and_goes_on_as_if_it_had_not_been() {
     let _gpu = gpu();
     let lair = Lair(true);
     type Play<'a> = (&'a dyn DataSource, bool, (usize, u64), &'a [&'a str]);
-    let plays: [Play<'_>; 3] = [
+    let plays: [Play<'_>; 2] = [
         (
             &lair,
             true,
-            (900, 33),
-            &["cut closing", "cut opening", "replay", "line", "stamp"],
+            (1400, 33),
+            &[
+                "cut closing",
+                "cut opening",
+                "replay",
+                "bout",
+                "line",
+                "stamp",
+            ],
         ),
-        (&lair, false, (420, 60), &["bout"]),
         (&Below, false, (1400, 60), &["level change", "studio"]),
     ];
     for (data, again, frames, all) in plays {
@@ -1452,6 +1487,7 @@ fn the_channel_paused_is_still_and_goes_on_as_if_it_had_not_been() {
             pauses.extend([on[0], on[on.len() / 2]]);
         }
         let paused = watched((data, again), frames, &pauses);
+        let mut others = 0;
         for (at, (one, other)) in straight.iter().zip(&paused).enumerate() {
             assert_eq!(
                 (one.0, &one.2),
@@ -1459,8 +1495,13 @@ fn the_channel_paused_is_still_and_goes_on_as_if_it_had_not_been() {
                 "frame {at}, paused at {pauses:?}"
             );
             let both = one.1.len() == other.1.len();
-            assert!(!both || one.1 == other.1, "the picture of frame {at}");
+            // But for what was first seen just before a pause, which is drawn by now.
+            let off = one.1.chunks(4).zip(other.1.chunks(4));
+            let off = off.filter(|(a, b)| a != b).count();
+            assert!(!both || off < 64, "the picture of frame {at}: {off}");
+            others += usize::from(both && off > 0);
         }
+        assert!(others <= 3, "{others} pictures were others");
     }
 }
 

@@ -1,0 +1,9 @@
+// One that means to kill another and bides its time (D-693): whom, `of`; when it
+// made up its mind, `since`; from when it looks for its chance, `from`, and till when
+// it keeps at it, `until`; whether it `creeps` up on that one now. Once it has struck,
+// when, `struck`; how many saw it, `seen`; and whether it is `told` of.
+(name: "Plot", version: 1, fields: [
+    (name: "of", kind: Entity), (name: "since", kind: U32),
+    (name: "from", kind: U32), (name: "until", kind: U32), (name: "creeps", kind: Bool),
+    (name: "struck", kind: U32), (name: "seen", kind: U32), (name: "told", kind: Bool),
+])

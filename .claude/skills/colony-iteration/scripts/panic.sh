@@ -10,7 +10,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT=$(git -C "$HERE" rev-parse --show-to
 run() { # STEP FROM: play from FROM in steps of STEP until the panic
   local S="$DIR/s$1"
   mkdir -p "$S"; : > "$S/look.in"; : > "$S/look.out"
-  (cd "$ROOT" && tail -n +1 -f "$S/look.in" | ./target/release/examples/look > "$S/look.out" 2>&1 &)
+  (cd "$ROOT" && tail -n +1 -f "$S/look.in" | "${CARGO_TARGET_DIR:-./target}"/release/examples/look > "$S/look.out" 2>&1 &)
   until grep -q ready "$S/look.out"; do sleep 0.2; done
   "$HERE/ask.sh" "$S" load "$2" > /dev/null
   for _ in $(seq 1 1000); do

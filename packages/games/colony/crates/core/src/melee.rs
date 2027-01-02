@@ -43,6 +43,17 @@ antwika_abi::reads! {
         mood: crate::Mood,
         worth: crate::Worth,
         heard: crate::Heard,
+        door: crate::Door,
+        bed: crate::Bed,
+        wall: crate::Wall,
+        torch: crate::Torch,
+        coffer: crate::Coffer,
+        basin: crate::Basin,
+        pump: crate::Pump,
+        pipe: crate::Pipe,
+        valve: crate::Valve,
+        workshop: crate::Workshop,
+        fitted: crate::Fitted,
     }
 }
 
@@ -56,6 +67,7 @@ antwika_abi::writes! {
         shove: crate::Shove,
         shaken: crate::Shaken,
         reckoning: crate::Reckoning,
+        plot: crate::Plot,
     }
     spawns {
         note: crate::Note,
@@ -174,6 +186,8 @@ const DEADLY: i32 = -400;
 pub fn intends(what: u32, warmth: i32, mood: i32, rash: bool, roll: u32) -> u32 {
     let over = match what {
         chronicle::STOLE => 300,
+        // For its life (D-693).
+        chronicle::AMBUSHED => 600,
         chronicle::SHOVED => 220,
         _ => 150,
     };

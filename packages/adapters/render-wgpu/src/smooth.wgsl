@@ -91,10 +91,31 @@ fn cut(cell: vec4<i32>, at: vec2<i32>, to: vec2<i32>, inside: vec2<f32>, wide: f
     return out;
 }
 
+// The light of a pixel of the picture, its own times how solid it is.
+fn plain(cell: vec4<i32>, at: vec2<i32>) -> vec4<f32> {
+    let color = art(cell, clamp(at, vec2<i32>(0), vec2<i32>(cell.z - 1)));
+    return vec4<f32>(color.rgb * color.a, color.a);
+}
+
+// The same as `smoothed` from so far off that no corner is cut: the pixels about it
+// alone, as light, which is all there is to see of them, at a part of the work (D-718).
+fn far_off(cell: vec4<i32>, at: vec2<f32>, wide: f32) -> vec4<f32> {
+    let pixel = vec2<i32>(floor(at));
+    let off = fract(at) - 0.5;
+    let to = vec2<i32>(select(vec2<f32>(-1.0), vec2<f32>(1.0), off >= vec2<f32>(0.0)));
+    let over = max(0.5 - (0.5 - abs(off)) / wide, vec2<f32>(0.0));
+    let near = mix(plain(cell, pixel), plain(cell, pixel + vec2<i32>(to.x, 0)), over.x);
+    let next = mix(plain(cell, pixel + vec2<i32>(0, to.y)), plain(cell, pixel + to), over.x);
+    return mix(near, next, over.y);
+}
+
 // The colour at `at`, in pixels of the picture `cell` (its corner in its texture, its
 // side, and what else `art` is to know), `wide` of them to a pixel of the screen: as it
 // is laid over what is there, its light times how solid it is.
 fn smoothed(cell: vec4<i32>, at: vec2<f32>, wide: f32) -> vec4<f32> {
+    if (wide >= 1.5) {
+        return far_off(cell, at, wide);
+    }
     let pixel = vec2<i32>(floor(at));
     let e = seen(cell, pixel);
     let off = fract(at) - 0.5;

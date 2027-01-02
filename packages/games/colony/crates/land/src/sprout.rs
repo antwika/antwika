@@ -39,7 +39,14 @@ impl CpuKernel for Sprout {
             .iter()
             .map(|&(_, odds)| odds)
             .fold(0, u32::saturating_add);
-        let tries = all.div_ceil(try_odds).max(1);
+        // More in spring and in autumn, hardly any in winter (D-662).
+        let tries = all
+            .div_ceil(try_odds)
+            .max(1)
+            .saturating_mul(colony_core::season::share(kernel, "sprouts")?)
+            .saturating_add(random_u32(seed, tick, 0, 13).checked_rem(100).unwrap_or(0))
+            .checked_div(100)
+            .unwrap_or(0);
         let ground = Terrain::new(reading.chunk, solids.slots, tiles, reading.size, &[], None);
         // What grows on the surface, each crop and mushroom where it lies,
         // and what sprouts this run.

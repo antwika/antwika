@@ -16,13 +16,14 @@ use antwika_storage_fs::{FsData, FsStorage};
 /// How to use the app.
 pub const USAGE: &str = "usage:
   antwika-desktop --composition <file> [--plugins <dir>] [--engine <dir>]
-                  [--saves <dir>]
+                  [--saves <dir>] [--sound on|off|<player with its options>]
   antwika-desktop --composition <file> --screenshot <out.png> [--ticks <n>]
                   [--size <width>x<height>] [--zoom <pixels per tile>]
                   [--center <x>,<y>] [--level <z>] [--pick <x>,<y>]
                   [--open <board key>] [--hover <px>,<py>]
                   [--density <pixels a point>]
                   [--load <dir with a save>] [--show <seconds>,<every>]
+                  [--language <code>]
 
 Without --plugins the app uses the system plugins built into it, and
 without --engine its built-in engine and composition; with them, it
@@ -34,7 +35,13 @@ tile; with --open, a board, or help with h; with --hover, a glance at
 what is under that pixel; with --density, as a screen of that many
 pixels a point draws its panels, a phone's 3. --load goes on from a
 save. --show plays the channel for so many seconds instead, a picture
-every so many, and prints what it said.
+every so many, and prints what it said. The game's sound (D-705) is
+heard from the middle of the screen: on the machine's own device on
+Windows and macOS, elsewhere through `paplay`; --sound off for none,
+or the program to play it through, which is given samples of sixteen
+bits, two channels, 48,000 a second, on its input. --language ko has
+all written in Korean till another language is chosen in the channel's
+settings; without it a window speaks as the system does (D-710).
 
 keys: click to look at a thing, again for the next there; names in a
       sheet or board lead to what they name; b back, f follow,
@@ -81,7 +88,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let saves = options.load.as_ref().unwrap_or(&options.saves);
     let storage = Box::new(FsStorage::new(saves));
     let mut session = Session::new(loader(&options), &path, &FsData, host(&options), storage)?;
-    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData)?;
+    let mut assets = load_assets(session.manifest().appearance.as_deref(), &FsData)?;
+    assets.words.locale = options.locale(sys_locale::get_locale);
     if options.load.is_some() {
         session.act(Action::Load)?;
     }
@@ -116,7 +124,42 @@ pub fn run(args: &[String]) -> Result<(), String> {
         };
         return written(out, &screenshot(&assets, session.world(), &framing)?);
     }
-    window::run(session, assets, options.frames)
+    let sound = sound(&options, &session)?;
+    window::run(session, assets, options.frames, sound)
+}
+
+/// The game's sound and what plays it, if it is to be heard and the game
+/// has any.
+fn sound(
+    options: &Options,
+    session: &Session,
+) -> Result<Option<(antwika_shell::Sound, antwika_audio::Output)>, String> {
+    let Some(player) = options.player() else {
+        return Ok(None);
+    };
+    // A program is given what it is told of; a device plays at its own rate.
+    let usual = antwika_shell::RATE;
+    let rate = player.map_or_else(|| antwika_audio::rate(usual), |_| usual);
+    let path = session.manifest().sounds.as_deref();
+    let sound = antwika_shell::Sound::load(path, &FsData, session.world(), rate)?;
+    let played = sound.map(|sound| -> Result<_, String> {
+        let output = antwika_audio::Output::start(sound.mixer(), player);
+        Ok(started(output, options.sound.is_some())?.map(|output| (sound, output)))
+    });
+    Ok(played.transpose()?.flatten())
+}
+
+/// What plays the sound, if it started; one that did not is an error
+/// where sound was `asked` for, and else told of and done without.
+fn started<T>(output: Result<T, String>, asked: bool) -> Result<Option<T>, String> {
+    match output {
+        Ok(output) => Ok(Some(output)),
+        Err(error) if asked => Err(error),
+        Err(error) => {
+            eprintln!("no sound: {error}");
+            Ok(None)
+        }
+    }
 }
 
 /// `image` written to `out`, as a PNG.
@@ -128,4 +171,16 @@ fn written(out: &str, image: &antwika_shell::Image) -> Result<(), String> {
     };
     let png = antwika_storage_fs::encode_png(&texture)?;
     std::fs::write(out, png).map_err(|error| format!("{out}: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sound_that_does_not_start_is_an_error_only_if_asked_for() {
+        assert_eq!(started(Ok(1), false), Ok(Some(1)));
+        assert_eq!(started::<u8>(Err("none".into()), true), Err("none".into()));
+        assert_eq!(started::<u8>(Err("none".into()), false), Ok(None));
+    }
 }

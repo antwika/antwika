@@ -100,8 +100,8 @@ struct Going {
     /// Its feet, which a fall bruises.
     feet: Vec<u32>,
     gait: Gait,
-    /// Whether it fell a level this tick.
-    fell: bool,
+    /// How many levels it fell, if it landed this tick.
+    fell: u32,
     /// Whether it was shoved this tick.
     shoved: bool,
     /// Its goal, when it should step this tick.
@@ -288,15 +288,24 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 // Shoved, it goes a tile that way, if the tile is open,
                 // whatever else it was doing (D-95).
                 let push = shoves.get(slot).map_or(Shove::default(), Shove::read);
+                // Or up or down a stair it lies on (D-696).
                 let pushed_to = (
                     walker.x.saturating_add(push.dx.signum()),
                     walker.y.saturating_add(push.dy.signum()),
-                    walker.z,
+                    walker.z.saturating_add(push.dz.signum()),
                 );
-                let shoved = (push.dx, push.dy) != (0, 0) && terrain.open(pushed_to);
+                let shoved = match (push.dx, push.dy, push.dz) {
+                    (0, 0, 0) => false,
+                    (_, _, 0) => terrain.open(pushed_to),
+                    _ => {
+                        let from = (walker.x, walker.y, walker.z);
+                        let mut ways = terrain.steps(from, WALK).into_iter();
+                        ways.any(|(at, _)| at == pushed_to)
+                    }
+                };
                 if shoved {
                     (walker.step_x, walker.step_y) = (push.dx.signum(), push.dy.signum());
-                    (walker.x, walker.y) = (pushed_to.0, pushed_to.1);
+                    (walker.x, walker.y, walker.z) = pushed_to;
                     walker.wait = walker.wait.max(walker.period);
                     walker.pace = walker.wait;
                 }
@@ -316,7 +325,11 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                         (x, y, below)
                     })
                     .find(|&at| aired && terrain.open(at));
-                let fell = lands.is_some();
+                // It lands once there is no more to fall: by how far it fell
+                // (D-694).
+                let had = walker.fallen;
+                walker.fallen = lands.map_or(0, |_| had.saturating_add(1));
+                let fell = if lands.is_some() { 0 } else { had };
                 if let Some((x, y, z)) = lands {
                     (walker.x, walker.y, walker.z) = (x, y, z);
                     walker.wait = fall;
@@ -602,24 +615,27 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     });
                 }
             }
-            // A fall bruises the feet it lands on, and is noted (D-102).
-            if going.fell {
+            // A fall bruises the feet it lands on, each level as much again, and is
+            // noted (D-102), with how far it was (D-694).
+            if going.fell > 0 {
                 let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-                let fell = note(entity(generations, slot), FELL, Entity::NONE, when, 1);
+                let far = i32::try_from(going.fell).unwrap_or(i32::MAX);
+                let fell = note(entity(generations, slot), FELL, Entity::NONE, when, far);
                 commands.push(PluginCommand::Spawn(vec![(
                     WalkWrites::note,
                     fell.to_words(),
                 )]));
             }
-            for &foot in going.feet.iter().filter(|_| going.fell) {
+            let amount = bruise.saturating_mul(going.fell);
+            for &foot in going.feet.iter().filter(|_| amount > 0) {
                 value_mut(harms, foot)
                     .into_iter()
-                    .for_each(|words| Harm { amount: bruise }.write(words));
+                    .for_each(|words| Harm { amount }.write(words));
             }
             // A fall, or a shove, leaves the way it was on.
             planned
                 .get_mut(&slot)
-                .filter(|_| going.fell || going.shoved)
+                .filter(|_| going.walker.fallen > 0 || going.shoved)
                 .into_iter()
                 .for_each(|route| route.set = false);
             walker.write(value);
@@ -1610,12 +1626,20 @@ mod tests {
             [((2, 0), 3), ((2, 0), 6), ((1, 0), 0), ((9, 1), 1)]
         );
         let harm = |foot| writes[3].get(foot).unwrap()[0];
+        assert_eq!([10, 16, 17].map(harm), [0; 3], "not landed yet");
+        assert!(antwika_test_kit::spawned(&commands).is_empty());
+        let commands =
+            run_system(system.as_ref(), &reads, &mut writes, 21, &BTreeMap::new()).unwrap();
+        let harm = |foot| writes[3].get(foot).unwrap()[0];
         assert_eq!([10, 16, 17].map(harm), [0, 5, 5]);
-        // The fall is noted, of body 3 (D-102).
+        // The fall is noted, of body 3, and how far it was (D-102, D-694).
         let fell: Vec<(u32, u32)> = antwika_test_kit::spawned(&commands)
             .iter()
             .map(|(_, words)| common_components::Note::read(words))
-            .map(|note| (note.who.slot, note.what))
+            .map(|note| {
+                assert_eq!(note.amount, 1);
+                (note.who.slot, note.what)
+            })
             .collect();
         assert_eq!(fell, vec![(3, FELL)]);
     }
@@ -1672,7 +1696,7 @@ mod tests {
             column(Health::WORDS as u32, &[]),
             column(0, &[]),
         ]);
-        let shove = |dx, dy| Shove { dx, dy }.to_words();
+        let shove = |dx, dy| Shove { dx, dy, dz: 0 }.to_words();
         reads.push(column(
             Shove::WORDS as u32,
             &[(0, &shove(3, 0)), (1, &shove(0, -1))],

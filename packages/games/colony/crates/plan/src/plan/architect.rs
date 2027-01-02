@@ -1751,6 +1751,17 @@ impl Survey {
     /// (D-501): its middle, and its ways in, as
     /// [`Self::storeroom`]'s; `far` tiles off or more.
     fn square_room(&self, by: Spot, area: u32, far: u32) -> Option<(Spot, Vec<Spot>)> {
+        self.square_room_where(by, area, far, &|_| true)
+    }
+
+    /// As [`Self::square_room`], and where it `may` be.
+    fn square_room_where(
+        &self,
+        by: Spot,
+        area: u32,
+        far: u32,
+        may: &dyn Fn(Spot) -> bool,
+    ) -> Option<(Spot, Vec<Spot>)> {
         let reached = self.reached_kept(self.table.2);
         let floor = |at: Spot| reached.contains(&at) && self.floor(at);
         let rock = |at: Spot| self.unmarked_rock(at);
@@ -1776,7 +1787,7 @@ impl Survey {
                     let bed = (x.saturating_sub(1), y.saturating_sub(1), z);
                     self.belongs(area, (x, y, z)) && (area != LIVING || self.clear_about(bed))
                 })
-                .filter(|&at| !own || self.misplaced(area, at) == 0)
+                .filter(|&at| (!own || self.misplaced(area, at) == 0) && may(at))
                 .find_map(|middle| {
                     let open = square(middle, 2).filter(|&at| floor(at)).count();
                     if walled && open > 0 {
@@ -1811,7 +1822,11 @@ impl Survey {
                 self.nearest(anchor)
                     .filter(|&at| self.square_middle(at) && square(at, reach).all(&free))
                     .take(PILES_WEIGHED)
-                    .min_by_key(|&at| self.crowding(at))
+                    .min_by_key(|&at| {
+                        let astray = self.misplaced(STORES, at);
+                        let astray = i64::try_from(astray).unwrap_or(i64::MAX);
+                        self.crowding(at).saturating_add(astray)
+                    })
             })
             .flatten();
         whole.map_or_else(

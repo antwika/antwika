@@ -62,6 +62,8 @@ pub const PATTERNS: u8 = 5;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overlay {
     quads: Vec<Quad>,
+    /// Whether nothing of what is under it is seen.
+    whole: bool,
 }
 
 impl Overlay {
@@ -221,8 +223,26 @@ impl Overlay {
         x - at.0
     }
 
+    /// Has all that was drawn before the one numbered `first`, and the world, be hidden
+    /// by what was drawn from it on, which covers the whole picture: none of it need be
+    /// painted (D-718).
+    pub fn cover(&mut self, first: usize) {
+        self.quads.drain(..first.min(self.quads.len()));
+        self.whole = true;
+    }
+
+    /// Whether nothing of what is under it is seen.
+    #[must_use]
+    pub fn covers(&self) -> bool {
+        self.whole
+    }
+
     /// Draws `other`'s boxes after its own, over them (D-427).
     pub fn append(&mut self, other: Overlay) {
+        if other.whole {
+            self.quads.clear();
+            self.whole = true;
+        }
         self.quads.extend(other.quads);
     }
 
@@ -300,6 +320,25 @@ mod tests {
 
     /// The bytes of one instance: four floats, a word and a color.
     const OVERLAY_STRIDE: usize = 24;
+
+    #[test]
+    fn what_covers_the_whole_picture_leaves_out_what_was_under_it() {
+        let box_ = |overlay: &mut Overlay, x: f32| overlay.fill((x, 0.0), (1.0, 1.0), [0; 4]);
+        let (mut under, mut over) = (Overlay::default(), Overlay::default());
+        box_(&mut under, 1.0);
+        box_(&mut over, 2.0);
+        box_(&mut over, 3.0);
+        let mut both = under.clone();
+        both.append(over.clone());
+        assert!(both.quads().len() == 3 && !both.covers());
+        over.cover(1);
+        under.append(over);
+        assert!(under.covers());
+        assert_eq!(
+            under.quads().iter().map(|it| it.at.0).collect::<Vec<_>>(),
+            [3.0]
+        );
+    }
 
     #[test]
     fn an_icon_is_a_tile_with_the_top_bit_set() {

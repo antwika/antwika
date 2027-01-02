@@ -6,6 +6,7 @@ use colony_core::melee::{
     PUNISHES, RUNS, TAKES, YIELDS, answers, bears, begins, deepens, intends, measure, moves,
     numbered, punishes, round, shock, step,
 };
+use colony_core::plot::{AGAIN, Fate, NOTICES, SPEAKS, fate};
 #[allow(unused_imports)]
 use colony_core::*;
 
@@ -41,6 +42,12 @@ use colony_core::*;
 ///
 /// Whoever was in a fight is `Shaken` by it (D-658), and so is who saw a deadly one: a
 /// point less of it every `calms` ticks, and `comforts` fewer for each word of a friend.
+///
+/// One that has hated another by `plot_hate` and for `plot_lasted` ticks, over
+/// `plot_turns` ill turns, and cares for others by `plot_cold` at the most, looks at it
+/// every `plots_every` ticks, and `plots` times in a hundred makes up its mind to kill
+/// that one (D-693). It bides its time, creeps up on it as `tasks` has it, and strikes
+/// it, `plot_hard` times as hard as its fists do, if that one does not notice.
 ///
 /// Whoever sees a brawl within `watch_near` lets its work be (D-600): `leaves` of a
 /// hundred get away from it, fewer of the bold, children, the hurt and animals
@@ -92,6 +99,9 @@ struct Rules {
     calms: u64,
     comforts: u32,
     bounds: (i32, i32),
+    malice: colony_core::plot::Malice,
+    plots: (u32, u32),
+    plot_hard: u32,
 }
 
 /// How far off those on one side still are in the fight, in tiles.
@@ -135,6 +145,17 @@ impl CpuKernel for Fighting {
             calms: tuned::<u64>(kernel, "calms")?.max(1),
             comforts: tuned(kernel, "comforts")?,
             bounds: (tuned(kernel, "width")?, tuned(kernel, "height")?),
+            malice: colony_core::plot::Malice {
+                hate: tuned(kernel, "plot_hate")?,
+                turns: tuned(kernel, "plot_turns")?,
+                lasted: tuned(kernel, "plot_lasted")?,
+                cold: tuned(kernel, "plot_cold")?,
+            },
+            plots: (
+                tuned::<u32>(kernel, "plots_every")?.max(1),
+                tuned(kernel, "plots")?,
+            ),
+            plot_hard: tuned(kernel, "plot_hard")?,
         };
         let frailty = colony_core::aging::Frailty::of(|key| tuned(kernel, key))?;
         let reading = MeleeReads::of(kernel);
@@ -220,6 +241,7 @@ impl CpuKernel for Fighting {
             shove: shoves,
             shaken,
             reckoning: reckonings,
+            plot: plots,
             ..
         }) = MeleeWrites::of(kernel)
         else {
@@ -418,6 +440,180 @@ impl CpuKernel for Fighting {
             }
         }
 
+        // Those that plot to kill another (D-693): one makes up its mind, now and then.
+        let told_of = |who: u32, what: u32, other: u32, amount: u32| {
+            let amount = i32::try_from(amount).unwrap_or(i32::MAX);
+            let told = note(thing(who), what, thing(other), now, amount);
+            PluginCommand::Spawn(vec![(MeleeWrites::note, told.to_words())])
+        };
+        let regards = || {
+            reading
+                .regard
+                .values
+                .chunks(Regard::WORDS)
+                .map(Regard::read)
+        };
+        let (every, odds) = rules.plots;
+        let broods = |slot: u32| {
+            now.wrapping_add(slot.wrapping_mul(131))
+                .is_multiple_of(every)
+        };
+        for (who, _) in entries(reading.name).filter(|&(slot, _)| broods(slot) && able(slot)) {
+            let care = reading.temper.get(who).map(Temper::read);
+            let care = care.map_or(u32::MAX, |it| it.care);
+            let whom = regards()
+                .filter(|it| it.who.slot == who && able(it.whom.slot))
+                .filter(|it| rules.malice.would(it, care, now))
+                .min_by_key(|it| (it.warmth, it.whom.slot));
+            let Some(whom) = whom.filter(|_| in_hundred(who, 74, odds)) else {
+                continue;
+            };
+            if value_mut(plots, who).is_some() {
+                continue;
+            }
+            let from = now.saturating_add(every);
+            let plot = Plot {
+                of: whom.whom,
+                since: now.max(1),
+                from,
+                until: from.saturating_add(every.saturating_mul(12)),
+                ..Plot::default()
+            };
+            commands.push(PluginCommand::Insert {
+                entity: thing(who),
+                write: MeleeWrites::plot,
+                value: plot.to_words(),
+            });
+            commands.push(told_of(who, chronicle::PLOTTED, whom.whom.slot, 0));
+        }
+        for (who, words) in plots.entries() {
+            let mut plot = Plot::read(words);
+            let of = plot.of.slot;
+            let lives = living.lives(of) && thing(of) == plot.of;
+            let sees = |slot: u32| {
+                let near = apart(slot, of).is_some_and(|it| it <= rules.watch_near);
+                slot != who && slot != of && near && able(slot)
+            };
+            let eyes = || {
+                let all = entries(reading.name).filter(|&(slot, _)| sees(slot));
+                u32::try_from(all.count()).unwrap_or(u32::MAX)
+            };
+            let mut over = !living.lives(who);
+            if plot.struck == 0 && !over {
+                let fights = [who, of].iter().any(|slot| all.get(slot).is_some_and(on));
+                let mind = reading.dwarf.get(who).map(Mind::read);
+                let creeps = mind.is_some_and(|it| it.task == CREEP && it.aid == plot.of);
+                // It lets it go as it hates that one less, or for want of a chance.
+                let hates = warmth(who, of) <= rules.malice.hate / 2;
+                over = !lives || !hates || now >= plot.until;
+                let far = apart(who, of).filter(|_| creeps && !fights && !over);
+                let wakes = able(of) && far.is_some_and(|it| it <= NOTICES && it > 1);
+                let noticed = wakes && tick.is_multiple_of(8) && in_hundred(of, 75, 12);
+                let strikes = far.is_some_and(|it| it <= 1);
+                if noticed || strikes {
+                    let fight = now.wrapping_mul(1024).wrapping_add(who % 1024);
+                    let one = Fighter {
+                        fight,
+                        side: 1,
+                        over: chronicle::AMBUSHED,
+                        began: now,
+                        foe: plot.of,
+                        ready: now.wrapping_add(8),
+                        intent: KILL,
+                        meant: KILL,
+                        ..Fighter::default()
+                    };
+                    // What it is in for the other takes in as it comes to.
+                    let other = Fighter {
+                        side: 2,
+                        foe: thing(who),
+                        ready: now.wrapping_add(if noticed { 8 } else { 22 }),
+                        intent: 0,
+                        meant: 0,
+                        ..one
+                    };
+                    all.extend([(who, one), (of, other)]);
+                    (plot.struck, plot.seen) = (now.max(1), eyes());
+                    plot.creeps = false;
+                    let unawares = u32::from(!noticed);
+                    commands.push(told_of(who, chronicle::AMBUSHED, of, unawares));
+                }
+                if strikes && !noticed {
+                    // The first blow, which that one never saw come: as often as not
+                    // where it cannot be lived without.
+                    let hands = hands_of(who);
+                    let held = hands.iter().find_map(|&hand| links.held_by(hand));
+                    let heavy = held.map(|item| catalogue.weight(item).checked_div(rules.heft));
+                    let heavy = u32::try_from(heavy.flatten().unwrap_or(0)).unwrap_or(0);
+                    let hard = rules.fists.saturating_add(heavy);
+                    let hard = hard.saturating_mul(rules.plot_hard);
+                    let hard = hard.saturating_mul((draw(who, 76) % 51).saturating_add(75)) / 100;
+                    let parts = sound(of).into_iter();
+                    let (vital, spared): (Vec<u32>, Vec<u32>) =
+                        parts.partition(|&part| reading.vital.get(part).is_some());
+                    let part = lands(&spared, &vital, draw(who, 77), 2);
+                    let harm = part.and_then(|part| value_mut(harms, part));
+                    harm.into_iter().for_each(|words| {
+                        let amount = Harm::read(words).amount.saturating_add(hard);
+                        Harm { amount }.write(words);
+                    });
+                    let it = all.entry(who).or_default();
+                    (it.struck, it.harm) = (1, hard);
+                    let it = all.entry(of).or_default();
+                    (it.hit, it.taken) = (now.max(1), hard);
+                } else if plot.struck == 0 && plot.creeps && !creeps && !over {
+                    // It was not alone any more, or awoke: another time.
+                    plot.from = now.saturating_add(AGAIN);
+                    let told = note(thing(who), chronicle::CALLED_OFF, plot.of, now, 0);
+                    let known = chronicle::known(reading.note, &told, every);
+                    commands.extend((!known).then(|| told_of(who, told.what, of, 0)));
+                }
+                plot.creeps = creeps && plot.struck == 0;
+            } else if !over {
+                // Found out, or not.
+                if now.wrapping_sub(plot.struck) < SPEAKS / 2 {
+                    plot.seen = plot.seen.max(eyes());
+                }
+                let told = |seen: u32| told_of(who, chronicle::ACCUSED, of, seen.max(1));
+                match fate(&plot, lives, now) {
+                    Fate::Waits => {}
+                    Fate::Told => {
+                        plot.told = true;
+                        commands.push(told(plot.seen));
+                    }
+                    Fate::Killed => {
+                        over = true;
+                        commands.push(told_of(who, chronicle::MURDERED, of, plot.seen));
+                        let known = plot.told || plot.seen > 0;
+                        if known && !plot.told {
+                            commands.push(told(plot.seen));
+                        }
+                        // Nobody saw: whoever held it the dearest thinks it was the
+                        // one that hated it the most, right or wrong.
+                        let felt: Vec<(u32, i32)> = regards()
+                            .filter(|it| it.whom.slot == of && it.who.slot != of)
+                            .filter(|it| living.lives(it.who.slot))
+                            .map(|it| (it.who.slot, it.warmth))
+                            .collect();
+                        let dear = felt.iter().filter(|it| it.1 >= rules.fond && it.0 != who);
+                        let dear = dear.max_by_key(|&&(slot, warm)| (warm, slot));
+                        let thinks = dear.filter(|_| !known).and_then(|&(slot, _)| {
+                            Some((slot, colony_core::plot::suspect(&felt, &[slot])?))
+                        });
+                        commands.extend(
+                            thinks.map(|(slot, whom)| told_of(slot, chronicle::SUSPECTED, whom, 0)),
+                        );
+                    }
+                    Fate::Over => over = true,
+                }
+            }
+            plot.write(words);
+            commands.extend(over.then(|| PluginCommand::Remove {
+                entity: thing(who),
+                write: MeleeWrites::plot,
+            }));
+        }
+
         let mut by_it: BTreeMap<u32, Witness> = witnesses
             .entries()
             .map(|(slot, words)| (slot, Witness::read(words)))
@@ -555,7 +751,11 @@ impl CpuKernel for Fighting {
             let its = all.iter().filter(|(_, it)| on(it) && it.fight == id);
             let its: Vec<(u32, Fighter)> = its.map(|(&slot, &it)| (slot, it)).collect();
             let brawl = its.iter().any(|(_, it)| it.over != chronicle::ATTACKED);
-            let stand = |slot: u32| living.lives(slot) && (!brawl || able(slot));
+            // One struck in its sleep has a moment to wake (D-693).
+            let wakes = its
+                .iter()
+                .any(|(_, it)| it.over == chronicle::AMBUSHED && now.wrapping_sub(it.began) < 6);
+            let stand = |slot: u32| living.lives(slot) && (!brawl || wakes || able(slot));
             let meet = its.iter().any(|&(one, a)| {
                 its.iter().any(|&(other, b)| {
                     let near = apart(one, other).is_some_and(|it| it <= NEAR);
@@ -698,7 +898,7 @@ impl CpuKernel for Fighting {
             words.into_iter().for_each(|words| {
                 let had = Shove::read(words);
                 let (dx, dy) = (had.dx.saturating_add(by.0), had.dy.saturating_add(by.1));
-                Shove { dx, dy }.write(words);
+                Shove { dx, dy, ..had }.write(words);
             });
         };
 
@@ -725,6 +925,25 @@ impl CpuKernel for Fighting {
             .filter(|_| fights)
             .map(|it| (it.x, it.y, it.z))
             .collect();
+        // What is built where it stands, and what hangs or is spread out there,
+        // is no loose thing to knock about or snatch up (D-717).
+        let built = |item: u32| {
+            let columns = [
+                reading.door,
+                reading.bed,
+                reading.wall,
+                reading.torch,
+                reading.coffer,
+                reading.basin,
+                reading.pump,
+                reading.pipe,
+                reading.valve,
+                reading.workshop,
+            ];
+            let flat = reading.fitted.get(item).map(colony_core::Fitted::read);
+            columns.iter().any(|column| column.get(item).is_some())
+                || flat.is_some_and(|put| colony_core::fittings::lies_flat(put.fitting))
+        };
         let floor = |at: Spot| sight.as_ref().is_some_and(|sight| sight.floor(at));
         if let Some(sight) = sight.as_ref().filter(|_| !brawls.is_empty()) {
             for (who, _) in entries(reading.dwarf) {
@@ -948,7 +1167,7 @@ impl CpuKernel for Fighting {
                     let owner = reading.owner.get(item).map(Owner::read);
                     let may = owner.is_none_or(|it| it.by == Entity::NONE || it.by.slot == slot);
                     let one = catalogue.kind(item).map_or(0, |kind| catalogue.each(kind));
-                    loose && may && (HANDY.0..=HANDY.1).contains(&one)
+                    loose && may && !built(item) && (HANDY.0..=HANDY.1).contains(&one)
                 });
                 by.filter(|&item| {
                     place(item).is_some_and(|at| {
@@ -1178,7 +1397,7 @@ impl CpuKernel for Fighting {
                     continue;
                 };
                 let loose = links.of(item).is_some_and(|link| link.how == LOOSE);
-                if !loose || catalogue.weight(item) > KNOCKED {
+                if !loose || built(item) || catalogue.weight(item) > KNOCKED {
                     continue;
                 }
                 // Somewhere near that it can come to lie.

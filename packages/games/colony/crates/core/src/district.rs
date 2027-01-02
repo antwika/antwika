@@ -246,7 +246,7 @@ pub fn draw(paper: &Paper, ground: &Ground) -> BTreeMap<Square, u32> {
 /// The districts as the colony has them, by chunk: what each tile is laid
 /// out for.
 #[derive(Clone, Debug, Default)]
-pub struct Districts(BTreeMap<Spot, Vec<u32>>);
+pub struct Districts(pub BTreeMap<Spot, Vec<u32>>);
 
 impl Districts {
     /// Those of the column of `District`s.

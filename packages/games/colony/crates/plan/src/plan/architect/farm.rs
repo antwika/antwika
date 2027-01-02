@@ -1,11 +1,13 @@
 //! The colony's farms (D-511): below the surface nothing grows but on
 //! fertile soil, made of its waste on a heap, laid out and sown; so the
 //! architect lays out plots by where the colony eats, as many as it has
-//! soil for and mouths to feed.
+//! soil for and mouths to feed. Crops smell, so the plots keep well away from
+//! beds, homes, kitchens and where the dwarves throng (D-664), and those that
+//! such places have come to lie by are dug up again (see `tidy`).
 
 use super::super::*;
 use super::{Marks, Offer};
-use colony_core::district::FOOD;
+use colony_core::district::{FOOD, STORES};
 
 /// What the colony has to grow crops on, and what it asks of it.
 #[derive(Clone, Debug, Default)]
@@ -24,12 +26,86 @@ pub struct Farm {
     pub each: usize,
     pub worth: u32,
     pub apart: u32,
+    /// How far crops keep from beds, homes and kitchens, and from the tiles the
+    /// dwarves throng on, in tiles; and those tiles (D-664).
+    pub off: u32,
+    pub off_busy: u32,
+    pub busy: Vec<Spot>,
+}
+
+/// The tiles of level `z` the dwarves throng on (D-664): those walked `times`
+/// as much as its walked floor is on the whole.
+pub fn thronged(footfall: &[(Spot, Footfall)], z: i32, times: u64) -> Vec<Spot> {
+    let walked = || {
+        footfall
+            .iter()
+            .filter(|(at, tile)| at.2 == z && tile.steps > 0)
+    };
+    let all = walked().fold(0_u64, |sum, (_, tile)| {
+        sum.saturating_add(u64::from(tile.steps))
+    });
+    let many = u64::try_from(walked().count()).unwrap_or(u64::MAX);
+    let least = all.saturating_mul(times).checked_div(many).unwrap_or(0);
+    walked()
+        .filter(|(_, tile)| u64::from(tile.steps) >= least)
+        .map(|&(at, _)| at)
+        .collect()
+}
+
+/// How far `to` is from `from`, the more of across and down; none on another
+/// level.
+fn off((x, y, z): Spot, to: Spot) -> Option<u32> {
+    (to.2 == z).then(|| x.abs_diff(to.0).max(y.abs_diff(to.1)))
+}
+
+impl Farm {
+    /// How near a bed, a home or a kitchen a plot that stands there is moved, or
+    /// a dwarf lays out none for itself (D-664): less than where the architect
+    /// lays them out by a third, or they would be moved for ever.
+    pub fn too_near(&self) -> u32 {
+        self.off.saturating_mul(2).checked_div(3).unwrap_or(0)
+    }
 }
 
 impl Survey {
+    /// Whether nobody lives, cooks nor sleeps within `far` tiles of `at`, where
+    /// crops may smell as they like (D-664).
+    pub fn lonely(&self, at: Spot, far: u32) -> bool {
+        let kitchens = self
+            .shops
+            .iter()
+            .filter(|&&(number, _)| colony_core::district::of_workshop(number) == Some(FOOD));
+        let places = self.beds.iter().chain(kitchens.map(|(_, at)| at));
+        let mut near = places.filter_map(|&it| off(at, it));
+        let home = |&(x0, y0, x1, y1, z): &(i32, i32, i32, i32, i32)| {
+            off(at, (at.0.clamp(x0, x1), at.1.clamp(y0, y1), z))
+        };
+        !near.any(|it| it < far) && !self.rooms.iter().filter_map(home).any(|it| it < far)
+    }
+
+    /// Whether crops may be laid out at `at`: lonely, and off where the dwarves
+    /// throng.
+    pub fn airy(&self, at: Spot) -> bool {
+        let farm = &self.farm;
+        let thronged = || farm.busy.iter().filter_map(|&it| off(at, it));
+        self.lonely(at, farm.off) && !thronged().any(|it| it < farm.off_busy)
+    }
+
+    /// Where a room for crops is dug: out of the way, by the stores; with no such
+    /// place, if `anyhow`, where the colony eats.
+    pub fn plot_room(&self, anyhow: bool) -> Option<(Spot, Vec<Spot>)> {
+        let airy = |at: Spot| self.airy(at);
+        self.square_room_where(self.table, STORES, 0, &airy)
+            .or_else(|| {
+                anyhow
+                    .then(|| self.square_room(self.table, FOOD, 0))
+                    .flatten()
+            })
+    }
+
     /// Plots for the soil there is (D-511), while there are fewer than one
     /// for every `each` dwarves: on free floor beside those there are, or in
-    /// a room dug for them by where the colony eats. Each room of one crop,
+    /// a room dug for them out of the way. Each room of one crop,
     /// the next in turn.
     pub fn farm(&self, _: Spot) -> Vec<Offer> {
         let its = &self.farm;
@@ -58,13 +134,15 @@ impl Survey {
             .soils
             .iter()
             .flat_map(|&at| around(at))
-            .filter(|&at| bare(at) && !self.avenue(at) && self.past_line(at).is_some())
+            .filter(|&at| {
+                bare(at) && self.airy(at) && !self.avenue(at) && self.past_line(at).is_some()
+            })
             .collect();
         let laid = |at: Spot| (PLOT_MARK, crop, at);
         let marks: Marks = if beside.len() >= 2 {
             beside.into_iter().take(wanted).map(laid).collect()
         } else {
-            let Some((middle, gates)) = self.square_room(self.table, FOOD, 0) else {
+            let Some((middle, gates)) = self.plot_room(true) else {
                 return Vec::new();
             };
             let digs = square(middle, 1).chain(gates);
@@ -146,5 +224,44 @@ mod tests {
         assert!(plan.farm((0, 0, 0)).is_empty());
         plan.farm.crops.clear();
         assert!(plan.farm((0, 0, 0)).is_empty());
+    }
+
+    #[test]
+    fn plots_keep_off_where_anybody_lives_cooks_or_throngs() {
+        // D-664: a bed at the west end of the hall, a kitchen in its middle.
+        let mut plan = hall();
+        plan.beds = vec![(2, 5, 0)];
+        plan.farm.off = 4;
+        plan.farm.off_busy = 2;
+        let airy = |plan: &Survey| {
+            (1..14)
+                .filter(|&x| plan.airy((x, 5, 0)))
+                .collect::<Vec<i32>>()
+        };
+        assert_eq!(airy(&plan), (6..14).collect::<Vec<i32>>());
+        plan.rooms = vec![(12, 4, 13, 6, 0)];
+        assert_eq!(airy(&plan), [6, 7, 8]);
+        plan.farm.busy = vec![(6, 5, 0), (13, 5, 1)];
+        assert_eq!(airy(&plan), [8], "not on another level");
+        let kitchen = colony_core::content::workshops::KITCHEN;
+        plan.shops = vec![(kitchen, (9, 5, 0))];
+        assert!(airy(&plan).is_empty());
+        // The busiest of a level: thrice what is walked there on the whole.
+        let step = |x, steps| {
+            let tile = Footfall {
+                steps,
+                ..Footfall::default()
+            };
+            ((x, 5, 0), tile)
+        };
+        let walked = [
+            step(1, 10),
+            step(2, 10),
+            step(3, 10),
+            step(4, 90),
+            step(5, 0),
+        ];
+        assert_eq!(thronged(&walked, 0, 3), [(4, 5, 0)]);
+        assert!(thronged(&walked, 1, 3).is_empty());
     }
 }

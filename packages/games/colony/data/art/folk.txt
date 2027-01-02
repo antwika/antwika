@@ -32,3 +32,15 @@ tortoise 5 0
   figure: tortoise stand 0 7 in green wood red straw linen
 troll 6 0
   figure: troll stand 0 0 in stone green wood fire linen coal
+# What lives on the land above (D-663), a hare, a fox and a bear; and two more
+# of the caverns, a lamp moth and a rock crab.
+hare 0 1
+  figure: hare stand 0 7 in fleece linen brown skin
+fox 1 1
+  figure: fox stand 0 7 in rust straw linen coal
+bear 2 1
+  figure: bear stand 0 7 in wood boot leather coal
+moth 3 1
+  figure: moth stand 0 1 in linen stone gold coal
+crab 4 1
+  figure: crab stand 0 7 in stone green skin rust linen

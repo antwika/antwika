@@ -20,7 +20,7 @@ impl Scene {
                 &format!("Int({value})"),
             )
         };
-        let none = ["stalker", "tortoise", "troll"]
+        let none = ["stalker", "tortoise", "troll", "moth", "crab"]
             .into_iter()
             .fold(self, |scene, one| told(scene, one, "odds", 0));
         [("odds", 1000), ("low", 0), ("least", many), ("most", many)]
@@ -33,7 +33,7 @@ impl Scene {
 
 impl Scene {
     /// The lair with a hollow under it, and a stair to that by the dwarves.
-    fn hollowed(self) -> Self {
+    pub(super) fn hollowed(self) -> Self {
         let scene = self.work_add(
             r#"(id: "stair", at: (2, 7), components: {"Stair": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#,
         );
@@ -197,4 +197,135 @@ fn one_dead_on_another_level_is_gone_down_to_and_laid_to_rest() {
     assert!(down, "it goes down to it");
     let (_, laid) = scene.play_until(900, |world| at(world, body) == (3, 8, 1));
     assert!(laid, "it lies in its grave");
+}
+
+impl Scene {
+    /// The land above with only `breeds` coming to it, each sure to.
+    fn roamed(self, breeds: &[&str]) -> Self {
+        let odds = |scene: Self, breed: &str| {
+            let sure = if breeds.contains(&breed) { 1000 } else { 0 };
+            let breed = format!("breed-{breed}");
+            scene.with(&breed, "Breed", "odds", &format!("Int({sure})"))
+        };
+        ["hare", "fox", "bear"].into_iter().fold(self, odds)
+    }
+
+    /// The scene with its seasons so many ticks each.
+    fn seasons(self, lasts: u32) -> Self {
+        let sky = r#""sky": 1"#;
+        assert!(self.0.contains(sky));
+        Self(
+            self.0
+                .replacen(sky, &format!(r#"{sky}, "season_lasts": {lasts}"#), 1),
+        )
+    }
+}
+
+/// Where each creature is, and what it is.
+fn about(world: &World) -> Vec<(u32, u32, (i32, i32))> {
+    let all = beasts(world).into_iter().filter_map(|(slot, _)| {
+        let walker = value(world, "Walker", slot)?;
+        let at = (walker[0].cast_signed(), walker[1].cast_signed());
+        Some((value(world, "Species", slot)?[0], slot, at))
+    });
+    all.collect()
+}
+
+#[test]
+fn the_seasons_come_round_and_winter_freezes_the_pools() {
+    // D-662: told on an entity of its own; ice while it is winter, no longer.
+    let scene = Scene::new("camp").seasons(40);
+    let iced = |world: &World| values(world, "Ice").len();
+    let season = |world: &World| values(world, "Season").remove(0).1;
+    let [spring, winter, again] = [20, 125, 165].map(|ticks| scene.play(ticks));
+    assert_eq!((season(&spring)[0], iced(&spring)), (0, 0));
+    assert!(season(&winter)[0] == 3 && iced(&winter) > 0);
+    assert_eq!((season(&again)[0], iced(&again)), (0, 0));
+    // The first comes after none, and is all there; the next spring comes slowly.
+    assert_eq!((season(&spring)[1], season(&again)[1]), (100, 0));
+}
+
+#[test]
+fn winter_in_the_open_sinks_a_dwarf_as_no_summer_does() {
+    // D-662: the same camp, left standing, in a winter and with no seasons.
+    let mood = |lasts: u32| {
+        let world = Scene::new("camp").seasons(lasts).play_with(600, &["feel"]);
+        let moods = values(&world, "Mood").into_iter();
+        moods
+            .map(|(_, mood)| i64::from(mood[0].cast_signed()))
+            .sum::<i64>()
+    };
+    // A season of 150 ticks: winter from tick 450 to 600.
+    assert!(mood(150) < mood(0), "{} {}", mood(150), mood(0));
+}
+
+#[test]
+fn hares_wander_in_and_bolt_from_dwarves_and_foxes_run_after_them() {
+    // D-663: over the edge of the land, none in winter.
+    let scene = Scene::new("camp").roamed(&["hare", "fox"]);
+    assert!(beasts(&scene.clone().seasons(300).play(905)).is_empty());
+    let world = scene.play(905);
+    let there = about(&world);
+    let [hare, fox] = [5, 6].map(|of| there.iter().find(|it| it.0 == of).unwrap().1);
+    let (width, height) = (40, 30);
+    for &(.., (x, y)) in &there {
+        let in_from = x.min(y).min(width - 1 - x).min(height - 1 - y);
+        assert!(in_from <= 3, "over the edge: {x}, {y}");
+    }
+    // With a fox by it, the hare is off; with a hare by it, the fox is after it.
+    let prowl = word("tasks", "prowl");
+    let (_, off) = scene.play_until(3000, |world| {
+        let mind = |slot| value(world, "Mind", slot).is_some_and(|mind| mind[0] == prowl);
+        let at = |slot| {
+            about(world)
+                .into_iter()
+                .find(|it| it.1 == slot)
+                .map(|it| it.2)
+        };
+        let near = at(hare)
+            .zip(at(fox))
+            .is_some_and(|((x, y), (fx, fy))| x.abs_diff(fx).max(y.abs_diff(fy)) <= 4);
+        near && mind(hare) && mind(fox)
+    });
+    assert!(off, "they meet");
+}
+
+#[test]
+fn a_bear_sleeps_the_winter_through() {
+    // D-663: come in spring, asleep by winter whatever its rest.
+    let scene = Scene::new("camp").roamed(&["bear"]).seasons(1000);
+    let world = scene.play(905);
+    let bear = about(&world)[0].1;
+    let world = scene.play(3300);
+    let task = value(&world, "Mind", bear).unwrap()[0];
+    assert_eq!(task, word("tasks", "sleep"));
+}
+
+#[test]
+fn moths_come_to_a_light_and_a_crab_sits_till_one_is_by_it() {
+    // D-663: two moths, and a torch in the middle of the hall, or one of the trees
+    // that glow.
+    let torch = r#"(id: "torch", at: (9, 5), components: {"Torch": {}, "Light": {"radius": Int(5), "fuel": Int(9000), "most": Int(9000)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let lit = Scene::new("lair").dens("moth", 2).work_add(torch);
+    let (_, drawn) = lit.play_until(2000, |world| {
+        let lights: Vec<(i32, i32)> = values(world, "Light")
+            .into_iter()
+            .filter_map(|(slot, _)| value(world, "Tile", slot))
+            .map(|tile| (tile[0].cast_signed(), tile[1].cast_signed()))
+            .collect();
+        let by = |&(.., (x, y)): &(u32, u32, (i32, i32))| {
+            let near = |&(lx, ly): &(i32, i32)| x.abs_diff(lx).max(y.abs_diff(ly)) <= 1;
+            lights.iter().any(near)
+        };
+        let moths = about(world);
+        world.tick() > 600 && moths.len() == 2 && moths.iter().all(by)
+    });
+    assert!(drawn, "both by a light");
+    let scene = Scene::new("lair").dens("crab", 1);
+    let crab = |world: &World| about(world).first().map(|it| it.2);
+    let (one, later) = (scene.play(60), scene.play(200));
+    assert!(
+        crab(&one).is_some() && crab(&one) == crab(&later),
+        "it sits"
+    );
 }

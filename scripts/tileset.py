@@ -823,6 +823,13 @@ TILE_KEYS = re.compile(r'\b(?:on|off|tile|draws|north|east|west|south|below):\s*
 TILE_LISTS = re.compile(r'\bvalues:\s*\[([^\]]*)\]')
 
 
+def frozen(pixel):
+    """A pixel of water as ice."""
+    red, green, blue, solid = pixel
+    light = (red + green + blue) / 3
+    return tuple(min(255, round(base + light * 0.35)) for base in (150, 176, 196)) + (solid,)
+
+
 def art_tileset(folder, text, groups):
     """The tiles of a game with art in `folder` (D-241, D-243), every one
     drawn from its sheets, for its appearance's `text`: "empty", every tile its appearance's tile rules name, by
@@ -837,6 +844,9 @@ def art_tileset(folder, text, groups):
     named that the art does not draw is an error, as one way to draw a
     tile is all there is."""
     drawn, families = sprites.atlas_tiles(folder)
+    # A pool frozen over (D-662) is its water, paler, with snow up to its edge.
+    if "water" in drawn:
+        drawn["ice"] = [[frozen(pixel) for pixel in row] for row in drawn["water"]]
     rules = text[text.index("tiles: ["):text.index("inspect:")] if "inspect:" in text else text
     named = TILE_KEYS.findall(rules)
     for values in TILE_LISTS.findall(rules[:rules.index("terrain: [")] if "terrain: [" in rules else rules):

@@ -650,6 +650,28 @@ fn rock_dug_out_leaves_no_smooth_face_behind_to_keep_a_door_from_its_place() {
 }
 
 #[test]
+fn a_mason_with_no_pack_clears_the_site_of_what_lies_there() {
+    // D-709: the blocks for a wall in its hand, as it has no pack, and a stone where
+    // that is to stand. Before, it stood there with them, all but done, without end:
+    // it would put them in its pack before anything else.
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(&marked("wall-a", 6, (19, 15)))
+        .work_add(&left_at("stone", "stone", (19, 15)));
+    let scene = ["backpack-0", "backpack-1"]
+        .into_iter()
+        .fold(scene, |scene, pack| {
+            // What was in it lies about.
+            let inside = format!(r#""to": Signal(Entity("{pack}")), "how": Int({INSIDE})"#);
+            let loose = format!(r#""to": Signal(None), "how": Int({LOOSE})"#);
+            Scene(scene.without(pack).0.replace(&inside, &loose))
+        });
+    let (world, built) = scene.play_until(1200, |world| !values(world, "Wall").is_empty());
+    assert!(built);
+    assert!(!lies_at(&world, kind_number("stone"), [19, 15]));
+}
+
+#[test]
 fn what_was_to_stand_in_the_bay_of_a_workshop_built_since_is_withdrawn() {
     // D-496: a torch marked in the bay of the mason's bench, where it may
     // never stand (D-405): the plan rubs the mark out. Before, a mason

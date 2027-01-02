@@ -59,7 +59,7 @@
     </style>
   </head>
   <body>
-    <p class="mouse">Drag or arrows to pan · wheel or +/- to zoom · Home to fit · Space to pause · . to step · [ ] speed · F5 save · F9 load · F10 replay</p>
+    <p class="mouse" id="mouse">Drag or arrows to pan · wheel or +/- to zoom · Home to fit · Space to pause · . to step · [ ] speed · F5 save · F9 load · F10 replay</p>
     <div id="touch">
       <div id="shade" hidden></div>
       <div id="menu" role="menu" hidden></div>
@@ -67,7 +67,7 @@
       <div class="row" id="row"></div>
     </div>
     <script type="module">
-      import init, { lit, pad, press } from "./antwika_web.js";
+      import init, { lit, pad, press, said, spoken } from "./antwika_web.js";
       // Threads need headers the server may not send: sw.js puts them on,
       // from the page's next load on, which is right away, once (D-480).
       // A scene played back needs none. Whatever goes wrong, the page
@@ -90,7 +90,7 @@
       shade.addEventListener("pointerdown", (event) => { event.preventDefault(); open(false); });
       // What stays of use pressed again and again leaves the menu open.
       const again = new Set(["[", "]", ".", "+", "-"]);
-      const made = [];
+      let made = [];
       const button = (label, box) => {
         const node = document.createElement("button");
         const [sign, word] = label.split("|");
@@ -150,21 +150,31 @@
           });
           made.push({ node, key, place });
         }
-        const node = button("☰|menu", at("row"));
+        const node = button("☰|" + said("menu"), at("row"));
         node.addEventListener("click", () => open(menu.hidden));
       };
       // The buttons once there is a game, a scene's fetched first; then
       // each lit, or shown, as the game is.
       let told = null;
+      let language = "";
+      const hint = at("mouse").textContent;
       const follow = () => {
-        if (!made.length) {
-          const keys = pad();
-          if (keys.length) build(keys);
+        // Once there is a game, and anew in another language (D-710).
+        if (spoken() && spoken() !== language) {
+          language = spoken();
+          document.documentElement.lang = language;
+          at("mouse").textContent = said(hint);
+          made = [];
+          told = null;
+          for (const box of [at("play"), at("row"), menu]) box.replaceChildren();
+          build(pad());
         }
         const now = lit();
         if (made.length && now.join() !== told) {
           told = now.join();
           const on = new Set(now);
+          // The channel has words of its own where the hint is.
+          at("mouse").style.display = on.has("c") ? "none" : "";
           for (const { node, key, place } of made) {
             node.classList.toggle("lit", on.has(key));
             if (place === "looking") node.hidden = !on.has("looking");
@@ -172,7 +182,7 @@
             if (key === "b" && place === "looking") node.disabled = !on.has("back");
             if (key === "Space" && node.firstElementChild) {
               node.firstElementChild.textContent = on.has("Space") ? "▶" : "❙❙";
-              node.lastElementChild.textContent = on.has("Space") ? "play" : "pause";
+              node.lastElementChild.textContent = said(on.has("Space") ? "play" : "pause");
             }
           }
         }

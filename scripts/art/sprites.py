@@ -633,7 +633,9 @@ class Family:
     """Tiles the renderer picks by their neighbours, `{name}-{mask}-{variant}`:
     which neighbours give a sprite a side (`open`: those not set; `set`:
     those set), the sides its sprites draw, and the sprite of each variant;
-    and whether corners are laid over it where three tiles at one are set."""
+    and whether corners are laid over it where three tiles at one are set.
+    One that draws no sides is alike under every mask, and has tiles for the
+    mask 0 alone (D-706)."""
 
     def __init__(self, name, sides, draws, patterns, where, corners=False):
         self.corners = corners
@@ -647,7 +649,7 @@ class Family:
     def tiles(self):
         """Each of the family's tiles, by mask then variant: its name, the
         sprite that draws it, and those laid over that."""
-        for mask in range(256 if self.corners else 16):
+        for mask in range(256 if self.corners else 16 if self.draws else 1):
             over = [(corner, both) for corner, bit, both in CORNERS if mask & bit]
             if any(mask & both != both for _, both in over):
                 continue
@@ -655,6 +657,13 @@ class Family:
             for variant, pattern in enumerate(self.patterns):
                 corners = tuple(f"{self.patterns[0]}-corner-{corner}" for corner, _ in over)
                 yield f"{self.name}-{mask}-{variant}", f"{pattern}-{sides}" if sides else pattern, corners
+
+
+def counted(pattern):
+    """The patterns `pattern` stands for: `floor.0..63` for `floor.0` to
+    `floor.63`, the tiles of a picture of several cells; else itself."""
+    found = re.fullmatch(r"(.+\.)(\d+)\.\.(\d+)", pattern)
+    return [f"{found[1]}{k}" for k in range(int(found[2]), int(found[3]) + 1)] if found else [pattern]
 
 
 def load_families(art=ART):
@@ -675,11 +684,12 @@ def load_families(art=ART):
             if sides not in ("open", "set"):
                 raise ArtError(f"{where}: sides are `open` or `set`, not {sides!r}")
             corners = draws.endswith("+")
-            draws = draws.removesuffix("+")
+            draws = "" if draws == "-" else draws.removesuffix("+")
+            patterns = [each for pattern in patterns for each in counted(pattern)]
             if corners and sides != "set":
                 raise ArtError(f"{where}: only a family whose sides are `set` has corners")
             if draws != "".join(s for s in SIDES if s in draws) or len(set(draws)) != len(draws):
-                raise ArtError(f"{where}: draws is some of {SIDES!r}, in that order, not {draws!r}")
+                raise ArtError(f"{where}: draws is `-` or some of {SIDES!r}, in that order, not {draws!r}")
             if math.isqrt(len(patterns)) ** 2 != len(patterns):
                 raise ArtError(f"{where}: {len(patterns)} patterns are not a square of a period")
             families.append(Family(name, sides, draws, patterns, where, corners))

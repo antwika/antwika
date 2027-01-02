@@ -30,4 +30,4 @@ mkdir -p target
   fi
 ) 9> target/worlds.lock
 [ "${BUILD:-1}" = 0 ] || cargo build --release -p antwika-cli --example look >&2
-tail -n +1 -f "$DIR/look.in" | ./target/release/examples/look > "$DIR/look.out" 2>&1
+tail -n +1 -f "$DIR/look.in" | "${CARGO_TARGET_DIR:-./target}"/release/examples/look > "$DIR/look.out" 2>&1

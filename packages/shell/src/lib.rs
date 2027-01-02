@@ -7,8 +7,10 @@
 #![forbid(unsafe_code)]
 
 mod ahead;
+mod brawl;
 mod broadcast;
 mod burst;
+mod callouts;
 mod card;
 mod controls;
 mod deeper;
@@ -17,6 +19,7 @@ mod report;
 mod screen;
 mod session;
 mod sheet;
+mod sound;
 mod ui;
 mod variety;
 mod vary;
@@ -36,8 +39,9 @@ pub use sheet::{
     Carrier, Line, board, brief, frame, inventory, lights, paint, panel, pick, pick_all,
     pick_drawn, place, sheet, status,
 };
+pub use sound::{RATE, Sound};
 pub use ui::{HELP, Open, TOUCH_HELP, Ui};
-pub use view::{Assets, View, load_assets, opening, screenshot, televised};
+pub use view::{Assets, View, Words, load_assets, opening, screenshot, televised};
 pub use watch::{Effect, Fired, Trigger, Watch, Watcher};
 
 /// The size and framing of a screenshot, and what it shows over the

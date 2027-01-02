@@ -143,6 +143,16 @@ impl CpuKernel for Injure {
         // Out of which part of whom the wounds that bleed take, and what this
         // tick and the one before: they add up.
         let mut drained: BTreeMap<u32, (u32, u32, u32)> = BTreeMap::new();
+        // The bones broken (D-694): a foot under a broken shin bears nothing.
+        let broken: BTreeSet<u32> = wounds
+            .entries()
+            .filter(|(_, words)| Wound::read(words).kind == BROKEN)
+            .map(|(part, _)| part)
+            .collect();
+        let shin_broken = |foot: u32| {
+            let on = links.of(foot).map(|link| link.to.slot);
+            on.is_some_and(|on| broken.contains(&on))
+        };
         for (part, words) in wounds.entries() {
             wounded.insert(part);
             let mut wound = Wound::read(words);
@@ -260,6 +270,7 @@ impl CpuKernel for Injure {
             // And an aching one, till it is eased (D-536).
             let bad = wound.kind == BROKEN || (wound.kind == ACHE && !wound.tended);
             let foot = reading.foot.get(part).is_some();
+            let under = foot && shin_broken(part);
             // Or for good, if it is the one that is lost (D-620): the other is not
             // lame then.
             let parts = links.parts_of(body);
@@ -267,7 +278,7 @@ impl CpuKernel for Injure {
                 .iter()
                 .any(|it| *it != part && lames.slots.binary_search(it).is_ok());
             let lost = value_mut(maimeds, body).is_some_and(|words| Maimed::read(words).foot);
-            let lame = foot && ((bad && wound.left > 0) || (lost && !other));
+            let lame = foot && ((bad && wound.left > 0) || under || (lost && !other));
             if lame != lames.slots.binary_search(&part).is_ok() {
                 commands.push(if lame {
                     PluginCommand::Insert {
@@ -283,6 +294,30 @@ impl CpuKernel for Injure {
                 });
             }
             wound.write(words);
+        }
+        // And each foot with no wound of its own, by its shin alone.
+        for &foot in reading.foot.slots {
+            let body = links.body(foot).unwrap_or(foot);
+            let is = lames.slots.binary_search(&foot).is_ok();
+            let entity = entity(generations, foot);
+            let write = InjuryWrites::lame;
+            if wounded.contains(&foot) || is == shin_broken(foot) {
+                continue;
+            }
+            let lost = value_mut(maimeds, body).is_some_and(|words| Maimed::read(words).foot);
+            let parts = links.parts_of(body);
+            let mut others = parts.iter().filter(|&&it| it != foot);
+            let other = others.any(|it| lames.slots.binary_search(it).is_ok());
+            if !is {
+                let value = Vec::new();
+                commands.push(PluginCommand::Insert {
+                    entity,
+                    write,
+                    value,
+                });
+            } else if !lost || other {
+                commands.push(PluginCommand::Remove { entity, write });
+            }
         }
         // What bleeds does not mend: the point that would come back as this
         // lands, the next tick, is taken too. And the last of it is told of; what

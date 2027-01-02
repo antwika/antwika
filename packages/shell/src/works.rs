@@ -341,7 +341,6 @@ fn mind(eyes: &Eyes<'_>, last: Entity, lot: usize) -> Option<Insight> {
         ("rules", mind.rules.to_string()),
         ("senses", mind.senses.to_string()),
         ("first", first.1.clone()),
-        ("score", first.2.to_string()),
     ];
     page(eyes, (About::Mind, who), "mind", lot, &with, |title| {
         Card::Mind { title, mind }
@@ -383,7 +382,7 @@ fn ports(eyes: &Eyes<'_>, _: Entity, lot: usize) -> Option<Insight> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::broadcast::Director;
     use antwika_domain::command::Command;
@@ -407,7 +406,7 @@ mod tests {
     }
 
     /// The colony some ticks in, and how it looks.
-    fn colony() -> (World, crate::Assets) {
+    pub(crate) fn colony() -> (World, crate::Assets) {
         let dir = tempfile::tempdir().unwrap();
         let host = antwika_host_static::StaticHost::new()
             .with("common_systems", common_systems::descriptor)
@@ -428,13 +427,13 @@ mod tests {
         (session.world().clone(), assets)
     }
 
-    fn looking<'a>(world: &'a World, assets: &'a crate::Assets) -> Eyes<'a> {
+    pub(crate) fn looking<'a>(world: &'a World, assets: &'a crate::Assets) -> Eyes<'a> {
         let inspect = assets.appearance.inspect.as_ref();
         crate::eyes(world, inspect, &assets.appearance.position).unwrap()
     }
 
     /// Has `who` of `world` hold `fields` of `component`.
-    fn set(world: &mut World, who: Entity, component: &str, fields: &[(&str, i32)]) {
+    pub(crate) fn set(world: &mut World, who: Entity, component: &str, fields: &[(&str, i32)]) {
         let id = world.component_id(component).unwrap();
         let schema = world.schemas()[id as usize].clone();
         let was = world.set(id).unwrap().get(who.slot);

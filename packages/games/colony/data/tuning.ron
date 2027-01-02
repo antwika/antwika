@@ -13,6 +13,20 @@
     // settings, as it says its size; the colony's does, a scene's cavern
     // does not.
     "sky": 0,
+    // The seasons under the open sky (D-662), spring first: the ticks each
+    // lasts, ten minutes, none at all at 0; the ticks its colours take to
+    // come; and, in hundredths of an even season's, how fast trees grow, how
+    // much fruit they drop, and how much comes up of itself. The first winter comes after half an hour,
+    // when the colony has plots and stores below.
+    "season_lasts": 9000, "season_comes": 1500,
+    "grows_spring": 150, "grows_summer": 130, "grows_autumn": 60, "grows_winter": 0,
+    "fruits_spring": 60, "fruits_summer": 100, "fruits_autumn": 100, "fruits_winter": 0,
+    "sprouts_spring": 140, "sprouts_summer": 100, "sprouts_autumn": 160, "sprouts_winter": 10,
+    // Winter's cold: what it sinks one awake or asleep in the open every
+    // `cold_every` ticks; the walk, in a score, one would sooner make than go
+    // out in it; and the things worn that keep all of it out. And what a pool
+    // frozen over weighs against one that is not.
+    "cold": -1, "cold_every": 6, "cold_shy": 80, "warm_worn": 4, "ice_shy": 60,
     // What a dwarf is doing already counts this much more (D-131); a tile
     // of walk weighs `distance` in a score.
     "inertia": 100, "distance": 4,
@@ -282,6 +296,13 @@
     // A creature's want to go about its cavern (D-538), somewhere else in it
     // every so many ticks.
     "prowl_want": 160, "prowl_spell": 450,
+    // A timid creature's want to be off from who comes near, and how many tiles
+    // it bolts; a fox's to chase one; a moth's to be by a light; and a bear's to
+    // sleep the winter (D-663).
+    "bolt_want": 1500, "bolt_far": 7, "chase_want": 300, "glow_want": 400, "den_want": 3000,
+    // One that sees no farther than this goes by what it sees alone, and never
+    // by the scent: it minds its own business till one is upon it.
+    "scents_from": 4,
     // A fierce creature catches the scent of whoever is in its cavern in one
     // spell of so many ticks in so many.
     "scent_spell": 900, "scent_odds": 3,
@@ -314,8 +335,10 @@
     "blood_care": 400, "scrub_left": 1200,
     // A dwarf stained by `wash_from` thousandths thinks of washing, which weighs
     // `wash_want` of one stained all over (D-644): below a trade's own work, so
-    // it is done between jobs, by one covered in blood before much else.
-    "wash_from": 350, "wash_want": 450,
+    // it is done between jobs, but from some 650, covered in it, before that
+    // (D-697). One stained by `wipe_from` wipes itself where it is, if water is
+    // farther off than `wipe_shy` weighs.
+    "wash_from": 280, "wash_want": 850, "wipe_from": 400, "wipe_shy": 200,
     // The architect wants to draft `draft_eager` more than other work, as
     // the miners' work waits on its plan (D-446).
     "draft_eager": 200,

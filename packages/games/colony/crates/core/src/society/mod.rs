@@ -79,6 +79,7 @@ antwika_abi::reads! {
         water: crate::Water,
         buried: crate::Buried,
         note: crate::Note,
+        species: crate::Species,
     }
 }
 

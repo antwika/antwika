@@ -106,5 +106,8 @@
         // Away from where it fought, and from whom (D-660): no rule leads here, it
         // does so of itself as a fight is over.
         (name: "leave", doing: "keeping away from", look: "dwarf-walk", work: false),
+        // Up behind one it means to kill, that is alone (D-693): no rule leads here
+        // either.
+        (name: "creep", doing: "creeping up on", look: "dwarf-walk", work: false),
     ],
 )

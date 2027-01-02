@@ -6,11 +6,12 @@ use super::toy::{self, BOX, GOLD, TRACE};
 use super::{BAD, FAINT, Faces, GOOD, INK, Look, eased_in, face, popped, rimmed, wide};
 use antwika_gui::{CELL, Rect, wrap};
 use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::tongue::fill;
 
 /// `text` no longer than fits in `room` at `scale`.
 fn cut(text: &str, room: f32, scale: f32) -> String {
     let fits = (room / (CELL.0 * scale)).floor().max(1.0) as usize;
-    text.chars().take(fits).collect()
+    antwika_gui::cut(text, fits)
 }
 
 /// One out of many, in large under a glass that closes in on it, and its facts.
@@ -92,8 +93,13 @@ pub(super) fn estate(
     face(overlay, faces, who, "", at, size, k, (age, 0.2));
     let left = area.x + size + 10.0 * k;
     let counted = (total as f32 * eased_in(age, 0.5, 1.4)).round() as i64;
-    overlay.text((left, area.y), k * 1.7, GOLD, &format!("{counted} coins"));
-    overlay.text((left, area.y + 16.0 * k), k, INK, standing);
+    overlay.text(
+        (left, area.y),
+        k * 1.7,
+        GOLD,
+        &fill("{count} coins", &[("count", &counted.to_string())]),
+    );
+    overlay.text((left, area.y + 17.8 * k), k, INK, standing);
     // From the poorest to the richest, and where it stands.
     let (bar, y) = (area.x + area.w - left, area.y + 28.0 * k);
     overlay.fill((left, y), (bar, 4.0 * k), TRACE);
@@ -137,12 +143,73 @@ pub(super) fn estate(
     }
 }
 
-/// A fight, blow by blow: each of the two, how often it struck and how hard, and
-/// what it has to show for it.
+/// All who were in a fight, by sides (D-687): face by face, those who came into it
+/// after with a mark.
+pub(super) fn sides(
+    overlay: &mut Overlay,
+    sides: &[Vec<(u32, String, bool)>; 2],
+    area: Rect,
+    k: f32,
+    age: f32,
+    faces: Faces<'_>,
+) {
+    let half = area.w / 2.0;
+    let across = (half / (48.0 * k)).floor().clamp(1.0, 3.0) as usize;
+    let most = sides.iter().map(Vec::len).max().unwrap_or(1);
+    let down = most.div_ceil(across).clamp(1, SIDES);
+    let each = (half / across as f32, (area.h / down as f32).min(56.0 * k));
+    let size = (each.0 * 0.8).min(each.1 - 19.0 * k);
+    for (side, all) in sides.iter().enumerate() {
+        let left = area.x + half * side as f32;
+        // As many as there is room for, and how many more.
+        let room = across * down;
+        let shown = if all.len() > room {
+            room - 1
+        } else {
+            all.len()
+        };
+        for (nth, (who, name, late)) in all.iter().take(shown).enumerate() {
+            let at = (
+                left + (nth % across) as f32 * each.0 + each.0 / 2.0,
+                area.y + (nth / across) as f32 * each.1 + size * 0.55,
+            );
+            // Those who came after, after.
+            let after = 0.2 + nth as f32 * 0.12 + if *late { 1.2 } else { 0.0 };
+            let name = cut(name, each.0, k);
+            face(overlay, faces, *who, &name, at, size, k, (age, after));
+            if *late && age > after {
+                let at = (at.0 + size * 0.4, at.1 - size * 0.5);
+                rimmed(
+                    overlay,
+                    at,
+                    1.6 * k * popped(age, after).max(0.05),
+                    GOLD,
+                    "+",
+                );
+            }
+        }
+        if shown < all.len() && age > 1.0 {
+            let at = (
+                left + (shown % across) as f32 * each.0 + each.0 / 2.0,
+                area.y + (shown / across) as f32 * each.1 + size * 0.4,
+            );
+            let more = format!("+{}", all.len() - shown);
+            rimmed(overlay, at, 1.8 * k, INK, &more);
+        }
+    }
+    let high = (area.h - 4.0 * k) * eased_in(age, 0.1, 0.5);
+    overlay.fill((area.x + half - 0.5 * k, area.y), (k, high), FAINT);
+}
+
+/// How many rows of faces a side has at the most.
+pub(super) const SIDES: usize = 3;
+
+/// A fight, blow by blow: the first of each side, how often that side struck, and how
+/// much of all the harm there was it did.
 #[allow(clippy::type_complexity)]
 pub(super) fn fight(
     overlay: &mut Overlay,
-    (pair, struck, harm, wounds): (&[(u32, String); 2], [i64; 2], [i64; 2], &[Vec<String>; 2]),
+    (pair, struck, harm, labels): (&[(u32, String); 2], [i64; 2], [i64; 2], &[String; 2]),
     area: Rect,
     k: f32,
     age: f32,
@@ -150,13 +217,8 @@ pub(super) fn fight(
 ) {
     let half = area.w / 2.0;
     let size = (area.h * 0.34).min(half * 0.6).min(52.0 * k);
-    let most = struck
-        .iter()
-        .chain(&harm)
-        .copied()
-        .max()
-        .unwrap_or(1)
-        .max(1) as f32;
+    // Each of what there was of it in all: a bare number of harm says nothing (D-686).
+    let of = |all: [i64; 2]| (all[0] + all[1]).max(1) as f32;
     // They shake as the blows are counted.
     let count = eased_in(age, 0.9, 1.6);
     let shiver = if (0.9..2.5).contains(&age) {
@@ -180,23 +242,28 @@ pub(super) fn fight(
         );
         let mut y = area.y + size + 18.0 * k;
         let room = half - 12.0 * k;
-        for (label, value, ink) in [("blows", struck[nth], INK), ("harm done", harm[nth], BAD)] {
-            let shown = (value as f32 * count).round() as i64;
+        let (blows, harmed) = (struck[nth] as f32, harm[nth] as f32 / of(harm));
+        for (label, told, share, ink) in [
+            (
+                &labels[0],
+                format!("{:.0}", blows * count),
+                blows / of(struck),
+                INK,
+            ),
+            (
+                &labels[1],
+                format!("{:.0}%", harmed * 100.0 * count),
+                harmed,
+                BAD,
+            ),
+        ] {
             overlay.text((left + 4.0 * k, y), k, FAINT, label);
-            let told = shown.to_string();
             overlay.text((left + room - wide(&told, k), y), k, ink, &told);
             y += 9.0 * k;
             overlay.fill((left + 4.0 * k, y), (room, 5.0 * k), TRACE);
-            let long = room * value as f32 / most * count;
+            let long = room * share * count;
             toy::bar(overlay, (left + 4.0 * k, y), (long, 5.0 * k), ink, (k, age));
             y += 11.0 * k;
-        }
-        let dressed = (age - 2.6) / 0.3;
-        for (row, wound) in wounds[nth].iter().enumerate() {
-            if dressed > row as f32 && y + 8.0 * k < area.y + area.h {
-                overlay.text((left + 4.0 * k, y), k, BAD, &cut(wound, room, k));
-                y += 11.0 * k;
-            }
         }
     }
     // Who had the worst of it is patched up.
@@ -243,7 +310,7 @@ pub(super) fn choice(
         let won = nth == 0 && age > 1.4;
         let ink = if won { GOOD } else { FAINT };
         overlay.text((area.x, y), k * 1.2, if won { INK } else { FAINT }, name);
-        let told = (*score as f32 * grown).round().to_string();
+        let told = format!("{:.0}%", (*score).max(0) as f32 / most * 100.0 * grown);
         let right = area.x + area.w - wide(&told, k * 1.2);
         overlay.text((right, y), k * 1.2, ink, &told);
         let y = y + 11.0 * k;

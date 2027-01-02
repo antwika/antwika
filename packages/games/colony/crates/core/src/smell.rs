@@ -23,6 +23,7 @@ antwika_abi::reads! {
         vital: crate::Vital,
         blood: crate::Blood,
         buried: crate::Buried,
+        soil: crate::Soil,
     }
 }
 

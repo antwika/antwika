@@ -310,6 +310,24 @@ pub fn cells(text: &str) -> usize {
     text.chars().map(across).sum()
 }
 
+/// As much of `text` as there is room for in `columns` cells.
+#[must_use]
+pub fn cut(text: &str, columns: usize) -> String {
+    let mut left = columns;
+    let fits = text.chars().take_while(|it| {
+        let wide = across(*it);
+        let fits = wide <= left;
+        left = left.saturating_sub(wide);
+        fits
+    });
+    fits.collect()
+}
+
+/// `text` and as many spaces as make it `columns` cells wide.
+fn padded(text: &str, columns: usize) -> String {
+    format!("{text}{}", " ".repeat(columns.saturating_sub(cells(text))))
+}
+
 /// `text` broken into lines of at most `columns` cells, at spaces
 /// where it can be, and within words where it must; text set in by
 /// spaces stays set in on every line, while there is room.
@@ -381,7 +399,7 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
     let mut rows = Vec::new();
     let (mut text, mut spans) = (String::new(), Vec::new());
     for (index, tab) in tabs.iter().enumerate() {
-        let word: String = tab.chars().take(columns.saturating_sub(2)).collect();
+        let word = cut(tab, columns.saturating_sub(2));
         let width = cells(&word) + 2;
         let at = cells(&text);
         if at > 0 && at + 1 + width > columns {
@@ -440,8 +458,8 @@ fn gauge_rows(gauges: &[(&String, u16, &String)], columns: usize) -> Vec<(String
             }
             at = 0;
         }
-        let label: String = label.chars().take(lead.saturating_sub(1)).collect();
-        text = format!("{text:<at$}{label:<slot$}");
+        let label = cut(label, lead.saturating_sub(1));
+        text = padded(&text, at) + &padded(&label, slot);
         bars.push((at + lead, at + slot, *fill));
         if fits && note_width > 0 {
             text = format!("{text} {note}");
@@ -863,9 +881,9 @@ fn shortened(text: &str, columns: usize) -> String {
         return text.into();
     }
     if columns < 4 {
-        return text.chars().take(columns).collect();
+        return cut(text, columns);
     }
-    let kept: String = text.chars().take(columns - 3).collect();
+    let kept = cut(text, columns - 3);
     format!("{kept}...")
 }
 
@@ -1375,6 +1393,16 @@ mod tests {
         assert_eq!(link_at(&laid, over), Some(3));
         assert_eq!(link_at(&laid, at), None);
         assert_eq!(link_at(&laid, (0.0, 0.0)), None);
+    }
+
+    #[test]
+    fn a_text_is_cut_by_how_wide_its_letters_are_and_a_gauge_has_its_bar_after_them() {
+        // D-711.
+        assert_eq!(cut("\u{ac00}\u{b098}\u{b2e4}", 5), "\u{ac00}\u{b098}");
+        assert_eq!((cut("abc", 2), cut("abc", 9)), ("ab".into(), "abc".into()));
+        let label = "\u{ac00}\u{b098}".to_string();
+        let rows = gauge_rows(&[(&label, 500, &String::new())], 20);
+        assert_eq!(cells(&rows[0].0), 5 + LONGEST);
     }
 
     #[test]

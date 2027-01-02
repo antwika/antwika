@@ -14,8 +14,9 @@ pub use goods::{Bag, Shelf, Step};
 pub(crate) use works::searched;
 pub use works::{Mind, Search};
 
-use antwika_gui::{CELL, Rect};
+use antwika_gui::{CELL, Rect, cut};
 use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::tongue::{fill, say};
 
 /// A picture, and what is in it. Whoever is in one is named by its slot, for
 /// its face.
@@ -31,6 +32,8 @@ pub enum Card {
         minutes: u64,
         /// From which of them to which it changed all at once, if it did.
         leap: Option<(usize, usize)>,
+        /// Whether they are hundredths of a whole, and told as that.
+        share: bool,
     },
     /// Bars beside each other's names, some of somebody.
     Bars {
@@ -148,14 +151,21 @@ pub enum Card {
         total: i64,
         rows: Vec<(Option<Look>, String, i64)>,
     },
-    /// A fight that is over: the two, how often each struck and how hard, and
-    /// the wounds each has.
+    /// All who were in a fight, by sides, and whether each came into it after it had
+    /// begun (D-687).
+    Sides {
+        title: String,
+        sides: [Vec<(u32, String, bool)>; 2],
+    },
+    /// A fight that is over: the first of each side, how often that struck and how
+    /// hard.
     Fight {
         title: String,
         pair: [(u32, String); 2],
         struck: [i64; 2],
         harm: [i64; 2],
-        wounds: [Vec<String>; 2],
+        /// What either is called.
+        labels: [String; 2],
     },
     /// A deal between two, and what each gives the other (D-575).
     Deal {
@@ -328,9 +338,11 @@ impl Card {
                 (head + told.sum::<f32>() + 8.0).max(size * 1.1 / k + 4.0)
             }
             Self::Estate { rows: all, .. } => 48.0 + rows(all.len(), 20.0),
-            Self::Fight { wounds, .. } => {
-                let wounds = wounds.iter().map(Vec::len).max().unwrap_or(0);
-                114.0 + wounds as f32 * 11.0
+            Self::Fight { .. } => 114.0,
+            Self::Sides { sides, .. } => {
+                let across = (w / 2.0 / (52.0 * k)).floor().clamp(1.0, 3.0) as usize;
+                let most = sides.iter().map(Vec::len).max().unwrap_or(1);
+                rows(most.div_ceil(across).min(lens::SIDES), 56.0)
             }
             Self::Deal { .. } => 104.0,
             Self::Choice { wants, .. } => 54.0 + rows(wants.len(), 28.0),
@@ -349,7 +361,13 @@ impl Card {
     /// the same picture another time (D-565).
     pub(crate) fn figures(&self) -> Vec<(String, i64)> {
         match self {
-            Self::Graph { title, values, .. } => {
+            // One in hundredths is told of in its own words (D-686).
+            Self::Graph {
+                title,
+                values,
+                share: false,
+                ..
+            } => {
                 let last = values.last().map(|&value| (title.to_lowercase(), value));
                 last.into_iter().collect()
             }
@@ -363,15 +381,22 @@ impl Card {
                 let needs = needs.iter();
                 needs.map(|it| (it.0.clone(), i64::from(it.1))).collect()
             }
-            Self::Estate { total, .. } => vec![("all of it".into(), *total)],
-            Self::Choice { wants, .. } => wants.clone(),
+            Self::Estate { total, .. } => vec![(say("all of it"), *total)],
             Self::Figures { rows, .. } => rows.clone(),
-            Self::Profile { fares, .. } => vec![("mood".into(), *fares)],
             Self::Path { done, .. } => {
                 let made = i64::try_from(done.0).unwrap_or(0);
-                vec![("things ever made".into(), made)]
+                vec![(say("things ever made"), made)]
             }
             _ => Vec::new(),
+        }
+    }
+
+    /// What its figures are of: hundredths, or things, which need no sign.
+    pub(crate) fn sign(&self) -> &'static str {
+        if matches!(self, Self::Body { .. }) {
+            "%"
+        } else {
+            ""
         }
     }
 
@@ -394,6 +419,8 @@ impl Card {
 pub struct Since {
     pub ago: String,
     pub by: Vec<(String, i64)>,
+    /// What each of them is of: hundredths, or things.
+    pub sign: &'static str,
 }
 
 /// Along the foot of a picture's `area`: what changed since it was last shown.
@@ -415,9 +442,14 @@ pub fn since(overlay: &mut Overlay, since: &Since, area: Rect, k: f32, age: f32)
     }
     let mut x = area.x + 5.0 * k;
     let row = y + 3.0 * k;
-    x += overlay.text((x, row), k, FAINT, &format!("since {}:", since.ago)) + 6.0 * k;
+    x += overlay.text(
+        (x, row),
+        k,
+        FAINT,
+        &fill("since {ago}:", &[("ago", &since.ago)]),
+    ) + 6.0 * k;
     for (nth, (name, by)) in since.by.iter().enumerate() {
-        let told = format!("{name} {by:+}");
+        let told = format!("{name} {by:+}{}", since.sign);
         if age < 1.8 + nth as f32 * 0.25 || x + wide(&told, k) > area.x + area.w - 4.0 * k {
             break;
         }
@@ -584,6 +616,7 @@ fn title(card: &Card) -> &str {
         | Card::Focus { title, .. }
         | Card::Estate { title, .. }
         | Card::Fight { title, .. }
+        | Card::Sides { title, .. }
         | Card::Deal { title, .. }
         | Card::Choice { title, .. }
         | Card::Figures { title, .. }
@@ -633,7 +666,7 @@ fn slate(
     toy::slab(overlay, area, k, age, head, tint);
     let heading: String = heading.to_uppercase();
     let fits = (area.w / (CELL.0 * k * 1.2)).floor() as usize;
-    let heading: String = heading.chars().take(fits.saturating_sub(1)).collect();
+    let heading = cut(&heading, fits.saturating_sub(1));
     let under = (area.x + 5.8 * k, area.y + 5.3 * k);
     overlay.text(under, k * 1.2, [30, 18, 14, 255], &heading);
     overlay.text(
@@ -665,8 +698,19 @@ fn contents(
             values,
             minutes,
             leap,
+            share,
             ..
-        } => graph(overlay, (values, *minutes, *leap), inside, k, age, tint),
+        } => {
+            let sign = if *share { "%" } else { "" };
+            graph(
+                overlay,
+                (values, *minutes, *leap, sign),
+                inside,
+                k,
+                age,
+                tint,
+            );
+        }
         Card::Bars { bars: all, .. } => bars(overlay, all, inside, k, age, tint, faces),
         Card::Tree {
             above,
@@ -723,16 +767,13 @@ fn contents(
             pair,
             struck,
             harm,
-            wounds,
+            labels,
             ..
-        } => lens::fight(
-            overlay,
-            (pair, *struck, *harm, wounds),
-            inside,
-            k,
-            age,
-            faces,
-        ),
+        } => {
+            let all = (pair, *struck, *harm, labels);
+            lens::fight(overlay, all, inside, k, age, faces);
+        }
+        Card::Sides { sides, .. } => lens::sides(overlay, sides, inside, k, age, faces),
         Card::Choice { who, wants, .. } => {
             lens::choice(overlay, (*who, wants), inside, k, age, faces);
         }
@@ -766,7 +807,7 @@ fn contents(
 /// Values over time as a line that draws itself, the last told in large.
 fn graph(
     overlay: &mut Overlay,
-    (values, minutes, leap): (&[i64], u64, Option<(usize, usize)>),
+    (values, minutes, leap, sign): (&[i64], u64, Option<(usize, usize)>, &str),
     area: Rect,
     k: f32,
     age: f32,
@@ -797,7 +838,7 @@ fn graph(
         let lit = [ink[0], ink[1], ink[2], (70.0 * beat) as u8];
         let wide_ = (b.0 - a.0).max(6.0 * k);
         overlay.fill((a.0, area.y), (wide_, high), lit);
-        let told = format!("{:+}", value(to) - value(from));
+        let told = format!("{:+}{sign}", value(to) - value(from));
         let half = wide(&told, 1.4 * k) / 2.0;
         let x = (a.0 + wide_ / 2.0).clamp(area.x + half, area.x + area.w - half);
         rimmed(overlay, (x, area.y + 2.0 * k), 1.4 * k, ink, &told);
@@ -828,15 +869,20 @@ fn graph(
             (rider.1 - 1.5 * k - hop * 1.5 * k).max(area.y + 9.0 * k),
         );
         toy::somebody(overlay, foot, 1.1 * k, [r, g, b], age);
-        let told = value.to_string();
+        let told = format!("{value}{sign}");
         let x = x.min(area.x + area.w - wide(&told, 1.6 * k) / 2.0);
         let above = if y - area.y > 32.0 * k { -28.0 } else { 6.0 };
         rimmed(overlay, (x, y + above * k), 1.6 * k, INK, &told);
     }
     let foot = area.y + area.h - 8.0 * k;
-    overlay.text((area.x, foot), k, FAINT, &format!("{minutes} min ago"));
-    let now = "now";
-    overlay.text((area.x + area.w - wide(now, k), foot), k, FAINT, now);
+    overlay.text(
+        (area.x, foot),
+        k,
+        FAINT,
+        &fill("{minutes} min ago", &[("minutes", &minutes.to_string())]),
+    );
+    let now = say("now");
+    overlay.text((area.x + area.w - wide(&now, k), foot), k, FAINT, &now);
 }
 
 fn bars(
@@ -1039,9 +1085,14 @@ fn web(
         face(overlay, faces, *who, name, place(at), size, k, (age, after));
     }
     let foot = area.y + area.h - 7.0 * k;
-    overlay.text((area.x, foot), k, BAD, "cannot stand");
-    let fond = "is fond of";
-    overlay.text((area.x + area.w - wide(fond, k), foot), k, toy::FOND, fond);
+    overlay.text((area.x, foot), k, BAD, &say("cannot stand"));
+    let fond = say("is fond of");
+    overlay.text(
+        (area.x + area.w - wide(&fond, k), foot),
+        k,
+        toy::FOND,
+        &fond,
+    );
 }
 
 fn list(
@@ -1070,7 +1121,7 @@ fn list(
         );
         overlay.fill((x - 2.0 * k, y), (2.5 * k, step - 7.0 * k), [r, g, b, 255]);
         overlay.text((x + 5.0 * k, y), k, FAINT, when);
-        let what: String = what.chars().take(columns).collect();
+        let what = cut(what, columns);
         overlay.text((x + 5.0 * k, y + 11.0 * k), k, INK, &what);
     }
 }
@@ -1090,7 +1141,7 @@ fn profile(
     overlay.text((left, area.y + 2.0 * k), k, FAINT, role);
     // How it fares, from the middle out.
     let (y, wide_) = (area.y + 16.0 * k, area.x + area.w - left);
-    overlay.text((left, y), k, INK, "mood");
+    overlay.text((left, y), k, INK, &say("mood"));
     let bar = y + 11.0 * k;
     overlay.fill((left, bar), (wide_, 7.0 * k), toy::DIM);
     let grown = eased_in(age, 0.5, 0.7);
@@ -1177,7 +1228,16 @@ mod tests {
                 pair: [who(1), who(2)],
                 struck: [5, 3],
                 harm: [40, 0],
-                wounds: [vec![], vec![told("cut: hand"), told("bruise: nose")]],
+                labels: ["blows".into(), "harm".into()],
+            },
+            Card::Sides {
+                title: "sides".into(),
+                sides: [
+                    vec![(1, told("dwarf1"), false)],
+                    (2..20)
+                        .map(|it| (it, format!("dwarf{it}"), it > 4))
+                        .collect(),
+                ],
             },
             Card::Deal {
                 title: "a deal".into(),
@@ -1216,12 +1276,14 @@ mod tests {
                 values: vec![5, 9, -4, 7, 30],
                 minutes: 4,
                 leap: Some((1, 2)),
+                share: true,
             },
             Card::Graph {
                 title: "nothing".into(),
                 values: vec![],
                 minutes: 0,
                 leap: None,
+                share: false,
             },
             Card::Bars {
                 title: "bars".into(),
@@ -1463,6 +1525,7 @@ mod tests {
                 ("stone".into(), -3),
                 ("x".repeat(90), 1),
             ],
+            sign: "",
         };
         let count = |age: f32| {
             let mut overlay = Overlay::default();
@@ -1477,7 +1540,7 @@ mod tests {
         let figures = |card: &Card| (card.same(), card.figures());
         let cards = cards();
         let told = cards.iter().filter(|card| !figures(card).1.is_empty());
-        assert!(told.count() >= 9);
+        assert!(told.count() >= 7);
         let estate = |total: i64| Card::Estate {
             who: 1,
             title: "owns".into(),

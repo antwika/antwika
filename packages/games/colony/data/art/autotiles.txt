@@ -14,10 +14,12 @@
 #             family whose sides are `set`, the corners too: where the two
 #             sides at a corner and the tile beyond it are set, the sprite
 #             `{first pattern}-corner-ne` (or `se`, `sw`, `nw`) is laid over,
-#             and all of it gets an edge, a step darker (D-599)
+#             and all of it gets an edge, a step darker (D-599); `-`, none,
+#             for a family alike whatever is beside it, which has tiles for
+#             the mask 0 alone (D-706)
 #   patterns  the sprite for each variant, period by period of them: one
 #             for a family of one pattern, sixteen for a block of four a
-#             side
+#             side; `floor.0..63` is `floor.0`, `floor.1` and so on
 #
 # The tile for a mask and a variant is the variant's pattern with its
 # sides, `{pattern}-{sides}` in "nesw" order (`rock-b-ns`), or the pattern
@@ -25,11 +27,13 @@
 # sprite draws.
 
 # family  sides  draws  patterns
-stone     open   nesw   rock rock-b rock-c rock-d rock-f rock-g rock-h rock-i rock-j rock-k rock-l rock-m rock-o rock-p rock-q rock-r
+stone     open   -      rock rock-b rock-c rock-d rock-f rock-g rock-h rock-i rock-j rock-k rock-l rock-m rock-o rock-p rock-q rock-r
+rim       open   nesw   rim rim-b rim rim-b
 ore       open   nesw   ore ore-b ore-c ore-d ore-f ore-g ore-h ore-i ore-j ore-k ore-l ore-m ore-o ore-p ore-q ore-r
-floor     set    nw     floor floor-b floor-c floor-d floor-f floor-g floor-h floor-i floor-j floor-k floor-l floor-m floor-o floor-p floor-q floor-r
-cave      set    nw     cave cave-b cave-c cave-d cave-f cave-g cave-h cave-i cave-j cave-k cave-l cave-m cave-o cave-p cave-q cave-r
-grass     set    nw     grass grass-b grass-c grass-d grass-f grass-g grass-h grass-i grass-j grass-k grass-l grass-m grass-o grass-p grass-q grass-r
+shade     set    nw     shade
+floor     set    -      floor.0..63
+cave      set    -      cave.0..63
+grass     set    -      grass.0..63
 water     open   nesw   water
 blood     set    nesw+  blood blood-b blood-c blood-d
 water-pipe set   nesw   water-pipe

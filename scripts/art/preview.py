@@ -164,10 +164,11 @@ def sheet(entries, scale=6, columns=6, title=None):
 
 def load_scene(path=SCENE):
     """The scene: its floor (family and the characters that set its mask,
-    or None), its key (char -> (tile, the characters that set its mask,
+    or None), what is laid over its ground (family, the characters it is laid
+    on, and those that set its mask), its key (char -> (tile, the characters that set its mask,
     or None for a single tile)), and its ground and things as rows of
     characters."""
-    floor, key, layers, current = None, {}, {"ground": [], "things": []}, None
+    floor, laid, key, layers, current = None, [], {}, {"ground": [], "things": []}, None
     with open(path) as file:
         for line in file:
             line = line.rstrip("\n")
@@ -177,6 +178,8 @@ def load_scene(path=SCENE):
             if stripped.startswith("floor:"):
                 family, joins = stripped.split(":", 1)[1].split()
                 floor = (family, joins)
+            elif stripped.startswith("over:"):
+                laid.append(tuple(stripped.split(":", 1)[1].split()))
             elif stripped in ("key:", "ground:", "things:"):
                 current = stripped[:-1]
             elif current == "key":
@@ -184,7 +187,7 @@ def load_scene(path=SCENE):
                 key[char] = (tile, joins[0] if joins else None)
             else:
                 layers[current].append(line)
-    return floor, key, layers["ground"], layers["things"]
+    return floor, laid, key, layers["ground"], layers["things"]
 
 
 def mask_of(grid, x, y, joins):
@@ -206,7 +209,9 @@ def family_tile(tiles, family, grid, x, y, joins):
     square of as many cells a side as the family has periods."""
     variants = sum(1 for name in tiles if name.startswith(f"{family}-0-"))
     period = max(1, round(variants ** 0.5))
-    return f"{family}-{mask_of(grid, x, y, joins)}-{(x % period) + (y % period) * period}"
+    # One alike whatever is beside it has tiles for the mask 0 alone.
+    mask = mask_of(grid, x, y, joins) if f"{family}-15-0" in tiles else 0
+    return f"{family}-{mask}-{(x % period) + (y % period) * period}"
 
 
 def depth_sorted(cells):
@@ -219,7 +224,7 @@ def depth_sorted(cells):
 def scene(tiles, scale=2, path=SCENE):
     """The scene drawn with `tiles` (the atlas's names) as the game draws
     it: the floor under all, the ground, then the things back to front."""
-    floor, key, ground, things = load_scene(path)
+    floor, laid, key, ground, things = load_scene(path)
     h, w = len(ground), max(len(r) for r in ground)
     img = blank(w * 32, h * 32, (0, 0, 0, 255))
     missing = set()
@@ -246,6 +251,9 @@ def scene(tiles, scale=2, path=SCENE):
             if char in key:
                 tile, joins = key[char]
                 draw(family_tile(tiles, tile, ground, x, y, joins) if joins else tile, x, y)
+            for family, on, joins in laid:
+                if char in on:
+                    draw(family_tile(tiles, family, ground, x, y, joins), x, y)
     cells = [(x, y, key[c][0]) for y, row in enumerate(things) for x, c in enumerate(row) if c in key]
     for x, y, name in depth_sorted(cells):
         draw(name, x, y)

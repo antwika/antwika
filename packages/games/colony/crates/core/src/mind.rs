@@ -70,6 +70,10 @@ pub struct Feelings {
     /// one strikes and breaks things (D-423).
     pub blow: i32,
     pub callous: i32,
+    /// How much one is hated by who was fond of whom it went for the life of, and by
+    /// whoever thinks it did (D-693).
+    pub abhors: i32,
+    pub suspects: i32,
     /// How far apart one of two dwarves' traits must be for them to clash,
     /// and what clashing cools each to the other, a tick worked beside it
     /// and a word heard from it (D-425).
@@ -125,6 +129,8 @@ impl Feelings {
             argue_cold: get("argue_cold")?,
             blow: get("blow")?,
             callous: get("callous")?,
+            abhors: get("abhors")?,
+            suspects: get("suspects")?,
             clash_apart: get("clash_apart")?,
             clashed: get("clashed")?,
             clash_chat: get("clash_chat")?,

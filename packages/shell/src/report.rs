@@ -11,6 +11,7 @@ use crate::insight::{About, Almanac, Insight, Past, joined, said};
 use crate::sheet::{column, inventory, kind_name, making, named, parts, word};
 use antwika_domain::entity::Entity;
 use antwika_render_wgpu::appearance::{People, Report, Tone};
+use antwika_render_wgpu::tongue::{counted, fill, say};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How long back what there is more or fewer of is looked at, in counts of
@@ -113,52 +114,65 @@ impl Says<'_> {
 
 /// `count` things called `name`, as one says it.
 pub(crate) fn many(count: i64, name: &str) -> String {
+    let name = say(name);
     let same = name.ends_with('s') || name.ends_with("ore") || name.ends_with("ale");
-    match count {
-        1 => format!("one {name}"),
-        _ if same => format!("{count} {name}"),
-        _ => format!("{count} {name}s"),
-    }
+    let with = [("count", &*count.to_string()), ("name", &name)];
+    counted(&name, count).unwrap_or_else(|| match count {
+        1 => fill("one {name}", &with),
+        _ if same => fill("{count} {name}", &with),
+        _ => fill("{count} {name}s", &with),
+    })
 }
 
 /// `name` with `a` or `an` before it.
 pub(crate) fn one(name: &str) -> String {
     let vowel = name.starts_with(['a', 'e', 'i', 'o', 'u']);
-    match (name.ends_with('s'), vowel) {
+    counted(name, 1).unwrap_or_else(|| match (name.ends_with('s'), vowel) {
         (true, _) => name.to_string(),
-        (_, true) => format!("an {name}"),
-        _ => format!("a {name}"),
-    }
+        (_, true) => fill("an {name}", &[("name", name)]),
+        _ => fill("a {name}", &[("name", name)]),
+    })
 }
 
 /// How much `share` hundredths of a thing are, in words: "most" of it (D-575).
 pub(crate) fn much(share: u32) -> String {
-    let said = match share {
-        0..=7 => "next to nothing",
-        8..=29 => "only a little",
-        30..=44 => "less than half",
-        45..=56 => "about half",
-        57..=84 => "most",
-        85..=99 => "nearly all",
-        _ => "all",
-    };
-    said.to_string()
+    match share {
+        0..=7 => say("next to nothing"),
+        8..=29 => say("only a little"),
+        30..=44 => say("less than half"),
+        45..=56 => say("about half"),
+        57..=84 => say("most"),
+        85..=99 => say("nearly all"),
+        _ => say("all"),
+    }
 }
 
 /// How far along something `share` hundredths done is, in words.
 pub(crate) fn along(share: u32) -> String {
-    let said = match share {
-        0..=11 => "barely begun",
-        12..=37 => "well under way",
-        38..=62 => "about half done",
-        63..=84 => "more than half done",
-        85..=94 => "nearly done",
-        _ => "as good as done",
-    };
-    said.to_string()
+    match share {
+        0..=11 => say("barely begun"),
+        12..=37 => say("well under way"),
+        38..=62 => say("about half done"),
+        63..=84 => say("more than half done"),
+        85..=94 => say("nearly done"),
+        _ => say("as good as done"),
+    }
+}
+
+/// How many kinds of things have been made here that are made at all.
+pub(crate) fn learned(eyes: &Eyes<'_>, almanac: &Almanac) -> usize {
+    Trades::of(eyes, almanac).map_or(0, |trades| trades.done().0)
 }
 
 impl Eyes<'_> {
+    /// How much `value` is, in the words there are for what `name` measures (D-686).
+    pub(crate) fn scale(&self, name: &str, value: i64) -> String {
+        let words = self.report().and_then(|report| report.scales.get(name));
+        let mut words = words.into_iter().flatten();
+        let said = words.find(|(least, _)| value >= i64::from(*least));
+        said.map_or(String::new(), |it| it.1.clone())
+    }
+
     pub(crate) fn report(&self) -> Option<&Report> {
         self.cast.report.as_ref()
     }
@@ -206,7 +220,10 @@ impl Eyes<'_> {
             let mut names = names.filter(|it| it.component == *component && it.field == *field);
             names.find_map(|it| it.values.get(usize::try_from(number).ok()?))
         });
-        names.map_or_else(|| format!("shop {number}"), |name| name.replace('-', " "))
+        names.map_or_else(
+            || fill("shop {number}", &[("number", &number.to_string())]),
+            |name| name.replace('-', " "),
+        )
     }
 
     /// All there is to make anything new by.
@@ -438,8 +455,8 @@ impl Eyes<'_> {
                 let kind = first(&made()?.makes)?;
                 let has = self.stock().get(&kind).copied().unwrap_or(0);
                 let told = match has {
-                    0 => format!("not one {}", self.kind(kind)),
-                    _ => format!("only {}", many(has, &self.kind(kind))),
+                    0 => fill("not one {name}", &[("name", &self.kind(kind))]),
+                    _ => fill("only {many}", &[("many", &many(has, &self.kind(kind)))]),
                 };
                 (has < 10).then_some(told)
             }
@@ -447,7 +464,7 @@ impl Eyes<'_> {
                 let years = word(self.world, &report.years.0, slot, &report.years.1)?;
                 (years > 0).then(|| years.to_string())
             }
-            "trade" => Some(practice()?.1),
+            "trade" => Some(say(&practice()?.1)),
             "jobs" => Some(practice()?.0.to_string()),
             "coins" => Some(many(purse().filter(|&coins| coins > 1)?, "coin")),
             "debt" => Some(many(-purse().filter(|&coins| coins < -1)?, "coin")),
@@ -456,7 +473,8 @@ impl Eyes<'_> {
             "hurt" => {
                 let hurts = self.hurts(slot);
                 let (part, _, what) = hurts.iter().find(|hurt| !hurt.2.is_empty())?;
-                Some(format!("{} on the {part}", one(what)))
+                let with = [("wound", &*one(what)), ("part", part)];
+                Some(fill("{wound} on the {part}", &with))
             }
             _ => None,
         }
@@ -600,10 +618,10 @@ impl Pages {
         }
         let all = lies.iter().sum::<i64>().max(1);
         let names = [
-            "on the stockpiles",
-            "in the workshops",
-            "carried",
-            "lying about",
+            say("on the stockpiles"),
+            say("in the workshops"),
+            say("carried"),
+            say("lying about"),
         ];
         let share = |at: usize| much(u32::try_from(lies[at] * 100 / all).unwrap_or(100));
         let with = [
@@ -618,7 +636,7 @@ impl Pages {
             (_, true) => "lie_about",
             _ => "lie_well",
         };
-        let parts = names.iter().map(ToString::to_string).zip(lies);
+        let parts = names.into_iter().zip(lies);
         let mut parts: Vec<(String, i64)> = parts.filter(|part| part.1 > 0).collect();
         parts.sort_by_key(|part| std::cmp::Reverse(part.1));
         self.add(
@@ -851,8 +869,8 @@ pub(crate) fn thread(
         ("other", two.clone()),
         ("good", get(good).to_string()),
         ("bad", get(ill).to_string()),
-        ("warmth", felt.to_string()),
-        ("back", back.to_string()),
+        ("warmth", eyes.scale("warmth", felt)),
+        ("back", eyes.scale("warmth", back)),
         (
             "friend",
             friend.map_or(String::new(), |it| eyes.called(it.slot)),
@@ -1322,8 +1340,7 @@ pub(crate) fn govern(eyes: &Eyes<'_>, almanac: &Almanac, lot: usize) -> Option<I
     let left = (term - now % term) / u64::from(eyes.cast.clock.max(1));
     let minutes = left.div_ceil(60).max(1);
     let holds = |at: usize| offices.get(at).and_then(|office| office.1);
-    let called =
-        |who: Option<Entity>| who.map_or_else(|| "nobody".into(), |it| eyes.called(it.slot));
+    let called = |who: Option<Entity>| who.map_or_else(|| say("nobody"), |it| eyes.called(it.slot));
     let mut with = vec![
         ("minutes", minutes.to_string()),
         (
@@ -1349,7 +1366,10 @@ pub(crate) fn govern(eyes: &Eyes<'_>, almanac: &Almanac, lot: usize) -> Option<I
         ]);
     }
     let holders: Vec<String> = (0..offices.len())
-        .map(|at| format!("{} is {}", called(holds(at)), offices[at].0))
+        .map(|at| {
+            let with = [("who", &*called(holds(at))), ("office", &offices[at].0)];
+            fill("{who} is {office}", &with)
+        })
         .collect();
     with.push(("offices", joined(&holders)));
     let changed = turned.map(|at| {

@@ -1,13 +1,11 @@
 //! What flies when something happens (D-562): blood, dust, chips of rock and
-//! sparks, and, at each blow that lands in a fight (D-584), the sound of it. It is thrown once, from where a thing happened, and comes to lie on
-//! the floor or is flung on a wall (D-573, D-613); the world knows nothing of it.
+//! sparks. It is thrown once, from where a thing happened, and comes to lie on the floor
+//! or is flung on a wall (D-573, D-613); the world knows nothing of it.
 
 use crate::broadcast::{Event, Eyes};
-use crate::card::{popped, rimmed};
 use crate::sheet::column;
 use crate::vary::mixed;
 use antwika_domain::entity::Entity;
-use antwika_gui::{FONT, unit};
 use antwika_render_wgpu::appearance::Burst;
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
@@ -20,15 +18,8 @@ const LIES: f32 = 25.0;
 const FLIES: f32 = 0.55;
 /// How hard it falls, in tiles a second a second.
 const FALLS: f32 = 9.0;
-/// How long the sound of a blow is seen, in seconds.
-const SOUND: f32 = 0.45;
 /// The most tiles off anything is thrown.
 const FAR: i32 = 3;
-
-/// The sounds blows make, one after another.
-const SOUNDS: [&str; 8] = [
-    "POW!", "BAM!", "CRACK!", "OOF!", "THUD!", "SMACK!", "KRAK!", "WHAM!",
-];
 
 /// The red of blood, as it lies in the world's own pools, and that of its edge.
 const BLOOD: [u8; 3] = [179, 33, 43];
@@ -184,6 +175,8 @@ pub struct Stains {
     /// The tick what has happened was last looked through at.
     looked: Option<u64>,
     kept: BTreeMap<(u32, u8), Splash>,
+    /// What is called out beside those who fight (D-688).
+    calls: crate::callouts::Calls,
 }
 
 impl Stains {
@@ -440,27 +433,24 @@ pub(crate) fn bursts(
         }
     }
     // Each blow that landed in a fight, on whom it did.
-    let mut sounds = Vec::new();
     let landed = hits(eyes).into_iter().filter_map(|(who, foe, when)| {
         let old = since((when, 0.0));
         let seen = struck(who, foe).filter(|_| (0.0..LIES).contains(&old));
-        Some((who, when, old, seen?))
+        Some((who, when, seen?))
     });
-    for (who, when, old, from) in landed {
+    for (who, when, from) in landed {
         let own = mixed(who.slot ^ (when as u32).rotate_left(11));
         for (burst, many) in thrown_by(own) {
             stains.throw((burst, many, own), from, (when, 0.0), &solid);
         }
-        let (from, on, _) = from;
-        if on == level && old < SOUND && !own.is_multiple_of(3) {
-            sounds.push((from, own, old));
-        }
     }
     let on = stains.kept.values().filter(|splash| splash.level == level);
     on.for_each(|splash| sight.draw(layers, splash, since(splash.when).max(0.0)));
-    for sounds in sounds {
-        sound(&mut layers.1, &sight, sounds);
-    }
+    // And what each was, beside whom it was done to (D-688).
+    stains.calls.look(eyes);
+    let since = |when: u64| since((when, 0.0));
+    let sight = (camera, size, level);
+    stains.calls.draw(&mut layers.1, sight, &since, &there);
 }
 
 /// Whether anybody brawls where `camera` sees it on a screen of `size`, on `level`
@@ -525,17 +515,6 @@ fn thrown_by(own: u32) -> Vec<(Burst, u32)> {
     let mut all = vec![(Burst::Sparks, 4), (Burst::Dust, 3)];
     all.extend((own / 7).is_multiple_of(7).then_some((Burst::Hair, 3)));
     all
-}
-
-/// The sound of the blow drawn by `own`, `old` seconds after it landed at `at`.
-fn sound(overlay: &mut Overlay, sight: &Sight<'_>, (at, own, old): ((f32, f32), u32, f32)) {
-    let k = unit(sight.size) * FONT;
-    let large = (sight.camera.zoom / 32.0).clamp(0.8, 3.0) * popped(old, 0.0).max(0.05);
-    let aside = drawn(own, 6) * 1.2 - 0.6;
-    let up = (at.0 + aside, at.1 - 1.1 - old * 0.5);
-    let sound = SOUNDS[own as usize % SOUNDS.len()];
-    let ink = [255, 236, 150, 255];
-    rimmed(overlay, sight.pixel(up), large.min(2.0 * k), ink, sound);
 }
 
 #[cfg(test)]

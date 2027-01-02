@@ -10,6 +10,7 @@
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates"],
     appearance: Some("../data/appearance.ron"),
+    sounds: Some("../data/sounds.ron"),
     world: "../data/world.ron",
     // A quarter of the other games' pace, to follow what the dwarves do;
     // the speed keys still play it faster (D-155, D-271, D-290).
@@ -133,6 +134,10 @@
             // shoves, harming it by `blow`, and with none beside it breaks
             // a thing lying by it (D-423).
             "argued": -40, "argue_cold": -80, "blow": 8, "callous": 300,
+            // One found out to have gone for another's life is hated so much more by
+            // whoever was fond of that one, and a fifth as much by the rest; and by
+            // one that but thinks so (D-693).
+            "abhors": 600, "suspects": 350,
             // Two dwarves a trait of whose tempers lies farther apart than
             // `clash_apart` thousandths of how far it runs among dwarves
             // clash: working beside each other cools each to the other, a
@@ -164,7 +169,11 @@
         // every `calms` ticks, and `comforts` for each word of a friend. Against the wild a dwarf strikes every three seconds, a
         // pick's blow a sixth of its speed harder than its fists, and one in three
         // of them tells, of a creature's one in fourteen.
-        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 130, "spent": 35, "rests": 9000, "brawl_every": 7, "strike_every": 45, "fists": 8, "pick_share": 6, "heft": 400, "misses": 28, "tells": 9, "wild_tells": 3, "beast_tells": 14, "staggers": 35, "watch_near": 8, "leaves": 35, "lingers": 45, "calms": 15, "comforts": 45}),
+        // A plot to kill (D-693) takes a hatred of `plot_hate`, as deep as is told of, ten minutes old, of
+        // three ill turns, and one that cares little for others; such a one looks at
+        // it every two minutes, and one time in ten makes up its mind.
+        (name: "melee", config: {"odds": 45, "hates": -150, "joins": 20, "joins_near": 6, "lasts": 130, "spent": 35, "rests": 9000, "brawl_every": 7, "strike_every": 45, "fists": 8, "pick_share": 6, "heft": 400, "misses": 28, "tells": 9, "wild_tells": 3, "beast_tells": 14, "staggers": 35, "watch_near": 8, "leaves": 35, "lingers": 45, "calms": 15, "comforts": 45,
+            "plot_hate": -400, "plot_turns": 3, "plot_lasted": 9000, "plot_cold": 380, "plots_every": 1800, "plots": 10, "plot_hard": 3}),
         // Who knows of the dead, who misses them, and how grief wears off
         // (D-531 to D-533): one nothing to a dwarf weighs `stranger` on it,
         // kin `kin_grief` more. One that never came back is missed after
@@ -237,7 +246,11 @@
         // `harm`, and `harm_load` thousandths of a point more a kilogram.
         (name: "slip", config: {"wet_odds": 40, "feet_odds": 20, "load_odds": 50, "pile_odds": 1500, "harm": 3, "harm_load": 200,
             // And over nothing at all, for each year past its prime (D-536).
-            "age_odds": 8}),
+            "age_odds": 8,
+            // One that fell lands on its shins and feet, the farther the more of it:
+            // `fall_each` a level, and up to `fall_luck` more, on each (D-694): half of
+            // those that fall one level break a leg, and one in two dies of three.
+            "fall_each": 10, "fall_luck": 30}),
         // What sticks to them of what they do and get into (D-609).
         (name: "grime", config: {"every": 6, "wears": 1}),
         // Work wears dwarves down, and they unwind (D-143).
@@ -261,6 +274,9 @@
             // How far, in tiles, from any dwarf what lives in a cavern is as it
             // is found (D-538).
             "lurks": 5,
+            // And a look each minute for what wanders in on the land above
+            // (D-663).
+            "roams_every": 900,
             // But one in four while no two of those there could have a
             // child, kin all of them or of one sex (D-528).
             "widow_odds": 4,
@@ -303,6 +319,8 @@
             // The ticks an inmate is chained in the cell for each coin it
             // owes (D-331).
             "jail_per_coin": 600,
+            // And for having gone for another's life (D-693), worth so many coins.
+            "blood_price": 30,
         }),
         // What each dwarf does best, and the plan its architect draws
         // (D-124, D-125): a dwarf looks about it every `observe` ticks, a
@@ -402,6 +420,15 @@
             // heap `waste_apart` tiles from the drafting table or more
             // (D-512).
             "farm_each": 2, "farm_worth": 1500, "waste_apart": 12,
+            // Crops smell (D-664): a plot keeps `crop_off` tiles from beds,
+            // homes and kitchens, farther than a smell is carried, and
+            // `crop_off_busy` from a tile walked `crop_busy` times as much as its
+            // level's floor is on the whole.
+            "crop_off": 8, "crop_off_busy": 4, "crop_busy": 3,
+            // A colony of so many dwarves, so many ticks old, minds what stands
+            // in its living quarters and is no home (D-665), and moves it away,
+            // worth `tidy_worth` ticks of work for each dwarf and year.
+            "tidy_from": 12, "tidy_after": 36000, "tidy_worth": 10,
             // A wall stood where a roof presses by more than `prop_from`
             // thousandths of what it bears (D-518), worth `prop_worth`
             // ticks of work for each such tile near it.
@@ -516,6 +543,8 @@
         // With no stall to buy meals at, the cave grows more (D-139).
         // A try a run for each `try_odds` of the odds its crops have.
         (name: "sprout", config: {"every": 100, "try_odds": 40}),
+        // Which season it is, and ice on the pools in winter (D-662).
+        (name: "seasons"),
         // Trees grow on the surface, and grown ones sow saplings (D-153):
         // a tree takes `grow` ticks to grow a stage, two and a half
         // minutes; a grown one sows a sapling once in `sow_odds` of its
@@ -573,7 +602,7 @@
         // no rest left; asleep, they rest until they wake.
         // An awake body tires every `wear_every` ticks (D-401).
         // Disturbed in its sleep it regains `fitful` a tick, not 5 (D-502).
-        (name: "rest", config: {"wear_every": 3, "fitful": 3}),
+        (name: "rest", config: {"wear_every": 3, "fitful": 3, "wakes": 4}),
         // What each dwarf feels, shown over it as a face, and a heart beside
         // one it is fond of.
         (name: "faces"),
@@ -582,7 +611,8 @@
         // Walkers take up room: round one another, or waiting, every
         // fourth tick squeezing past (D-427). One standing still weighs as
         // `past` tiles more to walk (D-490).
-        (name: "walk", config: {"step": 1, "crowd": 4, "past": 4}),
+        // What a fall does to them is `slip`'s (D-694), not a bruise of the feet.
+        (name: "walk", config: {"step": 1, "crowd": 4, "past": 4, "bruise": 0}),
         // Where each thing is drawn: what is held or worn is where its holder
         // is, and what is inside a container is out of sight.
         (name: "place"),

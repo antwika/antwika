@@ -9,6 +9,7 @@ use crate::vary::mixed;
 use antwika_gui::{CELL, FONT, Rect, unit};
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::tongue::say;
 
 /// The light of fungi, and of the deep.
 const GLOW: [u8; 3] = [92, 190, 168];
@@ -246,8 +247,8 @@ pub(super) fn costs(overlay: &mut Overlay, search: &Search, area: Rect, k: f32, 
     let x = area.x + each * 3.0 + 12.0 * k;
     let steps = search.way.len().saturating_sub(1) as f32;
     let told = [
-        (search.tried as f32 * spread, "tiles tried", spread),
-        (steps * lit, "steps", lit),
+        (search.tried as f32 * spread, say("tiles tried"), spread),
+        (steps * lit, say("steps"), lit),
     ];
     for (nth, (count, name, share)) in (0_u8..).zip(told) {
         let y = area.y + f32::from(nth) * 32.0 * k;
@@ -255,7 +256,7 @@ pub(super) fn costs(overlay: &mut Overlay, search: &Search, area: Rect, k: f32, 
         let count = (count as usize).to_string();
         overlay.text((x, y), large, INK, &count);
         let by = x + wide(&count, large) + 5.0 * k;
-        overlay.text((by, y + 8.0 * k), k, FAINT, name);
+        overlay.text((by, y + 8.0 * k), k, FAINT, &name);
         let long = area.x + area.w - x;
         overlay.fill((x, y + 23.0 * k), (long, 2.0 * k), TRACE);
         overlay.fill((x, y + 23.0 * k), (long * share, 2.0 * k), GOLD);
@@ -367,7 +368,8 @@ pub(super) fn mind(
         }
         overlay.fill((field.x + field.w, from), (out - field.x - field.w, k), ink);
         overlay.fill((out, from), (k, (down - from) * share), ink);
-        let told = ((*score as f32) * share).round().to_string();
+        // Of what it wants the most: a bare number says nothing (D-686).
+        let told = format!("{:.0}%", (*score as f32).max(0.0) / most * 100.0 * share);
         let right = field.x + field.w - 2.0 * k - wide(&told, 1.2 * k);
         if share >= 1.0 {
             let to = field.x + field.w;
@@ -479,8 +481,9 @@ pub(super) fn tick(
     let rim = (corner.0 - 1.5 * k, corner.1 - 1.5 * k);
     rounded(overlay, rim, (w + 3.0 * k, h + 3.0 * k), 3.0 * k, GOLD);
     rounded(overlay, corner, (w, h), 2.0 * k, BOX);
-    let small = (middle.0 - wide("TICK", k) / 2.0, middle.1 - 9.0 * k);
-    overlay.text(small, k, FAINT, "TICK");
+    let tick = say("TICK");
+    let small = (middle.0 - wide(&tick, k) / 2.0, middle.1 - 9.0 * k);
+    overlay.text(small, k, FAINT, &tick);
     let told = told.to_string();
     let scale = (1.3 * k).min(48.0 * k / wide(&told, 1.0));
     let at = (middle.0 - wide(&told, scale) / 2.0, middle.1 + k);
@@ -588,9 +591,15 @@ pub(super) fn ports(
     let hop = (age * 4.0).sin().abs() * 2.0 * k;
     let feet = (middle.0, middle.1 + 11.0 * k - hop);
     somebody(overlay, feet, 2.0 * k * pop.max(0.1), LAMP, age);
-    rimmed(overlay, (middle.0, left.1 + 5.0 * k), 1.2 * k, INK, "CORE");
+    rimmed(
+        overlay,
+        (middle.0, left.1 + 5.0 * k),
+        1.2 * k,
+        INK,
+        &say("CORE"),
+    );
     let under = (middle.0, left.1 + core.1 - 13.0 * k);
-    rimmed(overlay, under, k, FAINT, "rules");
+    rimmed(overlay, under, k, FAINT, &say("rules"));
 }
 
 /// Where a plug is, the `nth` of how many of a port on the edge `edge`, at `y`: its near

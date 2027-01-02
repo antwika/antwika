@@ -66,6 +66,14 @@ impl CpuKernel for Arrive {
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let generations = kernel.generations();
         let frame = kernel.frame();
+        // When what lives on the land above may come (D-663), and how wide that is.
+        let roams_every: u64 = tuned::<u64>(kernel, "roams_every")?.max(1);
+        let roams = tuned::<i32>(kernel, "sky")? != 0
+            && tick.is_multiple_of(roams_every)
+            && tick > 0
+            && colony_core::season::now(kernel)?
+                .is_none_or(|(season, _)| season != colony_core::season::WINTER);
+        let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
         // How far from every dwarf a creature is when its cavern is found.
         let lurks: u32 = tuned(kernel, "lurks")?;
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -352,7 +360,8 @@ impl CpuKernel for Arrive {
                         51,
                     )
                 };
-                let lives = (breed.low..=breed.deep).contains(&cavern.z)
+                let lives = breed.deep > 0
+                    && (breed.low..=breed.deep).contains(&cavern.z)
                     && roll(0).checked_rem(1000) < Some(breed.odds);
                 let more = breed.most.saturating_sub(breed.least).saturating_add(1);
                 let many = roll(1)
@@ -367,6 +376,46 @@ impl CpuKernel for Arrive {
                     let at = which.checked_rem(floor.len()).and_then(|at| floor.get(at));
                     commands.extend(at.zip(physique).map(|(&at, (_, physique))| {
                         PluginCommand::Spawn(beast(breed, thing(slot), at, physique, fills))
+                    }));
+                }
+            }
+        }
+        // And what lives on the land above wanders in over its edge (D-663), but
+        // in winter: of each breed of level 0, by its odds each look, no more
+        // than the most of it at once.
+        if roams {
+            let terrain = Terrain::sensed(
+                frame,
+                reading.chunk,
+                reading.solid.slots,
+                reading.tile,
+                reading.size,
+                reading.air,
+            );
+            let about: Vec<u32> = entries(reading.beast)
+                .filter(|(_, words)| Beast::read(words).home == Entity::NONE)
+                .filter_map(|(slot, _)| reading.species.get(slot))
+                .map(|words| Species::read(words).number)
+                .collect();
+            let (right, low) = (width.saturating_sub(2), height.saturating_sub(2));
+            let rim = (1..=right)
+                .flat_map(|x| [(x, 1, 0), (x, low, 0)])
+                .chain((1..=low).flat_map(|y| [(1, y, 0), (right, y, 0)]));
+            let rim: Vec<Spot> = rim.filter(|&at| terrain.open(at)).collect();
+            let above = (0_u32..).zip(&breeds).filter(|(_, breed)| breed.deep == 0);
+            for (nth, breed) in above {
+                let roll = |salt: u32| random_u32(seed, tick, nth, salt.wrapping_add(70));
+                let here = about.iter().filter(|&&of| of == breed.species).count();
+                let room = breed.most.saturating_sub(u32::try_from(here).unwrap_or(0));
+                let comes = roll(0).checked_rem(1000) < Some(breed.odds);
+                let physique = usize::try_from(breed.species)
+                    .ok()
+                    .and_then(|at| bodies.get(at));
+                for one in (0..breed.least.min(room)).filter(|_| comes) {
+                    let which = usize::try_from(roll(one.saturating_add(1))).unwrap_or(0);
+                    let at = which.checked_rem(rim.len()).and_then(|at| rim.get(at));
+                    commands.extend(at.zip(physique).map(|(&at, (_, physique))| {
+                        PluginCommand::Spawn(beast(breed, Entity::NONE, at, physique, fills))
                     }));
                 }
             }
@@ -402,12 +451,15 @@ impl CpuKernel for Arrive {
             let fresh = bounds.map(|bounds| nature::draw(&bounds, &choices, role, &of_its_own));
             let (temper, nature) = made_of(mother)
                 .zip(made_of(father))
-                .map(|parents| nature::inherit(parents, &choices, &roll))
+                .zip(bounds.as_ref())
+                .map(|(parents, bounds)| nature::inherit(parents, bounds, &choices, &roll))
                 .or(fresh)
                 .map_or((even, None), |(temper, nature)| (temper, Some(nature)));
             // Its sex by a roll of its own, if it is not said, and a name of its
             // own that fits it (D-469).
             let sex = sex.unwrap_or_else(|| nature::sex(&of_its_own));
+            let seen = |parent: Entity| reading.looks.get(parent.slot).map(Looks::read);
+            let looks = nature::looks(seen(mother).zip(seen(father)), &of_its_own);
             let span = old.saturating_sub(young).saturating_add(1);
             let come_at = young.saturating_add(of_its_own(31).checked_rem(span).unwrap_or(0));
             let aged = if grown.is_some() { 0 } else { come_at };
@@ -424,6 +476,7 @@ impl CpuKernel for Arrive {
                 age: years.aged(aged, now, of_its_own(32)),
                 skill: practised(role, aged, of_its_own(34)),
                 scars: scars(aged, of_its_own(35)),
+                looks,
             }
         };
         // The founders (D-647), as the world begins, each where the world has a
@@ -898,8 +951,13 @@ mod tests {
         let (female, male) = (Sex { number: 1 }, Sex { number: 0 });
         let taken = BTreeSet::from([0, 3]);
         let named = |sex, roll, nth| name_of(sex, &taken, 8, (roll, nth));
-        assert_eq!([0, 1, 2].map(|nth| named(female, 0, nth)), [2, 4, 6]);
-        assert_eq!([0, 1, 2].map(|nth| named(male, 1, nth)), [5, 7, 1]);
+        // Each once, in an order of the draw's own (D-698).
+        let order = |sex, roll| [0, 1, 2].map(|nth| named(sex, roll, nth));
+        let of = |sex, roll| BTreeSet::from(order(sex, roll));
+        assert!((0..20).all(|roll| of(female, roll) == BTreeSet::from([2, 4, 6])));
+        assert!((0..20).all(|roll| of(male, roll) == BTreeSet::from([1, 5, 7])));
+        let orders: BTreeSet<[u32; 3]> = (0..40).map(|roll| order(male, roll)).collect();
+        assert!(orders.len() > 3, "{orders:?}");
         let all: BTreeSet<u32> = (0..8).collect();
         let past = |sex, nth| name_of(sex, &all, 8, (5, nth));
         assert_eq!(
@@ -943,6 +1001,7 @@ mod tests {
             },
             skill: practised(2, 30, 0),
             scars: 0,
+            looks: Looks::default(),
         };
         let its_nature = |nature| {
             body(&comer(nature), &dwarf_physique(), (60, 2))
@@ -966,7 +1025,7 @@ mod tests {
                 bounds.strength_least,
                 bounds.strength_most
             ),
-            (100, 220, 80, 125)
+            (80, 240, 65, 145)
         );
     }
 

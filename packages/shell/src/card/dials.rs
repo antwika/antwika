@@ -1,7 +1,7 @@
 //! What whoever watches may set (D-625): how bright all is and how much contrast it
 //! has, how large what is written over it is, and how loud it will be. A small gear
 //! along the top of the channel opens them, on a slab as all the channel's pictures
-//! are on, for a mouse and for a finger.
+//! are on, for a mouse and for a finger; and in which language all is written (D-710).
 
 use super::toy::{DIM, EDGE, GOLD, bar, rounded};
 use super::{slate, wide};
@@ -9,38 +9,34 @@ use crate::controls::Input;
 use crate::variety::drawn;
 use antwika_gui::{CELL, FONT, Rect, density, larger, touch, unit};
 use antwika_render_wgpu::overlay::Overlay;
+use antwika_render_wgpu::tongue::say;
 
 /// The name what is set is kept under, beside the saves.
 pub const KEPT: &str = "settings.txt";
 
-/// One that may be set: what it is called, the least and the most it may be, in
-/// hundredths, and whether there is anything yet that it sets.
+/// One that may be set: what it is called, and the least and the most it may be, in
+/// hundredths.
 struct Dial {
     name: &'static str,
     least: u32,
     most: u32,
-    does: bool,
 }
 
-const fn dial(name: &'static str, least: u32, most: u32, does: bool) -> Dial {
-    Dial {
-        name,
-        least,
-        most,
-        does,
-    }
+const fn dial(name: &'static str, least: u32, most: u32) -> Dial {
+    Dial { name, least, most }
 }
 
 const DIALS: [Dial; 5] = [
-    dial("Brightness", 50, 150, true),
-    dial("Contrast", 50, 150, true),
-    dial("UI scale", 70, 160, true),
-    // The game has no sound: it is kept for when there is.
-    dial("Volume", 0, 100, false),
-    dial("CRT look", 0, 100, true),
+    dial("Brightness", 50, 150),
+    dial("Contrast", 50, 150),
+    dial("UI scale", 70, 160),
+    dial("Volume", 0, 100),
+    dial("CRT look", 0, 100),
 ];
 /// The one that is on or off, and nothing between (D-679).
 const SWITCH: usize = 4;
+/// What the language is kept under.
+const LANGUAGE: &str = "Language";
 /// How far one press sets one, in hundredths.
 const STEP: u32 = 10;
 
@@ -58,13 +54,14 @@ const GEAR: &[&str] = &[
     "....kkk....",
 ];
 
-/// What whoever watches has set, each in hundredths: as it is made, all a hundred.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Settings([u32; 5]);
+/// What whoever watches has set, each in hundredths: as it is made, all a hundred; and
+/// the language chosen, by its code, if one was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings([u32; 5], Option<String>);
 
 impl Default for Settings {
     fn default() -> Self {
-        Self([100; 5])
+        Self([100; 5], None)
     }
 }
 
@@ -79,6 +76,8 @@ impl Settings {
             let value: Option<u32> = text.lines().find_map(own);
             value.into_iter().for_each(|value| settings.set(at, value));
         }
+        let own = |line: &str| Some(line.strip_prefix(LANGUAGE)?.trim().to_string());
+        settings.1 = text.lines().find_map(own);
         settings
     }
 
@@ -86,8 +85,15 @@ impl Settings {
     #[must_use]
     pub fn written(&self) -> String {
         let all = DIALS.iter().zip(self.0);
-        all.map(|(dial, value)| format!("{} {value}\n", dial.name))
-            .collect()
+        let all = all.map(|(dial, value)| format!("{} {value}\n", dial.name));
+        let language = self.1.iter().map(|code| format!("{LANGUAGE} {code}\n"));
+        all.chain(language).collect()
+    }
+
+    /// The code of the language that was chosen, if one was (D-710).
+    #[must_use]
+    pub fn language(&self) -> Option<&str> {
+        self.1.as_deref()
     }
 
     fn set(&mut self, at: usize, value: u32) {
@@ -98,6 +104,12 @@ impl Settings {
     #[must_use]
     pub fn grade(&self) -> (f32, f32) {
         (self.0[0] as f32 / 100.0, self.0[1] as f32 / 100.0)
+    }
+
+    /// How loud all is, of what it may be (D-705).
+    #[must_use]
+    pub fn volume(&self) -> f32 {
+        self.0[3] as f32 / 100.0
     }
 
     /// How much it is as on a tube of glass: a little, or not at all (D-679).
@@ -122,6 +134,8 @@ enum Press {
     More(usize),
     Along(usize),
     Turn(usize),
+    /// The language before the one there is, or the one after.
+    Tongue(bool),
 }
 
 /// The gear, and, open, what may be set.
@@ -135,6 +149,10 @@ pub(crate) struct Dials {
     slab: Option<Rect>,
     /// Whether any was set since it was last kept.
     changed: bool,
+    /// The languages there are to choose from, each its code and its name, and which is
+    /// spoken.
+    pub tongues: Vec<(String, String)>,
+    pub spoken: usize,
 }
 
 impl Dials {
@@ -156,6 +174,12 @@ impl Dials {
                     Press::More(nth) => self.by(nth, true),
                     Press::Along(nth) => self.along(nth, rect, at.0),
                     Press::Turn(nth) => self.put(nth, 100 - self.settings.0[nth]),
+                    Press::Tongue(next) => {
+                        let many = self.tongues.len();
+                        self.spoken = (self.spoken + if next { 1 } else { many - 1 }) % many;
+                        self.settings.1 = Some(self.tongues[self.spoken].0.clone());
+                        self.changed = true;
+                    }
                 }
                 true
             }
@@ -204,7 +228,7 @@ impl Dials {
     }
 
     fn put(&mut self, nth: usize, value: u32) {
-        let was = self.settings;
+        let was = self.settings.clone();
         self.settings.set(nth, value);
         self.changed |= was != self.settings;
     }
@@ -275,6 +299,7 @@ impl Dials {
         };
         let (w, high) = ((w * k).min(size.0 - 20.0 * k), high * k);
         let row = high + 14.0 * k;
+        let several = self.tongues.len() > 1;
         // Under the bar along the top, and what is told under that on a tall screen,
         // be they as large as can be.
         let bars = if size.1 > size.0 { 2.0 } else { 1.0 };
@@ -282,9 +307,16 @@ impl Dials {
             x: size.0 - w - 10.0 * k,
             y: (18.0 * bars * 1.6 + 6.0) * k,
             w,
-            h: row * DIALS.len() as f32 + 27.0 * k,
+            h: row * (DIALS.len() + usize::from(several)) as f32 + 27.0 * k,
         };
-        let inside = slate(overlay, "Settings", area, k, self.age, [120, 190, 200]);
+        let inside = slate(
+            overlay,
+            &say("Settings"),
+            area,
+            k,
+            self.age,
+            [120, 190, 200],
+        );
         self.slab = Some(area);
         let shut = Rect {
             x: area.x + area.w - 15.0 * k,
@@ -309,16 +341,12 @@ impl Dials {
                     w: inside.w,
                     h: row - 4.0 * k,
                 };
-                turned(overlay, dial.name, along, (high, k), value > 0);
+                turned(overlay, &say(dial.name), along, (high, k), value > 0);
                 self.parts.push((along, Press::Turn(nth)));
                 continue;
             }
-            let (ink, told) = if dial.does {
-                ([238, 232, 216, 255], format!("{value}%"))
-            } else {
-                ([128, 120, 140, 255], format!("no sound yet  {value}%"))
-            };
-            overlay.text((inside.x, y), k, ink, dial.name);
+            let (ink, told) = ([238, 232, 216, 255], format!("{value}%"));
+            overlay.text((inside.x, y), k, ink, &say(dial.name));
             let right = inside.x + inside.w - wide(&told, k);
             overlay.text((right, y), k, ink, &told);
             let y = y + 10.0 * k;
@@ -355,17 +383,57 @@ impl Dials {
             rounded(overlay, (along.x, y), (along.w, high), 2.0 * k, EDGE);
             let (at, room) = ((along.x + k, y + k), along.w - 2.0 * k);
             rounded(overlay, at, (room, high - 2.0 * k), 1.5 * k, DIM);
-            let ink = if dial.does { GOLD } else { [78, 70, 92, 255] };
             bar(
                 overlay,
                 at,
                 (room * share, high - 2.0 * k),
-                ink,
+                GOLD,
                 (k, self.age),
             );
             self.parts.push((along, Press::Along(nth)));
         }
+        let along = Rect {
+            x: inside.x,
+            y: inside.y + DIALS.len() as f32 * row,
+            w: inside.w,
+            h: row - 4.0 * k,
+        };
+        let spoken = self.tongues.get(self.spoken).filter(|_| several);
+        let parts = spoken.map(|(_, name)| tongue(overlay, name, along, (high, k)));
+        self.parts.extend(parts.into_iter().flatten());
     }
+}
+
+/// Which language is spoken, by its name in itself, along `area`, between a way to the
+/// one before and one to the next: those ways.
+fn tongue(
+    overlay: &mut Overlay,
+    name: &str,
+    area: Rect,
+    (high, k): (f32, f32),
+) -> [(Rect, Press); 2] {
+    let middle = area.y + area.h / 2.0;
+    let ink = [238, 232, 216, 255];
+    overlay.text((area.x, middle - 4.0 * k), k, ink, &say(LANGUAGE));
+    let next = area.x + area.w - high;
+    let left = next - wide(name, k) - 5.0 * k;
+    overlay.text((left, middle - 4.0 * k), k, GOLD, name);
+    let back = left - high - 5.0 * k;
+    [(back, "<", false), (next, ">", true)].map(|(x, sign, on)| {
+        let rect = Rect {
+            x,
+            y: middle - high / 2.0,
+            w: high,
+            h: high,
+        };
+        rounded(overlay, (rect.x, rect.y), (high, high), 1.5 * k, EDGE);
+        let inner = (high - 2.0 * k, high - 2.0 * k);
+        let within = (rect.x + k, rect.y + k);
+        rounded(overlay, within, inner, k, [74, 64, 90, 255]);
+        let at = (x + (high - CELL.0 * 1.2 * k) / 2.0, middle - 3.5 * 1.2 * k);
+        overlay.text(at, 1.2 * k, ink, sign);
+        (rect, Press::Tongue(on))
+    })
 }
 
 /// One that is on or off, called `name`, along `area`: a knob in a groove, at the one
@@ -376,9 +444,9 @@ fn turned(overlay: &mut Overlay, name: &str, area: Rect, (high, k): (f32, f32), 
     overlay.text((area.x, middle - 4.0 * k), k, ink, name);
     let (w, h) = (high * 2.2, high);
     let (x, y) = (area.x + area.w - w, middle - h / 2.0);
-    let told = if on { "on" } else { "off" };
-    let left = x - wide(told, k) - 5.0 * k;
-    overlay.text((left, middle - 4.0 * k), k, ink, told);
+    let told = if on { say("on") } else { say("off") };
+    let left = x - wide(&told, k) - 5.0 * k;
+    overlay.text((left, middle - 4.0 * k), k, ink, &told);
     rounded(overlay, (x, y), (w, h), 2.0 * k, EDGE);
     let groove = if on { [132, 104, 56, 255] } else { DIM };
     let within = (w - 2.0 * k, h - 2.0 * k);
@@ -432,7 +500,7 @@ mod tests {
         ] {
             assert!(dials.take(&Input::Click(gear)));
             let told = shown(&mut dials);
-            assert!(told.contains("Brightness100%") && told.contains("nosoundyet"));
+            assert!(told.contains("Brightness100%") && told.contains("Volume100%"));
             assert!(dials.take(&shut), "{shut:?}");
             assert_eq!(shown(&mut dials), "");
         }
@@ -480,7 +548,7 @@ mod tests {
         assert_eq!(dials.unkept(), None);
         assert_eq!(Settings::read(&text), dials.settings);
         let odd = Settings::read("Brightness 9000\nVolume x\nsomething 3\nUI scale 10\n");
-        assert_eq!(odd.0, [150, 100, 70, 100, 100]);
+        assert_eq!((odd.0, odd.1), ([150, 100, 70, 100, 100], None));
         // On or off, and on till it is turned (D-679).
         assert_eq!(dials.settings.tube(), 1.0);
         click(&mut dials, Press::Turn(4));
@@ -490,5 +558,33 @@ mod tests {
         assert!(dials.settings.tube() > 0.0 && shown(&mut dials).contains("CRTlookon"));
         dials.close();
         assert!(!dials.covers(edge));
+    }
+
+    #[test]
+    fn the_language_is_one_of_those_there_are_and_kept_once_chosen() {
+        // D-710.
+        let own = |code: &str, name: &str| (code.to_string(), name.to_string());
+        let mut dials = Dials::default();
+        shown(&mut dials);
+        dials.take(&Input::Click(middle(&dials, Press::Gear)));
+        assert!(
+            !shown(&mut dials).contains("Language"),
+            "none to choose from"
+        );
+        dials.tongues = vec![own("en", "English"), own("ko", "한국어")];
+        assert!(
+            shown(&mut dials).contains("Language<>English")
+                || shown(&mut dials).contains("LanguageEnglish")
+        );
+        for (next, code) in [(true, "ko"), (true, "en"), (false, "ko")] {
+            let at = middle(&dials, Press::Tongue(next));
+            assert!(dials.take(&Input::Click(at)));
+            shown(&mut dials);
+            assert_eq!(dials.settings.language(), Some(code));
+        }
+        assert!(shown(&mut dials).contains("한국어"));
+        let kept = dials.unkept().unwrap();
+        assert!(kept.ends_with("Language ko\n"));
+        assert_eq!(Settings::read(&kept), dials.settings);
     }
 }

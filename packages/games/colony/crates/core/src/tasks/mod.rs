@@ -151,6 +151,7 @@ macro_rules! mind_reads {
                 grime: crate::Grime,
                 shaken: crate::Shaken,
                 reckoning: crate::Reckoning,
+                plot: crate::Plot,
                 $($extra: $component,)*
             }
         }

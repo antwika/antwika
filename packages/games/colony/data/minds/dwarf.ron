@@ -452,6 +452,11 @@
         (name: "wash", task: "wash", places: "pools",
             when: "has_worker && water >= wet && (stains >= wash_from || (washing && stains > 0))",
             score: "max(stains, washing * 1000) * wash_want / 1000 - away - climb"),
+        // With none so near, or more stained than it can stand, it wipes itself
+        // where it is, which takes four times as long (D-697).
+        (name: "wipe itself clean", task: "wash", places: "nowhere",
+            when: "has_worker && (stains >= wipe_from || (washing && stains > 0))",
+            score: "max(stains, washing * 1000) * wash_want / 1000 - wipe_shy"),
     ],
     habits: [
         // The axe it felled with, put away (D-577).

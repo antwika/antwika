@@ -4,6 +4,7 @@
 //! at the foot of the page and the rest in a menu.
 
 use antwika_render_wgpu::appearance::Inspect;
+use antwika_render_wgpu::tongue::say;
 use antwika_shell::{Input, Pointer};
 
 /// How far a finger may slip, in points, and still tap (D-471).
@@ -117,6 +118,14 @@ pub struct Button {
     pub label: String,
 }
 
+/// `label` in the language that is spoken, but for its sign (D-710).
+fn said(label: &str) -> String {
+    match label.split_once('|') {
+        Some((sign, word)) => format!("{sign}|{}", say(word)),
+        None => say(label),
+    }
+}
+
 /// The app's own keys, each where its button is and what it says.
 const APP_KEYS: [(&str, &str, &str); 19] = [
     ("row", "Space", "\u{2759}\u{2759}|pause"),
@@ -183,23 +192,23 @@ pub fn buttons(inputs: &[(String, u32)], inspect: Option<&Inspect>) -> Vec<Butto
     let mut own: Vec<Button> = Vec::new();
     if let Some(inspect) = inspect {
         let boards = inspect.boards.iter();
-        own.extend(boards.map(|board| button("Boards", &board.key, &board.title)));
+        own.extend(boards.map(|board| button(&say("Boards"), &board.key, &board.title)));
         let heats = inspect.heats.iter();
-        own.extend(heats.map(|heat| button("Maps", &heat.key, &heat.title)));
+        own.extend(heats.map(|heat| button(&say("Maps"), &heat.key, &heat.title)));
         // The channel, always at hand while nothing is looked at, and the
         // way to the latest alert (D-540, D-541).
         own.extend(inspect.broadcast.iter().flat_map(|cast| {
             [
-                button("idle", &cast.key, "\u{25b6}|watch"),
-                button("View", &cast.alerts, "the latest alert"),
+                button("idle", &cast.key, &said("\u{25b6}|watch")),
+                button(&say("View"), &cast.alerts, &say("the latest alert")),
             ]
         }));
         let graphs = Some(&inspect.graphs).filter(|key| !key.is_empty());
-        own.extend(graphs.map(|key| button("Graphs", key, "the colony")));
+        own.extend(graphs.map(|key| button(&say("Graphs"), key, &say("the colony"))));
     }
-    own.push(button("Graphs", "F3", "the engine"));
-    own.extend(APP_KEYS.map(|(place, key, label)| button(place, key, label)));
-    own.push(button("Colony", "h", "help"));
+    own.push(button(&say("Graphs"), "F3", &say("the engine")));
+    own.extend(APP_KEYS.map(|(place, key, label)| button(&say(place), key, &said(label))));
+    own.push(button(&say("Colony"), "h", &say("help")));
     found.extend(own.into_iter().filter(|own| kind(&own.key).is_none()));
     found
 }

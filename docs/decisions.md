@@ -12771,6 +12771,43 @@ The owner asked that a 3D artist be able to work on the art one day.
   good (`Maimed`), or leave a scar: a patch, a hook, a wooden foot. With one eye it misses
   more, with one hand it works and hits at three quarters, on one foot it limps.
 - **D-621: the dead want nothing.** Nothing is told of what a dead dwarf is at, thinks or feels.
+- **D-705: sound, by slots and cues.** The owner would have sound that is dulled by rock
+  and doors, comes round corners, and rings as the room it is in; and a slot for every
+  sound of the game, what goes in each to be chosen after. A new adapter,
+  `antwika-audio`, reads the world as the renderer does and changes nothing in it.
+  - **Where it is heard.** A flood from the listener over the tiles (`Flood`) tells how
+    far each sound has come, through what, and from which side; rays from a tile
+    (`Probe`), kept till the ground changes, tell its room: how far the walls are and how
+    open it is, for two shared reverbs and the first echoes. The listener is the middle
+    of the screen, on the open tile nearest it.
+  - **What is heard.** A game's sounds file (`data/sounds.ron`, named by the composition
+    as its appearance is) lists its slots and its cues. A slot is one sound: a name, what
+    it is for, the sound made for it till it has recorded ones (`files`, WAV), how loud
+    and how high. A cue is a change in the world that sounds a slot: an entity moved, a
+    field risen, fallen, changed, set or cleared, a component come or gone, or, for a
+    sound that lasts, a component had, a field set or a field rising; with whom it is
+    about (`at`), what picks the slot among several (`by`, `names`), and what must be so
+    (`with`, `without`, `only`, `when`, `onto`). The colony has 291 slots: feet by gait
+    and creature, the pick by what it digs, each workshop's beat and its running, each
+    task kept at, each move and blow of a fight, speech by topic, wounds and their
+    tending, water, fire, what comes to stand, each note of the chronicle, beds by where
+    the listener is, and the player's own doings (`ui.NAME`: pause, boards, levels, the
+    channel, alerts by tone, the BAM of D-603).
+  - **Checked as it loads.** A cue for a slot there is none of, a slot that lasts sounded
+    by what ends, and a component or a field the world has not, are errors; a test holds
+    the file's tables to the game's own (workshops, tasks, species, moves, topics, notes).
+  - **Where it plays.** `antwika-shell`'s `Sound` is the desktop's and the web's alike.
+    The desktop plays on the machine's own device on Windows and macOS (`cpal`), and
+    elsewhere through `paplay`, as the ALSA headers `cpal` needs on Linux are not there
+    to build with; `--sound off`, or the program to play through. The web hands the
+    browser what is mixed a tenth of a second ahead. Sound is on in a window that stays
+    open.
+  - **To choose sounds by.** The viewer's `sounds N [X Y Z]` plays N ticks and counts how
+    often each slot sounded, and lists those that never did; `listen FILE SECONDS X Y Z
+    [X2 Y2]` writes what is heard to a WAV file.
+  - **Not yet:** Ogg files, music that follows what happens, doors open or shut (a door
+    has no such state), what a thing is made of in the sound of handling it, and the
+    Windows and macOS device unheard by anyone.
 
 - **D-622: a bubble is still over its speaker.** What is said over a creature of pieces
   neither steps nor hops, as that steps in its own way, and it comes from where its speaker
@@ -12784,7 +12821,7 @@ The owner asked that a 3D artist be able to work on the art one day.
 - **D-625: a gear on the channel.** It sets brightness, contrast, UI scale and volume, by
   bars or - and +, for a mouse and a finger. The picture is graded in one pass when
   finished, and only if asked for. The slab keeps its own size whatever the UI scale. The
-  volume is kept, but dimmed and marked, as there is no sound yet. All is kept in
+  volume is that of all sound (D-705). All is kept in
   `settings.txt` where the saves go, and in the browser's local storage on the web. A press
   on the gear that moves hardly at all is no drag, which would turn the channel off: a
   browser tells of every press as of one.
@@ -12935,6 +12972,108 @@ The owner asked that a 3D artist be able to work on the art one day.
   nothing, and the stones of cave and flagstones, larger than a quarter, break up. It would
   need models made to meet at every cut. The repeat every four tiles is better met by a
   pattern of eight.
+- **D-709: what cannot be finished is let be.** Work on a site goes on till it is set up,
+  and if something is in the way it went on for good at all but done. A dwarf with no pack
+  held its blocks out to a pack it has not got, and its hand did nothing else: now it clears
+  what lies on the site first. One standing in the way of what would shut it in steps aside.
+  And a site whose work is done, and that could not be finished for three seconds, is left by
+  all and tried again for a while of each minute, whatever it is. Giving up (D-298) no longer
+  worked for sites since D-669, as another side of the same one was taken.
+- **D-656: a few moves are seldom.** A headbutt, a pull at the beard, a flying tackle, a
+  suplex and a spin round are made now and then in a fight, each with a movement of its own.
+  Thrown over, one comes down somewhere else beside the other.
+- **D-657: a thief found out is punished.** One that finds out who stole from it goes after
+  that one and gives it a few blows, the more and the harder by what the thing was worth
+  against all it owns. The other takes it, or now and then strikes back, and then they
+  brawl.
+- **D-658: a fight stays on the mind.** Who was in a fight or saw a bad one is shaken by it
+  (`Shaken`), out of a thousand, by what was meant, more if it lost, and most if a part of
+  it is gone for good. Meanwhile its mood is low, it rests badly and does little work; it
+  wears off, and sooner with a word of a friend.
+- **D-660: away from where it was.** A fight over, one goes well away from there before it
+  rests and nurses its wounds; what there is to do near the place, or near whom it fought,
+  weighs less for a while.
+- **D-662: seasons.** Spring, summer, autumn and winter, each some minutes long, told of the
+  tick alone, over the land above. Trees stand still in winter and bear the most in autumn,
+  crops grow by the season, pools under the sky freeze, and one with little on feels the
+  cold. The ground and the trees take the season's colours. Below there are none.
+- **D-663: hares, foxes, bears, moths and crabs.** Three live on the land above and two in
+  the caves, each with its own manners; those above wander in over the edge by the season,
+  and bears sleep the winter.
+- **D-664: crops keep their distance.** A plot is laid out well away from beds, kitchens,
+  halls and the ways many walk, as crops smell. One that has come to lie too near is moved,
+  one at a time.
+- **D-665: a larger colony minds more where things are.** Workshops and plots in the living
+  quarters are moved elsewhere, the more so the larger and older the colony is.
+- **D-683: the channel keeps one pace.** What is said is timed for who watches, not by how
+  much happens: a line is on for 1.3 s and 0.055 s a letter, 2.4 s at the least; a second's
+  breath follows the last; a thing is on for 5.5 s at the least with three lines at the
+  most, and a part for 34 s. Something grave of another takes it away from one only after 22
+  s with that one; of what came meanwhile the weightiest is told and the rest runs along the
+  foot. `--show` prints how many shots, turns, levels and words there were a minute.
+- **D-684: one thing leads to the next.** Whom it goes on to is weighed by what that one has
+  to do with the last: in what just happened, kin, a foe, a friend, close by; far off counts
+  against it unless it is grave. The link's words say which. Once a death is told (`ends` on
+  a story), nothing from before it is told of the same one.
+- **D-685: the colony in a few figures.** Right after the opening, and then every three
+  minutes or so between two parts, a card tells how many dwarves there are, how old the
+  colony is, and its fights, deaths, arrivals, things known and levels. What is counted is
+  `tally` in the report's settings; a death noted down twice is one.
+- **D-686: no bare scores.** How one feels, fares and wishes is said in words, by `scales`
+  in `appearance.ron`; the mood of the colony, the harm in a fight and what is on the cards
+  is in hundredths. Real things are still counted.
+- **D-687: a fight told in full.** Fights are noted down as they go on (`brawl.rs`), as the
+  world keeps neither when each came in nor what was wrong with them before. After it: who
+  was in it by sides, who began it, why and how it was meant, who jumped in and when, the
+  blows, the worst new wounds, who was lost, maimed, gave in or ran, and who stood by. One
+  of two is skipped if another was counted within 100 s.
+- **D-688: blows are called out.** Beside whoever is struck, for a second and a half: the
+  move, and where it landed and how bad; or that it missed or was dodged. One for each who
+  is struck and four in all, three on a phone. Moves are read by name from
+  `content/moves.ron`. This takes the place of the sounds of blows once written there.
+- **D-689: down many levels in one go.** The channel knows from the world ahead to which
+  levels each will come. One that takes several right after one another is gone with once,
+  to where it stops.
+- **D-690: leaping into a fight.** Who joins a fight on screen after its first three seconds
+  leaps in over a band of its side's colour, with its name and a cry, for 1.9 s while the
+  world waits. Those who come within a second are shown together, and there are 14 s at the
+  least between two.
+- **D-693: a plot to kill.** One that has hated another by `plot_hate` (-400) for ten
+  minutes, over three ill turns, and cares little for others looks at it every two minutes,
+  and one time in ten makes up its mind to kill. It waits till the other is asleep or at
+  work with nobody awake within seven tiles, creeps up (`creep`), and strikes three times as
+  hard as its fists, half the time at the heart or the head. One awake may notice it three
+  tiles off; a sleeper hurt wakes; if somebody comes it lets it be for a while. Seen, or if
+  the other lives, it is told of: whoever was fond of that one hates it, and the judge has
+  it pay `blood_price` and work that off, or sit in the cell. Unseen, whoever held the dead
+  dearest suspects the one that hated it most, right or wrong.
+- **D-694: a fall breaks bones.** How far one falls is counted till it lands
+  (`Walker.fallen`), told of once, and hurts by the levels: its shins and feet first, so
+  that one level breaks a bone as often as not, then its hips, and from three its head and a
+  thigh. Whoever it lands on is hurt half as much. A broken shin lames the foot under it.
+- **D-695: a graveyard.** At the first death known of, the architect lays out a place for
+  the dead: on the ground above, ten tiles from where anybody lives, works, draws water or
+  comes up the stairs, or six if there is none such, else on a quiet floor below. Graves lie
+  at every other tile of every other row, and nothing else is laid out within three tiles of
+  one. Graves from before stay where they are. Shut in with no such place, one is laid in a
+  corner.
+- **D-696: the dead are drawn up and down stairs.** Whoever draws one goes ahead by the
+  stair, waits at its other end, and draws it to the stair and over it (`Shove.dz`). Each of
+  the dead has a grave of its own, on whatever level.
+- **D-697: clean as they look.** What one is stained with counts as it is seen, by the worst
+  of it; from 280 of a thousand it washes between jobs, and covered in it before most work.
+  Far from water, or not able to walk there, it wipes itself where it is, four times as
+  slowly.
+- **D-698: no two alike.** Names are given in an order of the seed. Each trait of one born
+  lies between its parents', up to a fifth of the whole more or less, and one in eight is
+  like neither; its knack and fumble are its own. How a dwarf looks is drawn and no longer
+  follows from its name (`Looks`), hair and eyes mostly a parent's.
+- **D-706: ground repeats every eight tiles, and what is beside it is laid over.** The
+  cave's floor, the flagstones and the grass are each a block of eight by eight tiles that
+  joins itself. Each pattern was kept in the atlas once for every way rock can lie beside
+  it, which left no room; now two families are laid over the ground: `shade`, what rock
+  casts on it, and `rim`, the faces and edges of open rock. The atlas went from 2037 cells
+  to 1823 of 2048. Rock and ore keep their pattern of four.
 
 ## Open questions
 
@@ -12969,3 +13108,39 @@ The owner asked that a 3D artist be able to work on the art one day.
   choices of what to carry (blocks not taken back to the mason, fewer
   stones put down, a stair's blocks), five scenes moved, and it was
   undone; it wants those choices recalibrated with it.
+- **D-710: other languages.** What is written is English, in `appearance.ron` and here and there
+  in the code. A file for each other language in the game's `data/lang` has what each of those
+  texts is in it, whole, templates and choices too; what it has nothing for stays English. Text
+  fields are translated as the appearance is read, for the thread that draws; another language
+  reads it again and begins the channel anew. The gear chooses one; till then the browser's or
+  the system's is spoken. Korean is the first.
+- **D-711: words put together by language.** One, several, "a", "and", how long ago and the how
+  manieth are texts of the file too. `ones` and `manies` have a thing's own counting word, and
+  `{rest}` is where what comes after goes, for a language with its verbs last. Text is cut,
+  padded and run by in cells, not in letters.
+- **D-712: endings by how a word ends.** A file lists marks such as a subject's, each with what
+  it is after a consonant and after a vowel, and whether an `l` counts as a vowel. They are
+  settled once a text is filled, for Hangul, figures and Latin letters.
+- **D-713: a font of what is used.** `scripts/letters.py` cuts Noto Sans KR to the letters the
+  language files have and the other fonts lack; a test says when it is to be run again. A full
+  glyph texture gives up the letter not asked for the longest, not all of them.
+- **D-714: large words in other writing.** A stamp's letter that is not drawn by hand is made of
+  the font's, in dots twice as fine, with the same edge, shadow and colours.
+- **D-717: a brawl leaves what is built standing.** What lies about is knocked aside and may
+  be snatched up to throw, but not a door, a torch, a bed, a pipe or what else is built where
+  it stands, nor a mat or what hangs on a wall. A built door was pushed off its place, and the
+  room it closed was none any more.
+- **D-718: quick enough for a phone again.** Measured in a browser, a frame took twice what it
+  had a day before. Ground hidden by a tile over it is no longer painted, and from far off,
+  where no corner is rounded (D-637), a shorter shader is used. Sound is made at 32,000
+  samples a second in a page, its sines and its fading are nearly right and not exact, what
+  fades away ends at nothing, and the ground is looked at for it each third tick. Turned all
+  the way down, it takes no time. The tube of glass (D-679) costs about a tenth of a frame.
+  While the studio's wall is all the way in, the world behind it is not painted. A browser that
+  draws without a graphics card runs all of a shader for each pixel, so that its figures say
+  little of a phone's.
+- **D-719: animals are no citizens.** Who votes, holds an office, is paid and counts as a mouth
+  when prices are set is a dwarf. A goat was voted treasurer, as it has a mind as well.
+- **D-720: a new colony looks and is told of as new.** The first spring follows no winter, so
+  it is green from the start. In its first minute the colony is said to be new, and not none
+  old. In a page the hint about the keys gives way to the channel.

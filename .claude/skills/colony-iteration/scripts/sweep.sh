@@ -40,7 +40,7 @@ for variant in "${VARIANTS[@]}"; do
       for probe in "${PROBES[@]}"; do echo "$probe"; done
     done
     echo quit
-  } | ./target/release/examples/look > "$OUT/$label.log" 2>&1 &
+  } | "${CARGO_TARGET_DIR:-./target}"/release/examples/look > "$OUT/$label.log" 2>&1 &
 done
 wait
 # A refused setting is a failed variant, not a quiet baseline.
